@@ -56,7 +56,10 @@ namespace BlockWorld
         float hapticTimer, noiseTimer;
         // 倒れた仲間（playerId と倒れた時刻、最大 16）
         int[] downedId; float[] downedAt; float reviveHold; int reviveWho = -1;
-        VRCPlayerApi[] players = new VRCPlayerApi[32];
+        VRCPlayerApi[] players = new VRCPlayerApi[90];   // VRChat の 1 つのインスタンスの上限より多め
+        float[] blindUntil;         // 煙玉で見失っている間（持ち主だけ）
+        int[] viewType;             // 枠に出しているモデルの種類
+        float ownerCheck;
 
         void Start() { Ensure(); }
 
@@ -69,6 +72,7 @@ namespace BlockWorld
             home = new Vector3[EnemyMath.SLOTS]; wanderTo = new Vector3[EnemyMath.SLOTS];
             lastHeard = new float[EnemyMath.SLOTS]; nextThink = new float[EnemyMath.SLOTS]; nextBreak = new float[EnemyMath.SLOTS];
             target = new int[EnemyMath.SLOTS];
+            blindUntil = new float[EnemyMath.SLOTS]; viewType = new int[EnemyMath.SLOTS];
             q3 = new int[3];
             int nb = bodies != null ? bodies.Length : 0;
             bodyAmp = new float[nb]; bodyPhase = new float[nb]; bodyState = new int[nb];
@@ -78,7 +82,8 @@ namespace BlockWorld
             if (bodies != null) for (int i = 0; i < bodies.Length; i++) if (bodies[i] != null) bodies[i].gameObject.SetActive(false);
         }
 
-        int Rank() { return train != null && train.rank > 0 ? train.rank : 1; }
+        // その回のランク（出発のときに鉱山が覚えた物。乗り場で次の ★ を選んでも変わらない）
+        int Rank() { return world != null && world.Rank() > 0 ? world.Rank() : 1; }
         public static int TypeOf(int inf) { return inf < 0 ? -1 : inf & 15; }
         public static int StateOf(int inf) { return (inf >> 4) & 15; }
         public static int HpOf(int inf) { return inf >> 8; }
@@ -101,9 +106,10 @@ namespace BlockWorld
                 pos[i] = p; shown[i] = p; home[i] = p; wanderTo[i] = p; yaw[i] = 0f; shownYaw[i] = 0f;
                 info[i] = Pack(t, EnemyMath.S_WANDER, EnemyMath.Hp(t));
                 lastHeard[i] = -100f;
+                viewType[i] = -1;
                 if (poolStart != null && used[t] < poolCount[t])
                 {
-                    view[i] = poolStart[t] + used[t]; used[t]++;
+                    view[i] = poolStart[t] + used[t]; used[t]++; viewType[i] = t;
                     if (bodies[view[i]] != null) bodies[view[i]].gameObject.SetActive(true);
                 }
             }
@@ -112,13 +118,31 @@ namespace BlockWorld
 
         public override void OnDeserialization()
         {
-            if (world == null || syncedSeed != world.currentSeed) return;
+            if (world == null || syncedSeed != world.currentSeed || view == null) return;
             for (int i = 0; i < EnemyMath.SLOTS; i++)
             {
+                // 持ち主の種類と、こちらで出しているモデルがちがえば出し直す
+                int ty = TypeOf(info[i]);
+                if (ty >= 0 && viewType[i] != ty) Reassign(i, ty);
                 if (view[i] < 0) continue;
                 int st = StateOf(info[i]);
                 bool alive = info[i] >= 0 && st != EnemyMath.S_DEAD;
                 if (bodies[view[i]] != null && bodies[view[i]].gameObject.activeSelf != alive) bodies[view[i]].gameObject.SetActive(alive);
+            }
+        }
+
+        /// <summary>枠 i のモデルを種類 ty のプールの空いている物に替える。</summary>
+        void Reassign(int i, int ty)
+        {
+            if (view[i] >= 0 && bodies[view[i]] != null) bodies[view[i]].gameObject.SetActive(false);
+            view[i] = -1; viewType[i] = ty;
+            if (poolStart == null || ty < 0 || ty >= poolStart.Length) return;
+            for (int k = 0; k < poolCount[ty]; k++)
+            {
+                int v = poolStart[ty] + k;
+                bool taken = false;
+                for (int j = 0; j < EnemyMath.SLOTS; j++) if (j != i && view[j] == v) taken = true;
+                if (!taken) { view[i] = v; shown[i] = pos[i]; if (bodies[v] != null) bodies[v].gameObject.SetActive(StateOf(info[i]) != EnemyMath.S_DEAD); return; }
             }
         }
 
@@ -128,6 +152,21 @@ namespace BlockWorld
             Ensure();
             if (spawnedSeed != world.currentSeed) Spawn();
             bool owner = Networking.IsOwner(gameObject);
+            // 持ち主が鉱山にいない（鉱山を作っていないかもしれない）なら、鉱山にいる自分が引き受ける
+            ownerCheck -= Time.deltaTime;
+            if (!owner && ownerCheck <= 0f && run != null && run.InMine())
+            {
+                ownerCheck = 3f;
+                VRCPlayerApi o = Networking.GetOwner(gameObject);
+                bool ownerIn = false;
+                if (o != null)
+                {
+                    Vector3 lpos = world.mineRoot.InverseTransformPoint(o.GetPosition());
+                    ownerIn = lpos.x >= 0 && lpos.z >= 0 && lpos.x <= MineGen.SX && lpos.z <= MineGen.SZ && lpos.y >= 0 && lpos.y <= MineGen.SY;
+                }
+                if (!ownerIn) { Networking.SetOwner(Networking.LocalPlayer, gameObject); owner = true; }
+            }
+            if (!owner && syncedSeed != world.currentSeed) { Show(); LocalChecks(); return; }   // 前の回の同期はまだ使わない
             if (owner)
             {
                 aiTimer += Time.deltaTime;
@@ -315,7 +354,7 @@ namespace BlockWorld
             {
                 if (info[i] < 0 || StateOf(info[i]) == EnemyMath.S_DEAD) continue;
                 if (Vector3.Distance(pos[i], p) > radius + 4f) continue;
-                target[i] = -1; lastHeard[i] = -100f;
+                target[i] = -1; lastHeard[i] = -100f; blindUntil[i] = Time.time + GadgetMath.SMOKE_SECONDS;
                 info[i] = Pack(TypeOf(info[i]), EnemyMath.S_WANDER, HpOf(info[i]));
             }
             RequestSerialization();
@@ -357,7 +396,7 @@ namespace BlockWorld
             int y = packed / (MineGen.SX * MineGen.SZ), rem = packed % (MineGen.SX * MineGen.SZ);
             Vector3 p = new Vector3(rem % MineGen.SX + 0.5f, y, rem / MineGen.SX + 0.5f);
             float r = EnemyMath.NoiseRadius(kind % 10, Rank()) * (kind >= 10 ? GadgetMath.SILENCER_MUL : 1f);
-            if (Vector3.Distance(p, pos[0]) > r) return;
+            if (Vector3.Distance(p, pos[0]) > r || (blindUntil != null && Time.time < blindUntil[0])) return;
             int t = TypeOf(info[0]);
             if (StateOf(info[0]) != EnemyMath.S_CHASE) info[0] = Pack(t, EnemyMath.S_CHASE, 0);
             target[0] = playerId; lastHeard[0] = Time.time; wanderTo[0] = p;
@@ -378,7 +417,8 @@ namespace BlockWorld
                 Vector3 goal = wanderTo[i];
                 bool chasing = false;
                 VRCPlayerApi tp = target[i] >= 0 ? VRCPlayerApi.GetPlayerById(target[i]) : null;
-                if (t == EnemyMath.NUSHI)
+                if (Time.time < blindUntil[i]) { tp = null; target[i] = -1; st = EnemyMath.S_WANDER; }
+                else if (t == EnemyMath.NUSHI)
                 {
                     float forget = EnemyMath.NushiForgetSeconds(rank);
                     if (st == EnemyMath.S_CHASE && (tp == null || Time.time - lastHeard[i] > forget)) { st = EnemyMath.S_WANDER; target[i] = -1; tp = null; }
@@ -531,7 +571,7 @@ namespace BlockWorld
             if (near < 0) { reviveHold = 0f; reviveWho = -1; return; }
             if (near != reviveWho) { reviveWho = near; reviveHold = 0f; }
             reviveHold += Time.deltaTime;
-            hud.progressLine = "起こしている… " + Hud.Bar(reviveHold / 3f);
+            hud.Override("起こしている… " + Hud.Bar(reviveHold / 3f));
             if (reviveHold >= 3f)
             {
                 reviveHold = 0f; reviveWho = -1;

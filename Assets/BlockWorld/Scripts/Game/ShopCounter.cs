@@ -15,6 +15,7 @@ namespace BlockWorld
 
         public override void Interact()
         {
+            if (mode != RETURN) { if (!state.loaded) { hud.Message("記録を読み込んでいます…少し待って", 2f); return; } }
             if (mode == SELL)
             {
                 int g = state.SellAll();

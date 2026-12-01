@@ -33,6 +33,11 @@ namespace BlockWorld
         public const int PH_IDLE = 0, PH_LAYERS = 1, PH_WORMS = 2, PH_ROOMS = 3, PH_GRAVEL = 4, PH_VEINS = 5, PH_MESH = 6, PH_READY = 7,
                          PH_STRUCTURES = 8, PH_ATMOSPHERE = 9, PH_PROPS = 10, PH_EVENTS = 11;
         int[] props, propCount, placed, centers;
+        bool[] dirty;                    // 作り直しを待っている区画（1 フレームに少しずつ）
+        int[] pending; int pendingN;     // 作っている途中に届いた「掘った」知らせ（できあがってから当てる）
+        const int MAX_PENDING = 1024;
+        public int rebuildsPerFrame = 3;
+        public int Rank() { return rank; }
         int rank = 1;
         [System.NonSerialized] public int phase;
         int step;
@@ -49,6 +54,8 @@ namespace BlockWorld
             sv = new Vector3[MineMesher.MAX_QUADS * 4]; suv = new Vector2[MineMesher.MAX_QUADS * 4];
             scol = new Color[MineMesher.MAX_QUADS * 4]; stri = new int[MineMesher.MAX_QUADS * 6];
             affected = new int[7];
+            dirty = new bool[MineGen.CX * MineGen.CY * MineGen.CZ];
+            pending = new int[MAX_PENDING];
             props = new int[MineDeco.MAX_PROPS * MineDeco.PROP_STRIDE]; propCount = new int[1]; placed = new int[MineDeco.STRUCTURES]; centers = new int[MineDeco.CENTERS_LEN];
             sw = new System.Diagnostics.Stopwatch();
             // 入口に近い区画から作る
@@ -77,6 +84,8 @@ namespace BlockWorld
             Init();
             if (seed == currentSeed && phase != PH_IDLE) return;
             currentSeed = seed; rank = runRank < 1 ? 1 : runRank;
+            pendingN = 0;
+            for (int i = 0; i < dirty.Length; i++) dirty[i] = false;
             HideProps();
             MineGen.Seed(rng, seed);
             phase = PH_LAYERS; step = 0;
@@ -97,7 +106,15 @@ namespace BlockWorld
 
         void Update()
         {
-            if (phase == PH_IDLE || phase == PH_READY) return;
+            if (phase == PH_READY && dirty != null)
+            {
+                // 掘った所の区画を、1 フレームに rebuildsPerFrame 個まで作り直す（爆薬でもカクつかない）
+                int done = 0;
+                for (int i = 0; i < dirty.Length && done < rebuildsPerFrame; i++)
+                    if (dirty[i]) { dirty[i] = false; Rebuild(i); done++; }
+                return;
+            }
+            if (phase == PH_IDLE) return;
             sw.Reset(); sw.Start();
             while (phase != PH_READY && sw.Elapsed.TotalMilliseconds < frameBudgetMs) Work();
             sw.Stop();
@@ -122,7 +139,13 @@ namespace BlockWorld
                 phase = PH_MESH; step = 0; return;
             }
             if (phase == PH_MESH) { Rebuild(order[step++]); if (step >= order.Length) { phase = PH_PROPS; step = 0; } return; }
-            if (phase == PH_PROPS) { ShowProps(); phase = PH_READY; }
+            if (phase == PH_PROPS)
+            {
+                ShowProps();
+                phase = PH_READY;
+                for (int i = 0; i < pendingN; i++) ApplyPacked(pending[i]);   // 作っている間に届いた「掘った」
+                pendingN = 0;
+            }
         }
 
         void Rebuild(int ci)
@@ -194,7 +217,7 @@ namespace BlockWorld
         /// <summary>入口で鉱山の奥（ブロックの +z）を向く向き。根が z を −1 倍にしているので TransformDirection で向きを出す。</summary>
         public Quaternion EntryRotation()
         {
-            Vector3 f = mineRoot.TransformDirection(Vector3.forward); f.y = 0f;
+            Vector3 f = mineRoot.TransformVector(Vector3.forward); f.y = 0f;   // TransformDirection は z の −1 倍を無視するので Vector で
             return Quaternion.LookRotation(f.normalized, Vector3.up);
         }
 
@@ -213,6 +236,7 @@ namespace BlockWorld
             int b = blocks[MineGen.Index(x, y, z)];
             if (b == MineGen.AIR) return 0;
             ApplyDig(x, y, z);
+            if (phase == PH_READY) RebuildNow(x, y, z);
             SendCustomNetworkEvent(NetworkEventTarget.Others, nameof(NetDig), Pack(x, y, z), currentSeed);
             return b;
         }
@@ -221,17 +245,39 @@ namespace BlockWorld
         public void NetDig(int packed, int seed)
         {
             if (seed != currentSeed || blocks == null) return;   // ちがう回の鉱山の知らせは捨てる
+            if (phase != PH_READY) { if (pendingN < MAX_PENDING) pending[pendingN++] = packed; return; }
+            ApplyPacked(packed);
+        }
+
+        void ApplyPacked(int packed)
+        {
             int y = packed / (MineGen.SX * MineGen.SZ), rem = packed % (MineGen.SX * MineGen.SZ);
             int z = rem / MineGen.SX, x = rem % MineGen.SX;
-            if (MineGen.Inside(x, y, z) && blocks[MineGen.Index(x, y, z)] != MineGen.AIR) ApplyDig(x, y, z);
+            if (MineGen.Inside(x, y, z) && !MineGen.IsBorder(x, y, z) && blocks[MineGen.Index(x, y, z)] != MineGen.AIR) ApplyDig(x, y, z);
+        }
+
+        /// <summary>自分の手元だけで消す（爆薬：全員が同じ所を消すので知らせない）。</summary>
+        public void DigLocal(int x, int y, int z)
+        {
+            if (!MineGen.Inside(x, y, z) || MineGen.IsBorder(x, y, z) || blocks == null) return;
+            if (phase != PH_READY) { if (pendingN < MAX_PENDING) pending[pendingN++] = Pack(x, y, z); return; }
+            if (blocks[MineGen.Index(x, y, z)] != MineGen.AIR) ApplyDig(x, y, z);
         }
 
         void ApplyDig(int x, int y, int z)
         {
             blocks[MineGen.Index(x, y, z)] = MineGen.AIR;
-            if (phase != PH_READY) return;   // 形はまだ作っている途中（あとで作るときに反映される）
+            if (phase != PH_READY) return;
             int n = MineMesher.AffectedChunks(x, y, z, affected);
-            for (int k = 0; k < n; k++) Rebuild(affected[k]);
+            // 自分で掘った所はすぐ（手ごたえ）、まとめて来たものは次のフレームから少しずつ
+            for (int k = 0; k < n; k++) dirty[affected[k]] = true;
+        }
+
+        /// <summary>今すぐ作り直す（自分のツルハシで掘ったとき）。</summary>
+        void RebuildNow(int x, int y, int z)
+        {
+            int n = MineMesher.AffectedChunks(x, y, z, affected);
+            for (int k = 0; k < n; k++) { dirty[affected[k]] = false; Rebuild(affected[k]); }
         }
     }
 }

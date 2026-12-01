@@ -34,6 +34,7 @@ namespace BlockWorld
         {
             held = true;
             if (Owned()) return;
+            if (!state.loaded) { hud.Message("記録を読み込んでいます…少し待って", 2f); if (pickup != null) pickup.Drop(); return; }
             string msg = state.BuyModule(module, state.FacilityLevel(RunRules.F_WORKSHOP));
             hud.Message(msg, 3f);
             if (!Owned() && pickup != null) pickup.Drop();

@@ -19,6 +19,7 @@ namespace BlockWorld
         public override void Interact()
         {
             if (state == null) return;
+            if (!state.loaded) { hud.Message("記録を読み込んでいます…少し待って", 2f); return; }
             string msg = GadgetMath.IsGadget(kind) && state.CountItem(kind) > 0 ? state.ShelfReturn(kind) : state.ShelfTake(kind, state.FacilityLevel(RunRules.F_WORKSHOP));
             if (hud != null) hud.Message(msg, 3f);
             Refresh();

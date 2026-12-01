@@ -165,6 +165,7 @@ namespace UnityEngine
         public Vector3 InverseTransformPoint(Vector3 position) => position;
         public Vector3 TransformPoint(Vector3 position) => position;
         public Vector3 InverseTransformDirection(Vector3 direction) => direction;
+        public Vector3 TransformVector(Vector3 vector) => vector;
         public Vector3 TransformDirection(Vector3 direction) => direction;
         public void SetPositionAndRotation(Vector3 position, Quaternion rotation) { }
         public void Rotate(float xAngle, float yAngle, float zAngle) { }

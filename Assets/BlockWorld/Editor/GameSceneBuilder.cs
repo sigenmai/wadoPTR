@@ -157,6 +157,7 @@ namespace BlockWorld.EditorTools
             gadgets.useSound = Audio(gadgets.transform, "pad_boing", false, 1f, 0.9f);
             gadgets.blastSound = Audio(gadgets.transform, "blast", false, 1f, 1f);
             foreach (var lc in chests) lc.openSound = Audio(lc.transform, "chest_open", false, 1f, 0.8f);
+            UdonSharpEditorUtility.CopyProxyToUdon(gadgets); EditorUtility.SetDirty(gadgets);
             var wear = WorkshopBuilder.BuildWear(game.transform, state);
             WorkshopBuilder.BuildWorkshop(lobby.transform, game.transform, state, hud, wear, (p, n, wp, size) =>
             {

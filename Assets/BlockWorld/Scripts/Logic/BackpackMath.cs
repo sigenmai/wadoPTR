@@ -161,7 +161,7 @@ namespace BlockWorld
         public static int UsedCells(int[] cells)
         {
             int n = 0;
-            for (int i = 0; i < cells.Length; i++) if (cells[i] != EMPTY) n++;
+            for (int i = 0; i < cells.Length; i++) if (cells[i] >= 0) n++;   // ふさいだマス（-2、縛り）は数えない
             return n;
         }
 

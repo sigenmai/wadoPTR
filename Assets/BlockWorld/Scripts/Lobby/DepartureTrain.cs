@@ -1,6 +1,7 @@
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
+using VRC.SDK3.UdonNetworkCalling;
 
 namespace BlockWorld
 {
@@ -42,6 +43,9 @@ namespace BlockWorld
         public PlayerState player;              // 隊長の拠点レベルと許可証（選べる一番上のランク）
         int[] evBuf = new int[4], rBuf = new int[8];
         int infoSeed = -1, infoRank = -1; string infoText = "";
+        // 今、鉱山にいる人（RunController が着いた・帰った・死んだときに知らせる）。いる間は次の出発をしない
+        int[] miners = new int[90];
+        public const float MAX_RUN = 1000f;   // 知らせが届かない人のための保険（一番長い潜り ＋ 余り）
 
         [UdonSynced] public int state;
         [UdonSynced] public int departMs;       // 秒読みを始めたサーバー時刻（ミリ秒）
@@ -111,9 +115,35 @@ namespace BlockWorld
         }
 
         /// <summary>レバー（TrainLever から）。隊長だけが引ける。</summary>
+        public int MinersInMine()
+        {
+            int n = 0;
+            for (int i = 0; i < miners.Length; i++) if (miners[i] > 0 && VRCPlayerApi.GetPlayerById(miners[i]) != null) n++;
+            return n;
+        }
+
+        [NetworkCallable(10)]
+        public void NetMinerIn(int playerId)
+        {
+            for (int i = 0; i < miners.Length; i++) if (miners[i] == playerId) return;
+            for (int i = 0; i < miners.Length; i++) if (miners[i] <= 0) { miners[i] = playerId; return; }
+        }
+
+        [NetworkCallable(10)]
+        public void NetMinerOut(int playerId)
+        {
+            for (int i = 0; i < miners.Length; i++) if (miners[i] == playerId) miners[i] = 0;
+        }
+
         public void PullLever()
         {
             if (state != TrainMath.STATE_BOARDING || !IsLocalLeader()) return;
+            // 前の隊が鉱山にいる間は出ない（同じ鉱山を作り直すと、中の人が岩に埋まる）
+            if (MinersInMine() > 0 && departMs != 0 && Since() < TrainMath.COUNTDOWN + rideSec + MAX_RUN)
+            {
+                if (player != null && player.hud != null) player.hud.Message("前の隊がまだ鉱山にいます（" + MinersInMine() + " 人）。帰ってくるまで待って", 3f);
+                return;
+            }
             int maxRank = player != null ? player.MaxRank() : 1;
             if (rank > maxRank)
             {
@@ -228,6 +258,8 @@ namespace BlockWorld
             if (st == TrainMath.STATE_BOARDING)
             {
                 int my = player != null ? player.MaxRank() : 1;
+                int busy = MinersInMine();
+                if (busy > 0) { board.text = "出動トロッコ  " + stars + "\n<color=#ff8a7a>前の隊が鉱山にいます（" + busy + " 人）</color>\n帰ってくるまで出発できない"; return; }
                 board.text = "出動トロッコ  " + stars + "\n乗っている人 " + n + " / " + TrainMath.SEATS + "\n隊長がレバーを引くと出発\n<size=70%>あなたが隊長なら ★" + my + " まで（拠点レベル " + (player != null ? player.BaseLevel() : 0) + "）</size>";
                 return;
             }

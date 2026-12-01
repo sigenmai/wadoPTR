@@ -36,6 +36,10 @@ namespace BlockWorld
 
         public void Flash() { flashUntil = Time.time + 0.18f; }
 
+        // 掘り具合の行を一時的に上書きする（起こしている・倒れている表示が、掘る表示に消されないように）
+        string overrideLine = ""; float overrideUntil;
+        public void Override(string s) { overrideLine = s; overrideUntil = Time.time + 0.15f; }
+
         public void Message(string s, float seconds)
         {
             if (messageText != null) messageText.text = s;
@@ -85,7 +89,7 @@ namespace BlockWorld
             root.rotation = Quaternion.Slerp(root.rotation, h.rotation, k);
             if (topText != null) topText.text = timerLine;
             if (bottomText != null) bottomText.text = statusLine;
-            if (centerText != null) centerText.text = progressLine;
+            if (centerText != null) centerText.text = Time.time < overrideUntil ? overrideLine : progressLine;
             if (!scalesRead)
             {
                 scalesRead = true;

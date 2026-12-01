@@ -86,6 +86,7 @@ namespace BlockWorld
 
         void Save()
         {
+            if (!loaded) return;   // 保存の読み込み前に書くと、前回までの記録を消してしまう
             PlayerData.SetInt(K_MONEY, money);
             PlayerData.SetInt(K_TIER, tier);
             PlayerData.SetInt(K_PACK, packLevel);

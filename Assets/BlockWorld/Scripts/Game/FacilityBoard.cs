@@ -19,6 +19,7 @@ namespace BlockWorld
         public void Upgrade(int f)
         {
             if (state == null) return;
+            if (!state.loaded) { hud.Message("記録を読み込んでいます…少し待って", 2f); return; }
             int before = state.FacilityLevel(f), rank = state.MaxRank();
             hud.Message(state.TryUpgradeFacility(f), 4f);
             if (state.FacilityLevel(f) > before) hud.Celebrate(state.MaxRank() > rank ? "★" + state.MaxRank() + " 解放！" : PlayerState.FacilityName(f) + " Lv" + state.FacilityLevel(f));

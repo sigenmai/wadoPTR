@@ -37,7 +37,7 @@ namespace BlockWorld
             if (opened || world == null || state == null) return;
             if (roll == null) { roll = new int[4]; pos3 = new int[3]; }
             world.ToBlock(transform.position + Vector3.up * 0.3f, pos3);
-            int rank = train != null ? train.rank : 1;
+            int rank = world.Rank();   // その回のランク（乗り場で次の ★ を選んでも変わらない）
             int st = world.StructureAt(pos3[0], pos3[1], pos3[2]);
             bool first = st >= 0 && (state.runChestIn & (1 << st)) == 0;
             if (st >= 0) state.runChestIn |= 1 << st;

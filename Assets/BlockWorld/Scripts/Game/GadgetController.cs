@@ -149,7 +149,7 @@ namespace BlockWorld
                 Transform l = ladders[i];
                 Vector3 d = me - l.position;
                 if (new Vector2(d.x, d.z).magnitude < 0.9f && d.y > -0.3f && d.y < GadgetMath.LADDER_STEPS * 0.375f + 0.6f && climbInput > 0.3f)
-                    lp.SetVelocity(new Vector3(0f, GadgetMath.LADDER_CLIMB, 0f) + l.forward * -0.6f);
+                    lp.SetVelocity(new Vector3(0f, GadgetMath.LADDER_CLIMB, 0f) + l.forward * 0.6f);   // はしごの +Z は壁の方：壁へ寄せながら登る
             }
             // ジップライン
             if (riding >= 0) Ride(lp, me);
@@ -160,13 +160,15 @@ namespace BlockWorld
         }
 
         // ---- 使う ----
-        bool Aim(float range, out RaycastHit hit)
+        RaycastHit aimHit;   // Aim の結果（U# は自分のメソッドで out を使えない）
+
+        bool Aim(float range)
         {
             VRCPlayerApi lp = Networking.LocalPlayer;
             bool vr = lp.IsUserInVR();
             VRCPlayerApi.TrackingData td = lp.GetTrackingData(vr ? VRCPlayerApi.TrackingDataType.LeftHand : VRCPlayerApi.TrackingDataType.Head);
             Vector3 dir = td.rotation * (vr ? new Vector3(0f, -0.4f, 1f).normalized : Vector3.forward);
-            return Physics.Raycast(td.position, dir, out hit, range);
+            return Physics.Raycast(td.position, dir, out aimHit, range);
         }
 
         public void UseSelected()
@@ -180,7 +182,6 @@ namespace BlockWorld
             if (near >= 0 && selected != BackpackMath.ITEM_ZIPLINE) { StartRide(near, me); return; }
             if (selected < 0) { Cycle(); if (selected < 0) return; }
             int k = selected;
-            RaycastHit hit;
             if (k == BackpackMath.ITEM_FOOD && run.HasRestriction(RunRules.R_NO_FOOD)) { hud.Message("今回は弁当が食べられない（縛り）", 1.5f); return; }
             if (k == BackpackMath.ITEM_TORCH && run.HasRestriction(RunRules.R_NO_TORCH)) { hud.Message("今回は松明が使えない（縛り）", 1.5f); return; }
             if (k == BackpackMath.ITEM_FOOD) { if (state.TakeItem(k)) { run.Heal(GadgetMath.FOOD_HEAL); hud.Message("弁当を食べた（体力 +" + (int)GadgetMath.FOOD_HEAL + "）", 1.5f); } return; }
@@ -193,19 +194,19 @@ namespace BlockWorld
             if (k == BackpackMath.ITEM_FUEL) { hud.Message("燃料はドリルで掘ると自動で使う", 1.5f); return; }
             if (k == BackpackMath.ITEM_HOOK)
             {
-                if (!Aim(GadgetMath.HOOK_RANGE, out hit)) { hud.Message("届かない（16 ブロックまで）", 1f); return; }
-                hooking = true; hookTo = hit.point + hit.normal * 0.6f; hookTime = 0f;
+                if (!Aim(GadgetMath.HOOK_RANGE)) { hud.Message("届かない（16 ブロックまで）", 1f); return; }
+                hooking = true; hookTo = aimHit.point + aimHit.normal * 0.6f; hookTime = 0f;
                 if (hookRope != null) hookRope.gameObject.SetActive(true);
                 return;   // 何度でも使える
             }
             if (k == BackpackMath.ITEM_SMOKE)
             {
-                Vector3 at = Aim(8f, out hit) ? hit.point : me + lp.GetRotation() * Vector3.forward * 6f;
+                Vector3 at = Aim(8f) ? aimHit.point : me + lp.GetRotation() * Vector3.forward * 6f;
                 if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetSmoke), at);
                 return;
             }
-            if (!Aim(6f, out hit)) { hud.Message("置く場所を見て使う", 1f); return; }
-            Vector3 pt = hit.point; Vector3 n = hit.normal;
+            if (!Aim(6f)) { hud.Message("置く場所を見て使う", 1f); return; }
+            Vector3 pt = aimHit.point; Vector3 n = aimHit.normal;
             bool floor = n.y > 0.7f, wall = Mathf.Abs(n.y) < 0.3f;
             if (k == BackpackMath.ITEM_MARKER) { if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetMarker), pt + n * 0.02f, nMarker); return; }
             if (k == BackpackMath.ITEM_TORCH) { if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetTorch), pt + n * 0.05f); return; }
@@ -336,8 +337,8 @@ namespace BlockWorld
             if (lp == null || world == null || !world.IsReady()) return;
             // 近くの人は自分でダメージ
             if (run != null && run.InMine() && Vector3.Distance(lp.GetPosition(), at) < 3.2f) run.Hurt(35f, "爆発に巻き込まれた！");
-            if (lp.playerId != owner) return;
-            // 置いた人だけがブロックを壊して全員へ伝える（3×3×3。とても硬い物は残る）
+            // 全員が自分の手元で同じ所を壊す（知らせは NetBomb の 1 回だけ）。鉱石は置いた人のバックパックへ
+            bool mine = lp.playerId == owner;
             world.ToBlock(at, q3);
             for (int dy = -GadgetMath.BOMB_RADIUS; dy <= GadgetMath.BOMB_RADIUS; dy++)
                 for (int dz = -GadgetMath.BOMB_RADIUS; dz <= GadgetMath.BOMB_RADIUS; dz++)
@@ -346,10 +347,10 @@ namespace BlockWorld
                         int x = q3[0] + dx, y = q3[1] + dy, z = q3[2] + dz;
                         int b = world.BlockAt(x, y, z);
                         if (b == MineGen.AIR || PickaxeMath.BlockHardness(b) <= 0 || PickaxeMath.BlockHardness(b) >= 5) continue;
-                        if (PlayerState.IsOre(b)) state.AddOre(b);
-                        world.Dig(x, y, z);
+                        if (mine && PlayerState.IsOre(b)) state.AddOre(b);
+                        world.DigLocal(x, y, z);
                     }
-            if (enemies != null) { enemies.Blast(at, 3.5f); enemies.Noise(at, EnemyMath.NOISE_BLAST); }
+            if (mine && enemies != null) { enemies.Blast(at, 3.5f); enemies.Noise(at, EnemyMath.NOISE_BLAST); }
         }
 
         void UpdateSmokes()

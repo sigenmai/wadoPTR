@@ -101,6 +101,7 @@ namespace BlockWorld
             VRCPlayerApi lp0 = Networking.LocalPlayer;
             MineGen.Seed(rngRock, train.seed ^ (lp0 != null ? lp0.playerId * 7919 : 1));
             state.BeginRun();
+            if (lp0 != null) train.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, "NetMinerIn", lp0.playerId);
             state.oneModule = HasRestriction(RunRules.R_ONE_MODULE);
             state.BlockLastRow(HasRestriction(RunRules.R_PACK_SMALL));
             VRCPlayerApi lp = Networking.LocalPlayer;
@@ -120,7 +121,8 @@ namespace BlockWorld
             int n = 0; for (int i = 0; i < c.Length; i++) n += c[i];
             Teleport(lobbySpawn);
             state.BlockLastRow(false); state.oneModule = false;
-            string art = state.EndRun(true, train != null ? train.rank : 1, evMask);
+            LeftMine();
+            string art = state.EndRun(true, world.Rank(), evMask);
             hud.Message("生還！ 鉱石 " + n + " 個。買い取り所で売るか、倉庫に預けよう" + art, 5f);
         }
 
@@ -129,7 +131,7 @@ namespace BlockWorld
         {
             if (!inMine || downed) return;
             float rs = RunRules.ReviveSeconds(state.FacilityLevel(RunRules.F_INFIRMARY), HasRestriction(RunRules.R_NO_REVIVE));
-            if (rs <= 0f || VRCPlayerApi.GetPlayerCount() < 2) { Die(why); return; }
+            if (rs <= 0f || train == null || train.MinersInMine() < 2) { Die(why); return; }   // 鉱山にひとりなら起こしてくれる人はいない
             downed = true; hp = 0f;
             downedUntil = Time.time + rs;
             if (enemies != null) enemies.ReportDowned();
@@ -151,7 +153,8 @@ namespace BlockWorld
             inMine = false;
             state.BlockLastRow(false); state.oneModule = false;
             state.LoseBackpack();
-            state.EndRun(false, train != null ? train.rank : 1, evMask);
+            state.EndRun(false, world.Rank(), evMask);
+            LeftMine();
             Teleport(lobbySpawn);
             hud.Message(why + "\nバックパックの中身を失った…", 4f);
         }
@@ -170,6 +173,12 @@ namespace BlockWorld
             int v = Mathf.CeilToInt(Mathf.Max(0f, hp));
             string c = v > 60 ? "#7dff8a" : v > 30 ? "#ffd24a" : "#ff4a3a";
             return "<color=" + c + ">♥ " + v + "</color>";
+        }
+
+        void LeftMine()
+        {
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp != null && train != null) train.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, "NetMinerOut", lp.playerId);
         }
 
         void Teleport(Transform t)
@@ -254,7 +263,7 @@ namespace BlockWorld
             if (inMine && !downed && hp <= 0f) Down("倒れてしまった！");
             if (downed)
             {
-                hud.progressLine = "<color=#ffd24a>倒れている… あと " + Mathf.CeilToInt(downedUntil - Time.time) + " 秒</color>";
+                hud.Override("<color=#ffd24a>倒れている… あと " + Mathf.CeilToInt(downedUntil - Time.time) + " 秒</color>");
                 if (Time.time > downedUntil) { Die("誰にも起こしてもらえなかった…"); return; }
             }
             if (ph == RunRules.PHASE_COLLAPSED) Die("鉱山が崩れた！");

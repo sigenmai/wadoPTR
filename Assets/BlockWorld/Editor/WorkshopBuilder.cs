@@ -241,7 +241,7 @@ namespace BlockWorld.EditorTools
                 float fx = 0f, fz = -1f;
                 for (int k = 0; k < pi.rot % 4; k++) { float t = fx; fx = fz; fz = -t; }
                 Vector3 data = new Vector3(pi.pos[0], pi.pos[1], pi.pos[2]);
-                Vector3 frontW = lobbyRoot.TransformDirection(new Vector3(fx, 0f, fz)).normalized;
+                Vector3 frontW = lobbyRoot.TransformVector(new Vector3(fx, 0f, fz)).normalized;   // 根の z の −1 倍も入れる
                 Quaternion face = Quaternion.LookRotation(-frontW);   // 文字は前から読める
                 if (pi.model == "quest_board")
                 {
