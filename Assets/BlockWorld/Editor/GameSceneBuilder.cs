@@ -179,7 +179,8 @@ namespace BlockWorld.EditorTools
             // ---- 拠点の窓口（専用モデルの前に、Use で話しかける見えない箱）----
             Counter(lobby.transform, d, "market_stall", 1.4f, 1.1f, ShopCounter.SELL, "鉱石を売る（今日の相場）", state, run, hud, new Vector3(4f, 1.4f, 0.8f));
             Counter(lobby.transform, d, "warehouse_stall", 1.6f, 1.1f, ShopCounter.DEPOSIT, "倉庫に預ける（強化の材料）", state, run, hud, new Vector3(3f, 1.4f, 0.8f));
-            Counter(lobby.transform, d, "smith_stall", 1.6f, 1.1f, ShopCounter.PICKAXE, "ツルハシを強化する", state, run, hud, new Vector3(3.5f, 1.4f, 0.8f));
+            Counter(lobby.transform, d, "smith_stall", 1.6f, 1.1f, ShopCounter.PICKAXE, "ツルハシを強化する", state, run, hud, new Vector3(1.7f, 1.4f, 0.8f), -0.9f);
+            Counter(lobby.transform, d, "smith_stall", 1.6f, 1.1f, ShopCounter.WEAPON, "剣を強化する（敵を倒す）", state, run, hud, new Vector3(1.7f, 1.4f, 0.8f), 0.9f);
             Counter(lobby.transform, d, "workshop_bench", 1.6f, 1.1f, ShopCounter.BACKPACK, "バックパックを強化する", state, run, hud, new Vector3(3f, 1.4f, 0.8f));
 
             // ---- 鉱山の入口の帰りのトロッコ ----
@@ -217,6 +218,13 @@ namespace BlockWorld.EditorTools
         static void Counter(Transform lobbyRoot, LobbyBuilder.LData d, string model, float front, float height, int mode, string label,
                             PlayerState state, RunController run, Hud hud, Vector3 size)
         {
+            Counter(lobbyRoot, d, model, front, height, mode, label, state, run, hud, size, 0f);
+        }
+
+        /// <summary>side：窓口の右（モデルの +X）へずらす量（1 つの店に窓口を 2 つ並べる）。</summary>
+        static void Counter(Transform lobbyRoot, LobbyBuilder.LData d, string model, float front, float height, int mode, string label,
+                            PlayerState state, RunController run, Hud hud, Vector3 size, float side)
+        {
             if (d == null || d.propInstances == null) return;
             foreach (var pi in d.propInstances)
             {
@@ -226,11 +234,26 @@ namespace BlockWorld.EditorTools
                 for (int k = 0; k < pi.rot % 4; k++) { float t = fx; fx = fz; fz = -t; }
                 var go = new GameObject("Counter_" + model);
                 go.transform.SetParent(lobbyRoot, false);
-                go.transform.localPosition = new Vector3(pi.pos[0] + fx * front, pi.pos[1] + height, pi.pos[2] + fz * front);
+                go.transform.localPosition = new Vector3(pi.pos[0] + fx * front - fz * side, pi.pos[1] + height, pi.pos[2] + fz * front + fx * side);
+                go.name = "Counter_" + model + "_" + mode;
                 go.transform.localRotation = Quaternion.Euler(0f, 90f * pi.rot, 0f);
                 go.AddComponent<BoxCollider>().size = size;
                 var c = UdonSharpUndo.AddComponent<ShopCounter>(go);
                 c.mode = mode; c.state = state; c.run = run; c.hud = hud;
+                if (mode == ShopCounter.WEAPON)
+                {
+                    // 窓口の上に、次に買える剣を立てて飾る（くるくる回る）
+                    c.displays = new GameObject[WeaponMath.TIERS];
+                    for (int t = 1; t < WeaponMath.TIERS; t++)
+                    {
+                        var sw = new GameObject("NextSword_" + t);
+                        sw.transform.SetParent(go.transform, false);
+                        sw.transform.localPosition = new Vector3(0f, 0.9f, 0f); sw.transform.localScale = Vector3.one * 1.6f;
+                        MeshFromProp(sw, WeaponMath.ModelName(t));
+                        sw.SetActive(false);
+                        c.displays[t] = sw;
+                    }
+                }
                 Interact(c, label);
                 UdonSharpEditorUtility.CopyProxyToUdon(c); EditorUtility.SetDirty(c);
                 return;

@@ -82,6 +82,7 @@ namespace BlockWorld.EditorTools
             hud.slotRoots = new[] { nodes["Slot0"].gameObject, nodes["Slot1"].gameObject, nodes["Slot2"].gameObject };
             hud.slotIcons = new[] { nodes["Slot0Icon"].GetComponent<MeshFilter>(), nodes["Slot1Icon"].GetComponent<MeshFilter>(), nodes["Slot2Icon"].GetComponent<MeshFilter>() };
             hud.pickIcon = nodes["PickIcon"].GetComponent<MeshFilter>();
+            hud.weaponIcon = nodes["WeaponIcon"].GetComponent<MeshFilter>(); nodes["WeaponIcon"].gameObject.SetActive(false);
             hud.bagFill = nodes["BagFill"]; hud.digFill = nodes["DigFill"]; hud.digRoot = nodes["Dig"].gameObject;
             hud.feedRoots = new Transform[4]; hud.feedIcons = new MeshFilter[4]; hud.feedTexts = new TMPro.TextMeshPro[4];
             for (int i = 0; i < 4; i++)
@@ -103,6 +104,8 @@ namespace BlockWorld.EditorTools
             hud.pickIcons = new Mesh[PickaxeMath.TIERS];
             for (int t = 0; t < PickaxeMath.TIERS; t++) hud.pickIcons[t] = SpriteMesh("pick_" + t, false);
             hud.coinIcon = SpriteMesh("coin", false); hud.gemIcon = SpriteMesh("gem", false);
+            hud.weaponIcons = new Mesh[WeaponMath.TIERS];
+            for (int t = 1; t < WeaponMath.TIERS; t++) hud.weaponIcons[t] = SpriteMesh("sword_" + t, false);
             AssetDatabase.SaveAssets();
         }
 

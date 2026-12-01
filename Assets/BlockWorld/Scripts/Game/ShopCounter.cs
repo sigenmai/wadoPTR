@@ -7,11 +7,24 @@ namespace BlockWorld
     [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
     public class ShopCounter : UdonSharpBehaviour
     {
-        public const int SELL = 0, DEPOSIT = 1, PICKAXE = 2, BACKPACK = 3, RETURN = 4;
+        public const int SELL = 0, DEPOSIT = 1, PICKAXE = 2, BACKPACK = 3, RETURN = 4, WEAPON = 5;
         public int mode;
         public PlayerState state;
         public RunController run;
         public Hud hud;
+        public GameObject[] displays;   // 剣の窓口：次に買える剣を飾る（段階ごと）
+        float refresh;
+
+        void Update()
+        {
+            if (displays == null || displays.Length == 0 || state == null) return;
+            refresh -= Time.deltaTime;
+            if (refresh > 0f) return;
+            refresh = 1f;
+            int next = mode == WEAPON ? state.weaponTier + 1 : -1;
+            for (int i = 0; i < displays.Length; i++) if (displays[i] != null) displays[i].SetActive(i == next);
+            if (next >= 0 && next < displays.Length && displays[next] != null) displays[next].transform.Rotate(0f, 20f, 0f);
+        }
 
         public override void Interact()
         {
@@ -32,6 +45,12 @@ namespace BlockWorld
                 int before = state.tier;
                 hud.Message(state.TryUpgradePickaxe(state.FacilityLevel(RunRules.F_SHOP)), 4f);
                 if (state.tier > before) hud.Celebrate(PlayerState.PickaxeName(state.tier));
+            }
+            else if (mode == WEAPON)
+            {
+                int before = state.weaponTier;
+                hud.Message(state.TryUpgradeWeapon(state.FacilityLevel(RunRules.F_SHOP)), 4f);
+                if (state.weaponTier > before) hud.Celebrate(WeaponMath.Name(state.weaponTier));
             }
             else if (mode == BACKPACK)
             {

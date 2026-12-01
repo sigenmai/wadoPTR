@@ -31,7 +31,7 @@ class Cube:
         """mat: stone / stone_dark / stone_light / moss（垂れる苔、下は透ける）/ crystal / ember / burnt / lavarock / wing
         rot: (axis 'x'|'y'|'z', 角度, origin) — 1 軸回転、または ('xyz', (rx, ry, rz), origin) — 好きな角度の 3 軸回転（斜めの部品）"""
         self.name, self.frm, self.to, self.mat, self.rot = name, list(frm), list(to), mat, rot
-        self.size = [int(round(self.to[i] - self.frm[i])) for i in range(3)]
+        self.size = [max(1, int(round(self.to[i] - self.frm[i]))) for i in range(3)]
         self.uv = None
 
 
@@ -220,6 +220,8 @@ RICH = {
     'wood': [hexc(c) for c in ('#2a1a0e', '#3e2818', '#563822', '#6e4a2c', '#86603a')],
     'bone': [hexc(c) for c in ('#7a6e58', '#a09276', '#c4b694', '#e0d4b4', '#f4ecd4')],
     'gold': [hexc(c) for c in ('#5a3a0a', '#8a6418', '#c8962a', '#e0b040', '#fff0a0')],
+    # 灰色がかった青黒い肌（暗い所は寒く、明るい所は少し暖かく）
+    'skin': [hexc(c) for c in ('#16161e', '#22242e', '#30343f', '#424754', '#575c68', '#706f78', '#8c8890')],
 }
 
 
@@ -283,6 +285,23 @@ def paint_rich(m, f, side, fw, fh, rng):
             t = yy / max(1, fh - 1)
             idx[yy, :] = int(round(4 - t * 2.5))
             if fh >= 6 and yy % 4 == 2: idx[yy, :] = max(0, idx[yy, 0] - 1)   # 角の節
+    elif base == 'skin':
+        # 手で描いたような肌：上が明るく下が暗い大きな面、ふちの光、斜めの暗い縞（戦いの化粧）、少しの斑
+        for yy in range(fh):
+            t = yy / max(1, fh - 1)
+            for xx in range(fw):
+                k = (4.6 - t * 2.8) if side else (5.2 if f == 'up' else 1.2)
+                if side and (xx == 0 or xx == fw - 1): k -= 0.6         # 横のふちは少し暗く（丸みに見える）
+                if side and yy == 0: k += 0.8                           # 上のふちの光
+                idx[yy, xx] = int(np.clip(round(k + shift), 0, n - 1))
+        if side and fw >= 4 and fh >= 6:
+            for k in range(fh // 5):
+                y = 2 + k * 5 + int(rng.integers(0, 2))
+                for xx in range(fw):
+                    yy = y + xx // 3
+                    if 0 <= yy < fh and (xx + k) % 7 < 4: idx[yy, xx] = max(0, idx[yy, xx] - 2)
+        for _ in range(max(0, fw * fh // 60)):
+            yy, xx = rng.integers(0, fh), rng.integers(0, fw); idx[yy, xx] = min(n - 1, idx[yy, xx] + 1)
     elif base == 'gold':
         idx = shade_noise(rng, fw, fh, n, 2, 3, blob=0.8)
         if fh >= 2: idx[0, :] = 4

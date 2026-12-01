@@ -17,6 +17,7 @@ namespace BlockWorld
 
         [System.NonSerialized] public int money;
         [System.NonSerialized] public int tier;            // ツルハシ 0〜11
+        [System.NonSerialized] public int weaponTier;      // 剣 0（なし）〜6
         [System.NonSerialized] public int packLevel = 1;    // バックパック 1〜6
         [System.NonSerialized] public int[] storage;        // 倉庫の鉱石（ブロックの番号ごとの数）
         [System.NonSerialized] public bool loaded;
@@ -43,7 +44,7 @@ namespace BlockWorld
         [System.NonSerialized] public int[] facility;        // 施設のレベル（RunRules.F_*、1 から）
 
         const string K_MONEY = "bw.money", K_TIER = "bw.tier", K_PACK = "bw.pack", K_STORE = "bw.store.", K_ART = "bw.art.", K_FRAG = "bw.frag.",
-                     K_GAD = "bw.gad", K_MODS = "bw.mods", K_MODR = "bw.modR", K_MODL = "bw.modL", K_FAC = "bw.fac.";
+                     K_GAD = "bw.gad", K_MODS = "bw.mods", K_MODR = "bw.modR", K_MODL = "bw.modL", K_FAC = "bw.fac.", K_WEAPON = "bw.weapon";
 
         void Start() { Ensure(); }
 
@@ -76,6 +77,7 @@ namespace BlockWorld
             }
             for (int f = 0; f < RunRules.FACILITIES; f++)
                 if (PlayerData.TryGetInt(player, K_FAC + f, out v)) facility[f] = Mathf.Clamp(v, 1, RunRules.FACILITY_MAX);
+            if (PlayerData.TryGetInt(player, K_WEAPON, out v)) weaponTier = Mathf.Clamp(v, 0, WeaponMath.TIERS - 1);
             if (PlayerData.TryGetInt(player, K_GAD, out v)) ownedGadgets = v;
             if (PlayerData.TryGetInt(player, K_MODS, out v)) ownedMods = v;
             if (PlayerData.TryGetInt(player, K_MODR, out v)) modR = v;
@@ -93,6 +95,7 @@ namespace BlockWorld
             for (int o = 0; o < MineGen.BLOCK_TYPES; o++) if (MineGen.IsOreBlock(o)) PlayerData.SetInt(K_STORE + o, storage[o]);
             for (int a = 0; a < ArtifactMath.COUNT; a++) { PlayerData.SetInt(K_ART + a, artifacts[a]); PlayerData.SetInt(K_FRAG + a, fragments[a]); }
             for (int f = 0; f < RunRules.FACILITIES; f++) PlayerData.SetInt(K_FAC + f, facility[f]);
+            PlayerData.SetInt(K_WEAPON, weaponTier);
             PlayerData.SetInt(K_GAD, ownedGadgets); PlayerData.SetInt(K_MODS, ownedMods); PlayerData.SetInt(K_MODR, modR); PlayerData.SetInt(K_MODL, modL);
         }
 
@@ -413,6 +416,20 @@ namespace BlockWorld
             money -= m; storage[ore] -= oc; tier = t; UseArt(aa, ac, ab, bc);
             Save();
             return "ツルハシを強化しました：" + PickaxeName(t);
+        }
+
+        /// <summary>鍛冶屋：次の剣に上げる（お金 ＋ 倉庫の鉱石）。</summary>
+        public string TryUpgradeWeapon(int shopLevel)
+        {
+            int t = weaponTier + 1;
+            if (t >= WeaponMath.TIERS) return "もう一番上の剣です";
+            if (t > WeaponMath.MaxTierForShop(shopLevel)) return "道具屋のレベルが足りません（次の剣は道具屋 Lv" + (t - 1) + "）";
+            int m = WeaponMath.UpgradeMoney(t), ore = WeaponMath.UpgradeOre(t), oc = WeaponMath.UpgradeOreCount(t);
+            if (money < m) return WeaponMath.Name(t) + "：" + m + " G（お金が足りません）";
+            if (ore != 0 && storage[ore] < oc) return WeaponMath.Name(t) + "：倉庫の " + OreName(ore) + " が足りません（" + storage[ore] + " / " + oc + "）";
+            money -= m; if (ore != 0) storage[ore] -= oc; weaponTier = t;
+            Save();
+            return "剣を強化しました：" + WeaponMath.Name(t) + "（ダメージ " + WeaponMath.Damage(t) + "）";
         }
 
         /// <summary>工房：バックパックを次の段階へ（中身を空にしてから）。</summary>

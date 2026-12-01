@@ -1888,3 +1888,26 @@ def module_table():
 
 
 MODELS.update({'module_table': module_table})
+
+
+# ---- 剣（6 段階）：木・銅・鉄・金・ダイヤ・星の大剣（星は刃の芯が光る）----
+SWORD_COLORS = {1: ('#9e7343', None), 2: ('#c06a34', None), 3: ('#b8bcc4', None), 4: ('#e0b040', None), 5: ('#6ae0f0', None), 6: ('#9ac0ff', '#e0f0ff')}
+
+
+def sword(tier):
+    col, core = SWORD_COLORS[tier]
+    big = tier == 6
+    L = 30 if big else 24; w = 3 if big else 2
+    blade = metal(col, rivets=False) if tier > 1 else wood(col, along='v')
+    parts = [P('grip', (-1, 0, -1), (1, 7, 1), cloth('#3a2414')), P('pommel', (-2, -2, -2), (2, 0, 2), GOLD if tier >= 4 else IRON_D),
+             P('guard', (-6 if big else -5, 7, -2), (6 if big else 5, 9, 2), GOLD if tier >= 4 else IRON_D),
+             P('blade', (-w, 9, -1), (w, 9 + L, 1), blade), P('tip', (-w + 1, 9 + L, -1), (w - 1, 11 + L, 1), blade),
+             P('fuller', (-0.5, 11, -1.5), (0.5, 7 + L, 1.5), metal('#5a5e68', rivets=False) if tier > 1 else DARK)]
+    if core:
+        parts.append(P('core', (-1, 12, -1.6), (1, 6 + L, 1.6), glow(core, '#ffffff', core_size=0.5), outline=False))
+    if tier == 5:
+        parts.append(P('gem', (-1, 7, -2.5), (1, 9, -2), glow('#6ae0f0', '#ffffff', core_size=0.7), outline=False))
+    return parts
+
+
+MODELS.update({('sword_%d' % t): (lambda t=t: sword(t)) for t in range(1, 7)})

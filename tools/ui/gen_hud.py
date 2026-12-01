@@ -287,6 +287,7 @@ LAYOUT = [
     ['TimerIcon', 'root', 'Timer', 'hourglass', -0.125, 0, -0.001, 1.2, 'c'],
     ['Pick', 'root', '', 'slot', 0.27, -0.40, 0.002, K, 'c'],
     ['PickIcon', 'root', 'Pick', 'pick_0', 0, 0, 0.0, 1.35, 'c'],
+    ['WeaponIcon', 'root', 'Pick', 'sword_1', 0.038, 0.038, -0.002, 0.85, 'c'],
     ['Bag', 'root', '', 'plate_bag', 0.50, -0.37, 0.002, K, 'c'],
     ['BagIcon', 'root', 'Bag', 'backpack', -0.122, 0, -0.001, 1.15, 'c'],
     ['BagBack', 'root', 'Bag', 'bar_back', -0.09, 0, 0.0, 0.62, 'l'],
@@ -329,6 +330,13 @@ def main():
         head = PICK[min(t, 4)] if t < 5 else PICK[(t - 4) % 5 if t < 9 else 2 + (t - 9)]
         put('pick_%d' % t, pickaxe_icon(head, drill=t >= 9, reinforced=5 <= t < 9))
     for k, f in item_icons().items(): put('item_%d' % k, simple_icon(f))
+    for t, col in ((1, '#9e7343'), (2, '#c06a34'), (3, '#b8bcc4'), (4, '#e0b040'), (5, '#6ae0f0'), (6, '#9ac0ff')):
+        def sw(c, col=col, t=t):
+            for i in range(9): c.px(5 + i, 10 - i, hx(col)); c.px(6 + i, 10 - i, hx(col))
+            c.px(14, 1, hx('#ffffff') if t == 6 else hx(col))
+            c.rect(3, 9, 7, 10, hx('#e0b040') if t >= 4 else hx('#4a4e56'))
+            c.rect(2, 11, 4, 13, hx('#3a2414')); c.px(1, 14, hx('#e0b040') if t >= 4 else hx('#4a4e56'))
+        put('sword_%d' % t, simple_icon(sw))
     for o, col in ORES.items(): put('ore_%d' % o, ore_icon(col))
     os.makedirs(out, exist_ok=True)
     Image.fromarray(atlas, 'RGBA').save(os.path.join(out, 'hud_atlas.png'))

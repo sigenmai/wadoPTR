@@ -34,6 +34,7 @@ namespace BlockWorld
         public GameObject[] slotRoots;              // 道具のスロット（0 = 選んでいる物）
         public MeshFilter[] slotIcons;
         public MeshFilter pickIcon;
+        public MeshFilter weaponIcon;               // ツルハシの札の右上に、今の剣
         public Transform bagFill, digFill;
         public GameObject digRoot;
         public Transform[] feedRoots;
@@ -44,6 +45,7 @@ namespace BlockWorld
         public Mesh[] oreIcons;                     // ブロックの番号ごと（鉱石だけ）
         public Mesh[] itemIcons;                    // BackpackMath.ITEM_* ごと
         public Mesh[] pickIcons;                    // ツルハシ 12 段階
+        public Mesh[] weaponIcons;                  // 剣 0〜6（0 は無し）
         public Mesh coinIcon, gemIcon;
 
         [Header("音（耳もとで鳴る）")]
@@ -93,6 +95,16 @@ namespace BlockWorld
             money = moneyNow; used = usedCells; total = Mathf.Max(1, totalCells);
             if (pickTier != tier && pickIcons != null && pickTier >= 0 && pickTier < pickIcons.Length && pickIcon != null) pickIcon.sharedMesh = pickIcons[pickTier];
             tier = pickTier;
+        }
+
+        int weaponShown = -1;
+        public void SetWeapon(int t)
+        {
+            if (t == weaponShown || weaponIcon == null) return;
+            weaponShown = t;
+            bool has = t > 0 && weaponIcons != null && t < weaponIcons.Length && weaponIcons[t] != null;
+            weaponIcon.gameObject.SetActive(has);
+            if (has) weaponIcon.sharedMesh = weaponIcons[t];
         }
 
         /// <summary>道具のスロット：選んでいる物と、その次の 2 つ（種類と数。-1 は空）。</summary>

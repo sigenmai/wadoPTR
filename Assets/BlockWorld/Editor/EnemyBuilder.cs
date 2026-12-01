@@ -20,7 +20,7 @@ namespace BlockWorld.EditorTools
         const string MAT = "Assets/BlockWorld/Materials/Enemies";
 
         [System.Serializable] class EGroup { public string name; public int parent; public float[] pivot; public float[] v; public float[] n; public float[] uv; public int[] t; }
-        [System.Serializable] class EModel { public string name; public string title; public string texture; public string emission; public EGroup[] groups; }
+        [System.Serializable] class EModel { public string name; public string title; public string texture; public string emission; public float[] glow; public EGroup[] groups; }
         [System.Serializable] class EFile { public EModel[] enemies; }
 
         /// <summary>種類ごとの数（EnemyMath の種類の順）：ハンター 1・番人 2・巣グモ 8・溶岩ナメクジ 4・苔ダニ 6・灯り食い 6。</summary>
@@ -80,7 +80,7 @@ namespace BlockWorld.EditorTools
                         }
                         if (kind >= 0) { limbs.Add(go.transform); owner.Add(bodies.Count); kinds.Add(kind); }
                     }
-                    if (type == EnemyMath.NUSHI) Xray(mgr, root.transform);
+                    if (type == EnemyMath.NUSHI) Xray(mgr, root.transform, em.glow);
                     root.SetActive(false);
                     bodies.Add(root.transform);
                 }
@@ -90,12 +90,12 @@ namespace BlockWorld.EditorTools
             mgr.poolStart = starts; mgr.poolCount = counts;
         }
 
-        static void Xray(EnemyManager mgr, Transform root)
+        static void Xray(EnemyManager mgr, Transform root, float[] glow)
         {
             var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
             q.name = "XrayCrystal"; Object.DestroyImmediate(q.GetComponent<MeshCollider>());
             q.transform.SetParent(root, false);
-            q.transform.localPosition = new Vector3(-0.2f, 1.3f, -0.35f);   // 胸の結晶のあたり
+            q.transform.localPosition = glow != null && glow.Length == 3 ? new Vector3(glow[0], glow[1], glow[2]) : new Vector3(0f, 1.3f, -0.35f);   // 胸の核
             q.transform.localScale = new Vector3(1.6f, 1.6f, 1f);
             string mp = MAT + "/NushiXray.mat";
             var m = AssetDatabase.LoadAssetAtPath<Material>(mp);

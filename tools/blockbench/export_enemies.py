@@ -50,7 +50,18 @@ def main():
             for c in g.children:
                 if isinstance(c, Group): walk(c, idx)
         walk(root, -1)
-        data.append({'name': key, 'title': jp, 'texture': key + '.png', 'emission': key + '_emission.png', 'groups': groups})
+        # 壁越しに透ける光の場所（胸の核。無ければ体の真ん中）
+        core = [c for c in cubes if c.name == 'core']
+        if core:
+            gp = [0.0, 0.0, 0.0]
+            for c in core:
+                for f, (p0, U, V, nn) in face_geo(c).items():
+                    q = p0 + U * 0.5 + V * 0.5
+                    gp = [gp[i] + q[i] / (6 * len(core)) for i in range(3)]
+            glow = [round(v / 16, 4) for v in gp]
+        else:
+            glow = [0, 1.2, 0]
+        data.append({'name': key, 'title': jp, 'texture': key + '.png', 'emission': key + '_emission.png', 'glow': glow, 'groups': groups})
         print(key, len(groups), 'groups', sum(len(g['t']) // 6 for g in groups), 'quads')
     json.dump({'enemies': data}, open(os.path.join(out, 'enemies.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 

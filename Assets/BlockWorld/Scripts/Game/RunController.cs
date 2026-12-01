@@ -236,6 +236,7 @@ namespace BlockWorld
             }
             if (inMine && !downed) hp = SurvivalMath.Regen(hp, Time.time - lastHurt, Time.deltaTime);
             hud.SetPack(state.money, state.UsedCells(), state.TotalCells(), state.tier);
+            hud.SetWeapon(state.weaponTier);
             if (gadgets != null && inMine) gadgets.UpdateHud(hud); else hud.SetTools(-1, 0, -1, 0, -1, 0);
             if (!inMine)
             {

@@ -416,8 +416,10 @@ def crystal_guardian():
     return root, [walk, slam]
 
 
+from hunter import hunter as hunter2
+
 ENEMIES = [
-    ('nushi', '坑道のハンター', hunter, 101),
+    ('nushi', '坑道のハンター', hunter2, 101),
     ('crystal_guardian', '結晶の番人', crystal_guardian, 102),
     ('nest_spider', '巣グモ', nest_spider, 103),
     ('lava_slug', '溶岩ナメクジ', lava_slug, 104),

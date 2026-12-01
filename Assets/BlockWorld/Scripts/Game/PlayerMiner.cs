@@ -50,7 +50,8 @@ namespace BlockWorld
                 bool vr = lp.IsUserInVR();
                 VRCPlayerApi.TrackingData td = lp.GetTrackingData(vr ? VRCPlayerApi.TrackingDataType.RightHand : VRCPlayerApi.TrackingDataType.Head);
                 Vector3 dir = td.rotation * (vr ? new Vector3(0f, -0.6f, 1f).normalized : Vector3.forward);
-                if (enemies.TryHit(td.position, dir, 2.8f)) { hitCooldown = 0.45f; holding = false; }
+                int wt = state.weaponTier;
+                if (enemies.TryHit(td.position, dir, wt > 0 ? 3.2f : 2.8f, WeaponMath.Damage(wt), WeaponMath.HunterStagger(wt))) { hitCooldown = 0.45f; holding = false; }
             }
         }
 
