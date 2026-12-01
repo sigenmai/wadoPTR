@@ -83,6 +83,146 @@ def nushi():
 
 
 # ---------------------------------------------------------------------------
+# 坑道のハンター（倒せない。坑夫を狩る重い鎧の狩人、約 3.5m）
+#   鎧の板を重ねた体・ぼろぼろの深緑の頭巾と外套・曲がった 2 本の角・兜のすき間の紫の目・胸の紫の核
+#   右手に鉤の付いた長い銛（鎖を巻く）、左手に鎖で吊った獲物を誘うランタン、背中に獲物を入れる檻（中に盗んだ鉱石）
+# ---------------------------------------------------------------------------
+def hunter():
+    def chain(prefix, x, ytop, z, n, axis='x'):
+        out = []
+        for i in range(n):
+            y = ytop - i * 2
+            if i % 2 == 0: out.append(C('%s%d' % (prefix, i), (x - 0.5, y - 2, z - 1), (x + 0.5, y, z + 1), 'chain'))
+            else: out.append(C('%s%d' % (prefix, i), (x - 1, y - 2, z - 0.5), (x + 1, y, z + 0.5), 'chain'))
+        return out
+
+    legs = []
+    for side, sx in (('l', -1), ('r', 1)):
+        xs = sx * 4.5
+        legs.append(G('leg_' + side, (xs, 21, 0), [
+            C('thigh_' + side, (xs - 3, 13, -3), (xs + 3, 21, 3), 'leather'),
+            C('thighplate_' + side, (xs - 3.5, 15, -4), (xs + 2.5, 21, -3), 'armor'),
+            C('knee_' + side, (xs - 3.5, 11, -4.5), (xs + 3.5, 15, -2), 'armor_light'),
+            C('kneespike_' + side, (xs - 1, 12, -5.5), (xs + 1, 14, -4.5), 'armor_light'),
+            C('greave_' + side, (xs - 3, 3, -3), (xs + 3, 11, 3), 'armor'),
+            C('greaveridge_' + side, (xs - 1, 4, -4), (xs + 1, 11, -3), 'armor_light'),
+            C('greaveback_' + side, (xs - 2.5, 4, 3), (xs + 2.5, 10, 4), 'armor_dark'),
+            C('boot_' + side, (xs - 3.5, 0, -6), (xs + 3.5, 3, 3.5), 'armor_dark'),
+            C('toecap_' + side, (xs - 3, 0, -7), (xs + 3, 2, -6), 'armor'),
+            C('spur_' + side, (xs - 0.5, 1, 3.5), (xs + 0.5, 2, 5.5), 'iron'),
+        ]))
+    # 背中の檻（獲物入れ）：鉄の柱と横木、中に盗んだ鉱石
+    cage = []
+    for i, (x, z) in enumerate(((-6, 6), (6, 6), (-6, 13), (6, 13))):
+        cage.append(C('cagepost%d' % i, (x - 0.5, 26, z - 0.5), (x + 0.5, 41, z + 0.5), 'iron'))
+    for j, y in enumerate((26, 33, 40)):
+        cage += [C('cagebarF%d' % j, (-6, y, 5.5), (6, y + 1, 6.5), 'iron'), C('cagebarB%d' % j, (-6, y, 12.5), (6, y + 1, 13.5), 'iron'),
+                 C('cagebarL%d' % j, (-6.5, y, 6), (-5.5, y + 1, 13), 'iron'), C('cagebarR%d' % j, (5.5, y, 6), (6.5, y + 1, 13), 'iron')]
+    for k, x in enumerate((-3, 0, 3)):
+        cage.append(C('cagebarV%d' % k, (x - 0.5, 26, 12.5), (x + 0.5, 40, 13.5), 'iron'))
+    cage += [C('cagetop', (-7, 41, 5), (7, 42, 14), 'wood'), C('cagefloor', (-6, 25, 6), (6, 26, 13), 'wood'),
+             C('loot1', (-4, 26, 8), (-1, 29, 11), 'crystal'), C('loot2', (1, 26, 9), (4, 28, 12), 'ember'), C('loot3', (-1, 26, 7), (1, 30, 9), 'crystal'),
+             C('strapL', (-5, 28, 4), (-3, 42, 6), 'leather_dark'), C('strapR', (3, 28, 4), (5, 42, 6), 'leather_dark')]
+    cage += chain('cagechain', 6.5, 40, 9.5, 5)
+    # 頭（兜・頭巾・角・すき間の目）
+    def horn(sx):
+        sfx = 'l' if sx < 0 else 'r'
+        def X(a, b): return (min(sx * a, sx * b), max(sx * a, sx * b))
+        out = []
+        for k, (a, b, y0, y1, zf) in enumerate(((3.5, 6, 48, 51, 1.5), (5, 7.5, 50, 53, 1.5), (6.5, 9, 52, 55, 1.2), (8, 10, 54, 57, 1), (9, 10.5, 56.5, 59.5, 0.6))):
+            x0, x1 = X(a, b)
+            out.append(C('horn%d%s' % (k, sfx), (x0, y0, -zf - 0.5), (x1, y1, zf - 0.5), 'bone'))
+        x0, x1 = X(3.5, 6.5)
+        out.append(C('hornband' + sfx, (x0, 48.5, -2.5), (x1, 49.5, 1.5), 'gold'))
+        return out
+    head = G('head', (0, 41, 0), [
+        C('helm', (-4.5, 41, -4.5), (4.5, 50, 4.5), 'armor_dark'),
+        C('faceplate', (-4, 42, -5.5), (4, 48, -4.5), 'armor'),
+        C('visorslit', (-3, 46, -6), (3, 47, -5), 'eye'),
+        C('visorbrow', (-4.5, 47, -6), (4.5, 48, -5), 'armor_light'),
+        C('nosebar', (-0.5, 42, -6), (0.5, 46, -5), 'armor_light'),
+        C('jaw', (-3.5, 41, -5.5), (3.5, 42, -4.5), 'armor_dark'),
+        C('hoodtop', (-5.5, 48, -5), (5.5, 52, 6), 'cloth'),
+        C('hoodL', (-6, 41, -4), (-4.5, 51, 6), 'cloth'),
+        C('hoodR', (4.5, 41, -4), (6, 51, 6), 'cloth'),
+        C('hoodback', (-5.5, 36, 5), (5.5, 51, 6.5), 'cloth'),
+        C('hoodpoint', (-1.5, 50, 5), (1.5, 53, 8), 'cloth', ('x', -22.5, (0, 50, 5))),
+    ] + horn(-1) + horn(1))
+    # 腕（肩当てを重ねる・籠手）
+    def arm(side, sx, extra):
+        xa = sx * 11
+        return G('arm_' + side, (sx * 9.5, 38, 0), [
+            C('pauldron1_' + side, (xa - 4, 36, -5), (xa + 4, 41, 5), 'armor'),
+            C('pauldron2_' + side, (xa - 4.5, 34, -5.5), (xa + 4.5, 37, 5.5), 'armor_light'),
+            C('pauldron3_' + side, (xa - 4, 32, -5), (xa + 4, 34, 5), 'armor_dark'),
+            C('pauldronspike_' + side, (xa + sx * 1 - 1, 41, -1), (xa + sx * 1 + 1, 44, 1), 'armor_light', ('z', -sx * 22.5, (xa, 41, 0))),
+            C('upperarm_' + side, (xa - 2.5, 25, -2.5), (xa + 2.5, 32, 2.5), 'leather'),
+            C('elbow_' + side, (xa - 3, 23, -3.5), (xa + 3, 26, 2), 'armor_light'),
+            C('gauntlet_' + side, (xa - 3, 15, -3), (xa + 3, 23, 3), 'armor'),
+            C('gauntletcuff_' + side, (xa - 3.5, 21, -3.5), (xa + 3.5, 23, 3.5), 'armor_dark'),
+            C('fist_' + side, (xa - 2.5, 11, -3), (xa + 2.5, 15, 3), 'armor_dark'),
+            C('knuckles_' + side, (xa - 2.5, 11, -4), (xa + 2.5, 13, -3), 'armor_light'),
+        ] + extra)
+    # 右手の銛：長い柄・巻いた鎖・鉤の刃（返し付き）
+    xr = 11
+    harpoon = [C('shaft', (xr - 1, 2, -4), (xr + 1, 58, -2), 'wood'),
+               C('shaftring1', (xr - 1.5, 20, -4.5), (xr + 1.5, 21, -1.5), 'iron'), C('shaftring2', (xr - 1.5, 44, -4.5), (xr + 1.5, 45, -1.5), 'iron'),
+               C('shaftbutt', (xr - 1.5, 1, -4.5), (xr + 1.5, 3, -1.5), 'iron'),
+               C('hookbase', (xr - 1.5, 58, -4.5), (xr + 1.5, 61, -1.5), 'iron'),
+               C('hookblade', (xr - 0.5, 61, -4), (xr + 0.5, 68, -2), 'armor_light'),
+               C('hooktop', (xr - 0.5, 66, -9), (xr + 0.5, 68, -3), 'armor_light'),
+               C('hookdown', (xr - 0.5, 61, -10), (xr + 0.5, 67, -8), 'armor_light'),
+               C('hooktip', (xr - 0.5, 60, -9), (xr + 0.5, 62, -8), 'armor'),
+               C('hookbarb', (xr - 0.5, 62, -8), (xr + 0.5, 63, -6), 'armor')]
+    harpoon += chain('wrap', xr + 1.5, 36, -3, 4)
+    # 左手のランタン（鎖で吊る。獲物を誘う光）
+    xl = -11
+    lantern = chain('lanchain', xl, 11, -1, 3) + [
+        C('lancap', (xl - 2, 4, -3), (xl + 2, 5, 1), 'iron'),
+        C('langlass', (xl - 1.5, 0.5, -2.5), (xl + 1.5, 4.5, 0.5), 'ember'),
+        C('lanbase', (xl - 2, -0.5, -3), (xl + 2, 0.5, 1), 'iron'),
+        C('lanring', (xl - 0.5, 5, -1.5), (xl + 0.5, 6, -0.5), 'iron')]
+    body = G('body', (0, 21, 0), [
+        C('pelvis', (-7, 20, -4), (7, 25, 4), 'leather'),
+        C('belt', (-8, 24, -5), (8, 26, 5), 'leather_dark'),
+        C('buckle', (-2, 24, -6), (2, 26, -5), 'gold'),
+        C('pouchL', (-9.5, 20, -3), (-7, 25, 1), 'leather'), C('pouchR', (7, 20, -3), (9.5, 25, 1), 'leather'),
+        C('tassetFL', (-6.5, 14, -5), (-1, 24, -4), 'cloth'), C('tassetFR', (1, 14, -5), (6.5, 24, -4), 'cloth'),
+        C('tassetPlateL', (-6, 19, -6), (-1.5, 24, -5), 'armor'), C('tassetPlateR', (1.5, 19, -6), (6, 24, -5), 'armor'),
+        C('capelow', (-7.5, 10, 4), (7.5, 26, 5), 'cloth'),
+        C('abdomen', (-6.5, 25, -4), (6.5, 30, 4), 'armor_dark'),
+        C('chestlow', (-7.5, 29, -5), (7.5, 33, 5), 'armor'),
+        C('chestup', (-8.5, 32, -6), (8.5, 39, 5), 'armor'),
+        C('chestridge', (-1, 29, -7), (1, 38, -6), 'armor_light'),
+        C('coreSocket', (-2.5, 33, -7), (2.5, 37, -6), 'socket'),
+        C('core', (-1.5, 34, -7.5), (1.5, 36, -6.5), 'crystal'),
+        C('gorget', (-5.5, 39, -5), (5.5, 41, 4), 'armor_dark'),
+        C('furL', (-11, 37, -5), (-3, 42, 6), 'fur'), C('furR', (3, 37, -5), (11, 42, 6), 'fur'),
+        C('furBack', (-7, 36, 4), (7, 42, 7), 'fur'),
+        C('cape', (-8, 18, 5), (8, 40, 6), 'cloth'),
+    ] + chain('beltchainL', -7.5, 24, -5, 4) + cage + [head, arm('r', 1, harpoon), arm('l', -1, lantern)])
+    root = G('nushi', (0, 0, 0), [body] + legs)
+    walk = {'name': 'walk', 'length': 1.8, 'bones': {
+        'leg_l': {'rotation': [(0, (20, 0, 0)), (0.9, (-20, 0, 0)), (1.8, (20, 0, 0))]},
+        'leg_r': {'rotation': [(0, (-20, 0, 0)), (0.9, (20, 0, 0)), (1.8, (-20, 0, 0))]},
+        'arm_l': {'rotation': [(0, (-10, 0, 0)), (0.9, (10, 0, 0)), (1.8, (-10, 0, 0))]},
+        'body': {'position': [(0, (0, 0, 0)), (0.45, (0, -0.7, 0)), (0.9, (0, 0, 0)), (1.35, (0, -0.7, 0)), (1.8, (0, 0, 0))]},
+        'head': {'rotation': [(0, (0, 8, 0)), (0.9, (0, -8, 0)), (1.8, (0, 8, 0))]},
+    }}
+    chase = {'name': 'chase', 'length': 0.8, 'bones': {
+        'leg_l': {'rotation': [(0, (35, 0, 0)), (0.4, (-35, 0, 0)), (0.8, (35, 0, 0))]},
+        'leg_r': {'rotation': [(0, (-35, 0, 0)), (0.4, (35, 0, 0)), (0.8, (-35, 0, 0))]},
+        'arm_r': {'rotation': [(0, (-60, 0, 0)), (0.4, (-45, 0, 0)), (0.8, (-60, 0, 0))]},   # 銛を前へ構えて走る
+        'body': {'rotation': [(0, (14, 0, 0)), (0.8, (14, 0, 0))]},
+    }}
+    idle = {'name': 'idle', 'length': 4.0, 'interp': 'catmullrom', 'bones': {
+        'head': {'rotation': [(0, (0, 0, 0)), (1.5, (0, 30, 3)), (2.5, (0, -25, -3)), (4.0, (0, 0, 0))]},   # 獲物を探して首を振る
+        'arm_l': {'rotation': [(0, (-15, 0, 0)), (2.0, (-25, 0, 0)), (4.0, (-15, 0, 0))]},                   # ランタンを掲げる
+    }}
+    return root, [idle, walk, chase]
+
+
+# ---------------------------------------------------------------------------
 # 苔ダニ（どこでも。平たい石の虫、約 0.9m）
 # ---------------------------------------------------------------------------
 def moss_tick():
@@ -277,7 +417,7 @@ def crystal_guardian():
 
 
 ENEMIES = [
-    ('nushi', '坑道のハンター', nushi, 101),
+    ('nushi', '坑道のハンター', hunter, 101),
     ('crystal_guardian', '結晶の番人', crystal_guardian, 102),
     ('nest_spider', '巣グモ', nest_spider, 103),
     ('lava_slug', '溶岩ナメクジ', lava_slug, 104),

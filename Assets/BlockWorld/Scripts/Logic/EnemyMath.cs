@@ -30,11 +30,11 @@ namespace BlockWorld
             return "灯り食い";
         }
 
-        /// <summary>ツルハシで叩く回数（ハンターは倒せない = -1）。</summary>
+        /// <summary>体力（ハンターは倒せない = -1）。ツルハシは 2、剣は WeaponMath.Damage。</summary>
         public static int Hp(int t)
         {
-            switch (t) { case NUSHI: return -1; case GUARDIAN: return 12; case SPIDER: return 2; case SLUG: return 4; case TICK: return 3; }
-            return 1;
+            switch (t) { case NUSHI: return -1; case GUARDIAN: return 45; case SPIDER: return 6; case SLUG: return 14; case TICK: return 9; }
+            return 2;
         }
 
         /// <summary>1 回の攻撃のダメージ（ハンターは一撃で倒れる）。灯り食いはダメージなし（ランプを暗くする）。</summary>

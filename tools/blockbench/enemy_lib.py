@@ -29,7 +29,7 @@ LAVAROCK = [hexc(c) for c in ('#1e1a1d', '#2a2428', '#383035', '#463c42', '#574b
 class Cube:
     def __init__(self, name, frm, to, mat='stone', rot=None, faces_moss=None):
         """mat: stone / stone_dark / stone_light / moss（垂れる苔、下は透ける）/ crystal / ember / burnt / lavarock / wing
-        rot: (axis 'x'|'y'|'z', 角度, origin) — Blockbench の 1 軸回転（22.5 の倍数）"""
+        rot: (axis 'x'|'y'|'z', 角度, origin) — 1 軸回転、または ('xyz', (rx, ry, rz), origin) — 好きな角度の 3 軸回転（斜めの部品）"""
         self.name, self.frm, self.to, self.mat, self.rot = name, list(frm), list(to), mat, rot
         self.size = [int(round(self.to[i] - self.frm[i])) for i in range(3)]
         self.uv = None
@@ -187,6 +187,20 @@ def paint_cube(c, rgb, alpha, emis, rng):
                 for _ in range(1 + fw * fh // 30):
                     yy, xx = int(rng.integers(0, fh - 1)), int(rng.integers(1, fw))
                     rgb[y0 + yy, x0 + xx] = pal[5]; emis[y0 + yy, x0 + xx] = pal[5]
+        elif m == 'chain' or m.split('_')[0] in RICH:
+            pal, idx = paint_chain(fw, fh) if m == 'chain' else paint_rich(m, f, side, fw, fh, rng)
+            for yy in range(fh):
+                for xx in range(fw):
+                    k = idx[yy, xx]
+                    if k == -1: continue
+                    col = np.array([150, 70, 40]) if k == -2 else pal[int(np.clip(k, 0, len(pal) - 1))]
+                    rgb[y0 + yy, x0 + xx] = col; alpha[y0 + yy, x0 + xx] = 255
+        elif m == 'eye':
+            # 光る目（兜の細いすき間の紫）：芯ほど明るい
+            for yy in range(fh):
+                for xx in range(fw):
+                    k = 5 if (0 < xx < fw - 1 and fh <= 2) else 4 if fh <= 2 else (5 if abs(yy - (fh - 1) / 2) < 0.6 else 3)
+                    rgb[y0 + yy, x0 + xx] = CRYSTAL[k]; alpha[y0 + yy, x0 + xx] = 255; emis[y0 + yy, x0 + xx] = CRYSTAL[k]
         elif m == 'socket':
             # 結晶の台座：黒に近い紫。中心にかすかな光
             idx = shade_noise(rng, fw, fh, 3, 0, 2)
@@ -196,7 +210,100 @@ def paint_cube(c, rgb, alpha, emis, rng):
                 rgb[y0 + yy, x0 + xx] = CRYSTAL[1]; emis[y0 + yy, x0 + xx] = CRYSTAL[1]
 
 
-GLOWING = ('crystal', 'ember')
+# ---- リッチな質感（ハンター）：鎧・布・毛皮・革・鉄・木・骨・金・鎖・光る目 ----
+RICH = {
+    'armor': [hexc(c) for c in ('#232a36', '#2e3848', '#3e4a5e', '#536178', '#6a7a92', '#8a9ab0', '#b4c2d4')],
+    'cloth': [hexc(c) for c in ('#0e1a14', '#14261c', '#1c3626', '#264a32', '#326040', '#427a50')],
+    'fur': [hexc(c) for c in ('#241e1a', '#352c26', '#4a3e34', '#5e5044', '#746454')],
+    'leather': [hexc(c) for c in ('#2a180e', '#3e2414', '#56341e', '#6e4528', '#8a5a34')],
+    'iron': [hexc(c) for c in ('#1a1a1e', '#2a2a30', '#3a3a42', '#4e4e58', '#6a6a74')],
+    'wood': [hexc(c) for c in ('#2a1a0e', '#3e2818', '#563822', '#6e4a2c', '#86603a')],
+    'bone': [hexc(c) for c in ('#7a6e58', '#a09276', '#c4b694', '#e0d4b4', '#f4ecd4')],
+    'gold': [hexc(c) for c in ('#5a3a0a', '#8a6418', '#c8962a', '#e0b040', '#fff0a0')],
+}
+
+
+def paint_rich(m, f, side, fw, fh, rng):
+    """リッチな質感の 1 面（rgb の色の番号、透ける所は -1、光る所は emis で返す）。"""
+    base = m.split('_')[0]
+    pal = RICH[base]
+    n = len(pal)
+    shift = -1 if m.endswith('_dark') else 1 if m.endswith('_light') else 0
+    idx = np.full((fh, fw), n // 2 + shift, int)
+    if base == 'armor':
+        # 板金：ふちの光と影、継ぎ目、角の鋲、使い込んだ傷
+        idx = shade_noise(rng, fw, fh, n, 2 + shift, 4 + shift, blob=0.8)
+        if fw >= 3 and fh >= 3:
+            idx[0, :] = 5 + shift; idx[:, 0] = np.maximum(idx[:, 0], 4 + shift)
+            idx[-1, :] = 1 + shift; idx[:, -1] = np.minimum(idx[:, -1], 2 + shift)
+            if side and fh >= 8:
+                for yy in range(4, fh - 2, 5): idx[yy, 1:-1] = 1 + shift; idx[yy - 1, 1:-1] = np.minimum(idx[yy - 1, 1:-1] + 1, n - 1)
+            if fw >= 5 and fh >= 5:
+                for (yy, xx) in ((1, 1), (1, fw - 2), (fh - 2, 1), (fh - 2, fw - 2)): idx[yy, xx] = n - 1
+        for _ in range(max(0, fw * fh // 40)):
+            yy, xx = rng.integers(0, fh), rng.integers(0, fw); idx[yy, xx] = max(0, idx[yy, xx] - 2)
+    elif base == 'cloth':
+        idx = np.zeros((fh, fw), int)
+        for xx in range(fw):
+            fold = 3 + shift + (1 if (xx // 2) % 2 == 0 else 0) - (1 if xx % 5 == 4 else 0)
+            for yy in range(fh):
+                idx[yy, xx] = fold - (1 if yy > fh * 0.7 else 0)
+        if side and fh >= 4:
+            for xx in range(fw):
+                cut = int(rng.integers(0, max(1, min(4, fh // 3))))
+                for yy in range(fh - cut, fh): idx[yy, xx] = -1         # すそのぼろぼろ
+        if side:
+            for _ in range(max(0, fw * fh // 50)):                       # 小さな穴
+                yy, xx = rng.integers(1, max(2, fh - 3)), rng.integers(0, fw); idx[yy, xx] = -1
+    elif base == 'fur':
+        idx = shade_noise(rng, fw, fh, n, 1, 4, blob=0.3)
+        for xx in range(fw):
+            if xx % 2 == 0: idx[:, xx] = np.maximum(idx[:, xx] - 1, 0)   # 毛の筋
+        if side and fh >= 3:
+            for xx in range(fw):
+                cut = int(rng.integers(0, 3))
+                for yy in range(fh - cut, fh): idx[yy, xx] = -1
+    elif base == 'leather':
+        idx = shade_noise(rng, fw, fh, n, 1 + shift, 3 + shift, blob=0.7)
+        if fh >= 4 and side:
+            for xx in range(0, fw, 2): idx[1, xx] = 4                      # 縫い目
+            for xx in range(1, fw, 2): idx[fh - 2, xx] = 4
+    elif base == 'iron':
+        idx = shade_noise(rng, fw, fh, n, 1, 3, blob=0.6)
+        if fh >= 2: idx[0, :] = 4
+        for _ in range(max(0, fw * fh // 20)):
+            yy, xx = rng.integers(0, fh), rng.integers(0, fw); idx[yy, xx] = -2   # さび（あとで色を付ける）
+    elif base == 'wood':
+        idx = np.zeros((fh, fw), int)
+        for xx in range(fw): idx[:, xx] = 2 + (1 if xx % 3 == 1 else 0) - (1 if xx % 4 == 3 else 0)
+        for _ in range(max(0, fw * fh // 25)):
+            yy, xx = rng.integers(0, fh), rng.integers(0, fw); idx[yy, xx] = 0
+    elif base == 'bone':
+        for yy in range(fh):
+            t = yy / max(1, fh - 1)
+            idx[yy, :] = int(round(4 - t * 2.5))
+            if fh >= 6 and yy % 4 == 2: idx[yy, :] = max(0, idx[yy, 0] - 1)   # 角の節
+    elif base == 'gold':
+        idx = shade_noise(rng, fw, fh, n, 2, 3, blob=0.8)
+        if fh >= 2: idx[0, :] = 4
+        if fw >= 2: idx[:, 0] = np.maximum(idx[:, 0], 3)
+        if fh >= 2: idx[-1, :] = 1
+    return pal, idx
+
+
+def paint_chain(fw, fh):
+    """鎖の輪（輪の真ん中は透ける）。"""
+    pal = RICH['iron']
+    idx = np.full((fh, fw), -1, int)
+    for yy in range(fh):
+        for xx in range(fw):
+            edge = xx == 0 or yy == 0 or xx == fw - 1 or yy == fh - 1
+            if edge: idx[yy, xx] = 4 if (yy == 0 or xx == 0) else 2
+    if fw <= 2 or fh <= 2: idx[:, :] = 3
+    return pal, idx
+
+
+GLOWING = ('crystal', 'ember', 'eye')
 
 
 def spill_light(cubes, rgb, alpha, emis):
@@ -204,7 +311,7 @@ def spill_light(cubes, rgb, alpha, emis):
     glows = []
     for g in cubes:
         if g.mat in GLOWING:
-            col = (CRYSTAL if g.mat == 'crystal' else EMBER)[3]
+            col = (EMBER if g.mat == 'ember' else CRYSTAL)[3]
             glows.append((np.array(g.frm, float), np.array(g.to, float), col, 2.0 + 0.3 * max(g.size)))
     if not glows: return
     for c in cubes:
@@ -260,7 +367,9 @@ def write_bbmodel(path, name, root, tex, animations):
         rot = [0, 0, 0]; origin = [(c.frm[i] + c.to[i]) / 2 for i in range(3)]
         if c.rot:
             ax, ang, org = c.rot
-            rot['xyz'.index(ax)] = ang; origin = list(org)
+            if ax == 'xyz': rot = list(ang)
+            else: rot['xyz'.index(ax)] = ang
+            origin = list(org)
         faces = {f: {'uv': uvr, 'texture': 0} for f, uvr in box_faces(c.uv[0], c.uv[1], w, h, d).items()}
         elements.append({
             'name': c.name, 'box_uv': True, 'rescale': False, 'locked': False, 'render_order': 'default',
@@ -335,7 +444,9 @@ def face_geo(c):
         p0, U, V, n = map(lambda a: np.array(a, float), (p0, U, V, n))
         if c.rot:
             ax, ang, org = c.rot
-            R = rot_matrix(ax, ang); org = np.array(org, float)
+            # 'xyz' なら好きな角度で 3 軸（Blockbench と同じ順：X → Y → Z）
+            R = rot_matrix('z', ang[2]) @ rot_matrix('y', ang[1]) @ rot_matrix('x', ang[0]) if ax == 'xyz' else rot_matrix(ax, ang)
+            org = np.array(org, float)
             p0 = R @ (p0 - org) + org; U = R @ U; V = R @ V; n = R @ n
         out[k] = (p0, U, V, n)
     return out

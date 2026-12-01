@@ -60,6 +60,7 @@ namespace BlockWorld
         float[] blindUntil;         // 煙玉で見失っている間（持ち主だけ）
         int[] viewType;             // 枠に出しているモデルの種類
         float ownerCheck;
+        float staggerUntil;         // ハンターがひるんでいる間（持ち主だけ）
 
         void Start() { Ensure(); }
 
@@ -285,7 +286,10 @@ namespace BlockWorld
 
         // ---- 叩く ----
         /// <summary>ツルハシを振ったとき：前にいる敵に当たれば true（持ち主へ伝える）。</summary>
-        public bool TryHit(Vector3 origin, Vector3 dir, float reach)
+        public bool TryHit(Vector3 origin, Vector3 dir, float reach) { return TryHit(origin, dir, reach, WeaponMath.PICKAXE_DAMAGE, 0f); }
+
+        /// <summary>damage：武器の強さ（WeaponMath.Damage）。stagger：ハンターをひるませる秒（金の剣から）。</summary>
+        public bool TryHit(Vector3 origin, Vector3 dir, float reach, int damage, float stagger)
         {
             if (info == null || world == null || !world.IsReady()) return false;
             int best = -1; float bestT = reach;
@@ -302,20 +306,35 @@ namespace BlockWorld
             }
             if (best < 0) return false;
             if (hitSound != null) { hitSound.transform.position = origin + dir * bestT; hitSound.Play(); }
-            if (TypeOf(info[best]) == EnemyMath.NUSHI) { hud.Message("ハンターには効かない！ 逃げろ！", 1.5f); return true; }
+            if (TypeOf(info[best]) == EnemyMath.NUSHI)
+            {
+                if (stagger > 0f)
+                {
+                    hud.Message("ハンターがひるんだ！ 今のうちに逃げろ！", 1.5f);
+                    if (Networking.IsOwner(gameObject)) NetStagger(stagger); else SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(NetStagger), stagger);
+                }
+                else hud.Message("ハンターには効かない！ 逃げろ！", 1.5f);
+                return true;
+            }
             int pid = Networking.LocalPlayer != null ? Networking.LocalPlayer.playerId : 0;
-            if (Networking.IsOwner(gameObject)) NetHit(best, pid);
-            else SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(NetHit), best, pid);
+            if (Networking.IsOwner(gameObject)) NetHit(best, pid, damage);
+            else SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(NetHit), best, pid, damage);
             return true;
         }
 
+        [NetworkCallable(5)]
+        public void NetStagger(float seconds)
+        {
+            if (staggerUntil < Time.time + seconds) staggerUntil = Time.time + seconds;
+        }
+
         [NetworkCallable(20)]
-        public void NetHit(int slot, int playerId)
+        public void NetHit(int slot, int playerId, int damage)
         {
             if (slot < 0 || slot >= EnemyMath.SLOTS || info[slot] < 0) return;
             int t = TypeOf(info[slot]), st = StateOf(info[slot]), hp = HpOf(info[slot]);
             if (t == EnemyMath.NUSHI || st == EnemyMath.S_DEAD) return;
-            hp--;
+            hp -= Mathf.Max(1, damage);
             // 叩かれたら叩いた人を追う
             target[slot] = playerId; lastHeard[slot] = Time.time;
             if (hp <= 0)
@@ -369,11 +388,8 @@ namespace BlockWorld
             {
                 if (info[i] < 0 || StateOf(info[i]) == EnemyMath.S_DEAD || TypeOf(info[i]) == EnemyMath.NUSHI) continue;
                 if (Vector3.Distance(world.mineRoot.TransformPoint(shown[i]), worldPos) > radius) continue;
-                for (int k = 0; k < 3; k++)
-                {
-                    if (Networking.IsOwner(gameObject)) NetHit(i, pid);
-                    else SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(NetHit), i, pid);
-                }
+                if (Networking.IsOwner(gameObject)) NetHit(i, pid, 20);
+                else SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(NetHit), i, pid, 20);
             }
         }
 
@@ -417,6 +433,7 @@ namespace BlockWorld
                 Vector3 goal = wanderTo[i];
                 bool chasing = false;
                 VRCPlayerApi tp = target[i] >= 0 ? VRCPlayerApi.GetPlayerById(target[i]) : null;
+                if (t == EnemyMath.NUSHI && Time.time < staggerUntil) { info[i] = Pack(t, st, 0); continue; }   // ひるんで動けない
                 if (Time.time < blindUntil[i]) { tp = null; target[i] = -1; st = EnemyMath.S_WANDER; }
                 else if (t == EnemyMath.NUSHI)
                 {
