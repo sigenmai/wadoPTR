@@ -125,6 +125,8 @@ def main():
                 locs.append({'name': '%02d_layer_%d' % (len(locs), layer), 'title': '層：' + NAMES_JP[layer], 'eye': list(best[1]), 'look': list(target), 'lamp': True})
                 placed = True
                 break
+    for c in raw.get('extraCams', []):   # crop_raw.py で足したカメラ（入口・大階段など）
+        locs.append({'name': '%02d_%s' % (len(locs), c['name']), 'title': c['title'], 'eye': c['eye'], 'look': c['look'], 'lamp': True})
     out = {'size': raw['size'], 'names': raw['names'], 'blocks': {n: BLOCKS[n] for n in raw['names'] if n != 'air'}, 'rle': raw['rle'],
            'lights': lights, 'props': [[m, x, y, z, rot] for (m, x, y, z, rot) in raw['props']], 'spots': [], 'locations': locs, 'env': 'mine'}
     json.dump(out, open(sys.argv[2], 'w'), ensure_ascii=False)

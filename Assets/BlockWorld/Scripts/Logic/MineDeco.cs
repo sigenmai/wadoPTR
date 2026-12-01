@@ -198,6 +198,42 @@ namespace BlockWorld
             return -1;
         }
 
+        /// <summary>入口の大階段の壁にランタン（6 マスおき、交互の壁）と、曲がり角に支え木。階段の中の、前に置いた小物は取り除く。</summary>
+        public static void StairLights(byte[] b, int[] props, int[] count)
+        {
+            // 階段の空間に入ってしまった小物（つらら・石筍など）を消す
+            int n = count[0], w = 0;
+            for (int i = 0; i < n; i++)
+            {
+                int o = i * PROP_STRIDE;
+                int px = props[o + 1] / 16, py = props[o + 2] / 16, pz = props[o + 3] / 16;
+                bool inStair = px >= MineGen.STAIR_X0 && px <= MineGen.STAIR_X1 && pz >= MineGen.STAIR_Z0 && pz <= MineGen.STAIR_Z1;
+                // 階段のまわりで、浮いた（下が空気）・埋まった（その場所がブロック）小物だけ捨てる
+                bool hangs = props[o] == MODEL_STALACTITE;   // つららは天井から下がる
+                if (inStair && (Solid(b, px, py, pz) || (hangs ? !Solid(b, px, py + 1, pz) : !Solid(b, px, py - 1, pz)))) continue;
+                if (w != i) for (int k = 0; k < PROP_STRIDE; k++) props[w * PROP_STRIDE + k] = props[o + k];
+                w++;
+            }
+            count[0] = w;
+            int x = MineGen.ENTRY_X, z = MineGen.ENTRY_Z + MineGen.ENTRY_HALF + 1, fy = MineGen.ENTRY_FLOOR_Y - 1, s = 0;
+            for (int leg = 0; leg < MineGen.STAIR_LEGS; leg++)
+            {
+                int dx = MineGen.StairDX(leg), dz = MineGen.StairDZ(leg);
+                for (int k = 0; k < MineGen.STAIR_LEG; k++)
+                {
+                    if (leg > 0 || k > 0) { x += dx; z += dz; }
+                    if (k % 6 == 3)
+                    {
+                        int side = ((k / 6) & 1) == 0 ? 1 : -1;
+                        int sx = x + (dz != 0 ? side : 0), sz = z + (dx != 0 ? side : 0);
+                        int d = WallDir(b, sx, fy + 1, sz);
+                        if (d >= 0) AddProp(props, count, MODEL_WALL_LANTERN, sx + 0.5f, fy + 1, sz + 0.5f, d);
+                    }
+                    s++; if ((s & 1) == 0) fy--;
+                }
+            }
+        }
+
         public static bool Solid(byte[] b, int x, int y, int z) { return !MineGen.Inside(x, y, z) || b[MineGen.Index(x, y, z)] != MineGen.AIR; }
 
         /// <summary>床（下がブロックで、その上が空気）を探す。見つかれば out3 に (x, y=空気の高さ, z) と true。</summary>

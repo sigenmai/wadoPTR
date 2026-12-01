@@ -221,8 +221,8 @@ namespace BlockWorld
             out3[0] = x; out3[1] = y + 1; out3[2] = z;
         }
 
-        static int StairDX(int leg) { int d = leg & 3; return d == 1 ? 1 : d == 3 ? -1 : 0; }
-        static int StairDZ(int leg) { int d = leg & 3; return d == 0 ? 1 : d == 2 ? -1 : 0; }
+        public static int StairDX(int leg) { int d = leg & 3; return d == 1 ? 1 : d == 3 ? -1 : 0; }
+        public static int StairDZ(int leg) { int d = leg & 3; return d == 0 ? 1 : d == 2 ? -1 : 0; }
 
         static void StairCell(byte[] b, int x, int fy, int z, int dx, int dz, bool landing)
         {
@@ -233,7 +233,7 @@ namespace BlockWorld
                 if (landing) { xx = x + a; zz = z + c; }
                 if (!Inside(xx, fy, zz) || IsBorder(xx, fy, zz)) continue;
                 int i = Index(xx, fy, zz);
-                if (b[i] == AIR || b[i] == LAVA || b[i] == WATER || b[i] == MAGMA) b[i] = PLANKS;
+                b[i] = PLANKS;   // 踏み板（どこが階段か分かるように、いつも板）
                 for (int y = fy + 1; y <= fy + 4; y++) if (Inside(xx, y, zz) && !IsBorder(xx, y, zz)) b[Index(xx, y, zz)] = AIR;
             }
         }
@@ -415,6 +415,7 @@ namespace BlockWorld
             int ne = RunRules.DrawEvents(seed, rank, ev);
             MineEvents.Apply(b, rng, rank, ev, ne, bestOre, props, count, placed, centers);
             CarveEntry(b);
+            MineDeco.StairLights(b, props, count);
         }
     }
 }
