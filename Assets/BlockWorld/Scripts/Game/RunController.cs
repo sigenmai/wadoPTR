@@ -22,6 +22,7 @@ namespace BlockWorld
         public Transform headLamp;          // 鉱山で頭につけるランプ
         public EnemyManager enemies;
         public GadgetController gadgets;
+        public AudioSource caveLoop;        // 鉱山の中の環境音（風・しずく）
         public float baseWalk = 2f, baseRun = 4f;
 
         bool inMine;
@@ -160,7 +161,7 @@ namespace BlockWorld
         {
             if (!inMine || downed || dmg <= 0f) return;
             if (Time.time - lastHurt > 1f && hud != null) hud.Message(why, 1.2f);
-            if (hud != null) hud.Flash();
+            if (hud != null) { hud.Flash(); if (Time.time - lastHurt > 0.5f) hud.SfxHurt(); }
             hp -= dmg; lastHurt = Time.time;
         }
 
@@ -189,6 +190,7 @@ namespace BlockWorld
                 headLamp.gameObject.SetActive(inMine);
                 if (inMine) { VRCPlayerApi.TrackingData h = lp.GetTrackingData(VRCPlayerApi.TrackingDataType.Head); headLamp.SetPositionAndRotation(h.position, h.rotation); }
             }
+            if (caveLoop != null && caveLoop.isPlaying != inMine) { if (inMine) caveLoop.Play(); else caveLoop.Stop(); }
             float speedMul = 1f;
             if (inMine && world.IsReady())
             {

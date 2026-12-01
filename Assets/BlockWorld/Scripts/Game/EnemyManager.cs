@@ -33,6 +33,7 @@ namespace BlockWorld
         public int[] limbKind;
         public Renderer nushiXray;                              // ヌシの壁越しの結晶の光（ZTest Always）
         public AudioSource roar, hum, hitSound;
+        public AudioClip dieClip;
 
         [UdonSynced] int syncedSeed = -1;
         [UdonSynced] Vector3[] pos = new Vector3[EnemyMath.SLOTS];
@@ -298,6 +299,7 @@ namespace BlockWorld
             if (lp == null || lp.playerId != playerId) return;
             int t = TypeOf(info[slot]);
             int ore = EnemyMath.Drop(t, (int)(Random.value * 100f));
+            if (hitSound != null && dieClip != null) hitSound.PlayOneShot(dieClip);
             string msg = EnemyMath.Name(t) + "を倒した！";
             if (ore != 0 && state.AddOre(ore)) msg += "  +1 " + PlayerState.OreName(ore);
             hud.Message(msg, 2f);

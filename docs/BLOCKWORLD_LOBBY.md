@@ -53,6 +53,9 @@ python3 tools/blocktex/gen_blocks.py Assets/BlockWorld/Textures            # テ
 python3 tools/props/build_props.py Assets/BlockWorld/Models/Props <確認画像のフォルダ>   # 専用モデル
 python3 tools/lobby/gen_lobby.py Assets/BlockWorld/Lobby/lobby.json        # 配置
 python3 tools/lobby/export_unity.py Assets/BlockWorld/Lobby/lobby.json Assets/BlockWorld/Textures/atlas.json Assets/BlockWorld/Lobby/lobby_unity.json
+python3 tools/blockbench/gen_enemies.py Assets/BlockWorld/Models/Enemies <確認画像のフォルダ>    # 敵のモデル
+python3 tools/blockbench/export_enemies.py Assets/BlockWorld/Models/Enemies                # 敵を部品ごとのメッシュに（enemies.json）
+python3 tools/sound/gen_sounds.py Assets/BlockWorld/Audio                                  # 効果音
 # 確認画像（three.js と playwright が要る。three は npm install three@0.160.0）
 python3 tools/lobby/mesh_lobby.py Assets/BlockWorld/Lobby/lobby.json Assets/BlockWorld/Textures/atlas.json <作業フォルダ>/lobby
 PROPS_DIR=Assets/BlockWorld/Models/Props node tools/lobby/render/render.js <three.min.js> <作業フォルダ>/lobby Assets/BlockWorld/Textures <作業フォルダ>/shots

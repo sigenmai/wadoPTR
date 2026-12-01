@@ -19,17 +19,26 @@ namespace BlockWorld
             {
                 int g = state.SellAll();
                 hud.Message(g > 0 ? "売上 +" + g + " G（今日の相場）" : "売る鉱石がありません", 3f);
+                if (g > 0) { hud.Pop("<color=#ffd24a>+" + g + " G</color>"); hud.SfxCoin(); }
             }
             else if (mode == DEPOSIT)
             {
                 int n = state.DepositAll();
                 hud.Message(n > 0 ? "倉庫に " + n + " 個預けました（強化の材料）" : "預ける鉱石がありません", 3f);
             }
-            else if (mode == PICKAXE) hud.Message(state.TryUpgradePickaxe(state.FacilityLevel(RunRules.F_SHOP)), 4f);
+            else if (mode == PICKAXE)
+            {
+                int before = state.tier;
+                hud.Message(state.TryUpgradePickaxe(state.FacilityLevel(RunRules.F_SHOP)), 4f);
+                if (state.tier > before) hud.Celebrate(PlayerState.PickaxeName(state.tier));
+            }
             else if (mode == BACKPACK)
             {
                 int c = state.CraftArtifacts();   // 工房：かけらが 10 個たまった遺物は先に組み直す
+                int before = state.packLevel;
                 hud.Message((c > 0 ? "遺物のかけらから " + c + " 個組み直しました\n" : "") + state.TryUpgradeBackpack(), 4f);
+                if (state.packLevel > before) hud.Celebrate("バックパック " + state.gridW + "×" + state.gridH);
+                else if (c > 0) hud.Celebrate("遺物を組み直した！");
             }
             else if (mode == RETURN) run.ReturnToLobby();
         }

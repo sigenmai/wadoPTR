@@ -149,6 +149,9 @@ namespace BlockWorld.EditorTools
             var benchGo = new GameObject("ModuleBench"); benchGo.transform.SetParent(root.transform, false);
             var bench = UdonSharpUndo.AddComponent<ModuleBench>(benchGo);
             bench.state = state; bench.hud = hud; bench.wear = wear;
+            var clickGo = new GameObject("Sound_click"); clickGo.transform.SetParent(benchGo.transform, false);
+            bench.clickSound = clickGo.AddComponent<AudioSource>(); bench.clickSound.playOnAwake = false; bench.clickSound.spatialBlend = 1f;
+            bench.clickSound.clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/BlockWorld/Audio/click.wav");
             Vector3 packW = lobbyRoot.TransformPoint(TABLE + new Vector3(-0.05f, 28f / 16f, 0f));
             var pack = Prop(root.transform, "worn_backpack", "BenchBackpack");
             pack.transform.position = packW; pack.transform.rotation = Quaternion.Euler(0f, -90f, 0f);   // 背中側（+Z）を壁（-x）へ

@@ -291,9 +291,11 @@ namespace UnityEngine
         public float spatialBlend { get; set; }
         public float minDistance { get; set; }
         public float maxDistance { get; set; }
+        public AudioRolloffMode rolloffMode { get; set; }
     }
 
     public enum AnimatorCullingMode { AlwaysAnimate = 0, CullUpdateTransforms = 1, CullCompletely = 2 }
+    public enum AudioRolloffMode { Logarithmic = 0, Linear = 1, Custom = 2 }
 
     public enum AnimatorControllerParameterType { Float = 1, Int = 3, Bool = 4, Trigger = 9 }
 

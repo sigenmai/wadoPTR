@@ -21,6 +21,9 @@ namespace BlockWorld
         public Transform highlight;
         public EnemyManager enemies;
         public GadgetController gadgets;
+        public AudioSource digSource;          // 掘っているブロックの所で鳴る
+        public AudioClip digClip, breakClip;
+        float digTick;
         float hitCooldown;
         public float reach = 4.5f;
 
@@ -104,6 +107,14 @@ namespace BlockWorld
             }
             if (!holding) { hud.progressLine = PlayerState.IsOre(block) ? PlayerState.OreName(block) : ""; return; }
             progress += Time.deltaTime / Mathf.Max(secs, 0.05f);
+            digTick -= Time.deltaTime;
+            if (digTick <= 0f && digSource != null && digClip != null)
+            {
+                digTick = 0.24f;
+                digSource.transform.position = world.BlockCenter(tx, ty, tz);
+                digSource.pitch = 0.9f + 0.2f * Mathf.Repeat(progress * 7.3f, 1f);
+                digSource.PlayOneShot(digClip);
+            }
             hud.progressLine = Hud.Bar(progress);
             if (progress < 1f) return;
             progress = 0f;
@@ -129,9 +140,10 @@ namespace BlockWorld
                     if (gadgets != null) gadgets.DropOre(block, world.BlockCenter(x, y, z));
                     hud.Message("バックパックがいっぱい！ 鉱石が落ちた", 2f);
                 }
-                else hud.Message("+1 " + PlayerState.OreName(block), 1.2f);
+                else { hud.Pop("<color=#ffd24a>+1</color> " + PlayerState.OreName(block)); hud.SfxOre(); }
             }
             world.Dig(x, y, z);
+            if (digSource != null && breakClip != null) { digSource.transform.position = world.BlockCenter(x, y, z); digSource.pitch = 1f; digSource.PlayOneShot(breakClip); }
             if (enemies != null) enemies.Noise(world.BlockCenter(x, y, z), EnemyMath.NOISE_DIG);   // 掘る音でヌシが気づく
         }
     }

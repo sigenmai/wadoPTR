@@ -95,6 +95,14 @@ namespace BlockWorld.EditorTools
             AssetDatabase.CreateAsset(fm, "Assets/BlockWorld/Materials/DamageFlash.mat");
             var fr = flash.GetComponent<MeshRenderer>(); fr.sharedMaterial = fm; fr.enabled = false;
             hud.flashQuad = fr;
+            // 浮かぶ文字（「+1 金」）と、強化の大きな文字
+            hud.pops = new TMPro.TextMeshPro[4];
+            for (int i = 0; i < 4; i++) { hud.pops[i] = Text(hudRoot.transform, "Pop_" + i, new Vector3(0f, 0f, 0f), 0.7f); hud.pops[i].gameObject.SetActive(false); }
+            hud.titleText = Text(hudRoot.transform, "Title", new Vector3(0f, 0.05f, 0f), 1.8f); hud.titleText.gameObject.SetActive(false);
+            hud.titleText.fontStyle = TMPro.FontStyles.Bold;
+            // 音（耳もと）
+            hud.ui = Audio(hudRoot.transform, null, false, 0f, 0.7f);
+            hud.oreClip = Clip("ore_get"); hud.coinClip = Clip("coin"); hud.levelClip = Clip("level_up"); hud.hurtClip = Clip("hurt"); hud.clickClip = Clip("click");
 
             var state = UdonSharpUndo.AddComponent<PlayerState>(gameObj); state.hud = hud;
             var run = UdonSharpUndo.AddComponent<RunController>(gameObj);
@@ -124,17 +132,31 @@ namespace BlockWorld.EditorTools
             run.train = train; run.world = world; run.state = state; run.hud = hud; run.headLamp = lampGo.transform;
             run.lobbySpawn = spawn != null ? spawn.transform : null;
             miner.world = world; miner.state = state; miner.run = run; miner.hud = hud; miner.highlight = hl.transform;
+            miner.digSource = Audio(game.transform, null, false, 1f, 0.8f); miner.digSource.gameObject.name = "DigSound";
+            miner.digClip = Clip("dig_hit"); miner.breakClip = Clip("block_break");
+            run.caveLoop = Audio(hudRoot.transform, "cave_loop", true, 0f, 0.35f);
+            if (train != null)
+            {
+                train.bell = Audio(train.train, "bell", false, 1f, 0.9f);
+                train.rumble = Audio(train.train, "rumble_loop", true, 1f, 0.7f);
+            }
             // 敵とヌシ（持ち主が動きを決めて同期する。部品ごとのモデルは EnemyBuilder）
             var enemyGo = new GameObject("EnemyManager");
             enemyGo.transform.SetParent(game.transform, false);
             var enemies = UdonSharpUndo.AddComponent<EnemyManager>(enemyGo);
             EnemyBuilder.Build(enemies, mineRoot.transform);
             enemies.world = world; enemies.run = run; enemies.state = state; enemies.hud = hud; enemies.train = train;
+            enemies.roar = Audio(hudRoot.transform, "nushi_roar", false, 0f, 1f);
+            enemies.hum = Audio(hudRoot.transform, "nushi_hum_loop", true, 0f, 0.6f);
+            enemies.hitSound = Audio(game.transform, "hit_enemy", false, 1f, 0.9f); enemies.dieClip = Clip("enemy_die");
             run.enemies = enemies; miner.enemies = enemies;
             UdonSharpEditorUtility.CopyProxyToUdon(enemies); EditorUtility.SetDirty(enemies);
             // 道具（鉱山で置く物）・工房（道具棚・モジュール）・背中のバックパック
             var gadgets = WorkshopBuilder.BuildGadgets(game.transform, world, state, run, enemies, hud);
             run.gadgets = gadgets; miner.gadgets = gadgets;
+            gadgets.useSound = Audio(gadgets.transform, "pad_boing", false, 1f, 0.9f);
+            gadgets.blastSound = Audio(gadgets.transform, "blast", false, 1f, 1f);
+            foreach (var lc in chests) lc.openSound = Audio(lc.transform, "chest_open", false, 1f, 0.8f);
             var wear = WorkshopBuilder.BuildWear(game.transform, state);
             WorkshopBuilder.BuildWorkshop(lobby.transform, game.transform, state, hud, wear, (p, n, wp, size) =>
             {
@@ -222,6 +244,25 @@ namespace BlockWorld.EditorTools
             UdonSharpEditorUtility.CopyProxyToUdon(b);
             var ub = UdonSharpEditorUtility.GetBackingUdonBehaviour(b);
             if (ub != null) ub.interactText = text;
+        }
+
+        static AudioClip Clip(string name)
+        {
+            var c = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/BlockWorld/Audio/" + name + ".wav");
+            if (c == null) Debug.LogWarning("[BlockWorld] 音がありません：" + name + "（python3 tools/sound/gen_sounds.py Assets/BlockWorld/Audio）");
+            return c;
+        }
+
+        /// <summary>音の出口。spatial 0 = 耳もと（2D）、1 = その場所から（3D、20m で消える）。</summary>
+        static AudioSource Audio(Transform parent, string clip, bool loop, float spatial, float volume)
+        {
+            var go = new GameObject(clip != null ? "Sound_" + clip : "Sound");
+            go.transform.SetParent(parent, false);
+            var a = go.AddComponent<AudioSource>();
+            a.playOnAwake = false; a.loop = loop; a.spatialBlend = spatial; a.volume = volume;
+            a.rolloffMode = AudioRolloffMode.Linear; a.minDistance = 1f; a.maxDistance = 20f;
+            if (clip != null) a.clip = Clip(clip);
+            return a;
         }
 
         static void MeshFromProp(GameObject go, string model)
