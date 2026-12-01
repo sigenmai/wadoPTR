@@ -74,7 +74,7 @@ def box_faces(u, v, w, h, d):
 def pack(cubes):
     """立方体ごとの展開（幅 2d+2w、高さ d+h）を棚詰めで並べる。テクスチャの大きさ（2 の累乗）を返す。"""
     items = sorted(cubes, key=lambda c: -(c.size[2] + c.size[1]))
-    for W in (32, 64, 128, 256):
+    for W in (32, 64, 128, 256, 512, 1024):
         x = y = row = 0
         ok = True
         for c in items:

@@ -9,3 +9,4 @@ tests/**/obj/
 dist/
 tools/preview/bin/
 tools/preview/obj/
+__pycache__/
