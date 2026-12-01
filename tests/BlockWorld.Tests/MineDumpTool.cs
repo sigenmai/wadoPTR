@@ -14,7 +14,7 @@ namespace BlockWorld.Tests
     public class MineDumpTool
     {
         static readonly string[] NAMES = { "air", "dirt", "stone", "gravel", "hardstone", "blackrock", "coal_ore", "copper_ore", "iron_ore", "silver_ore",
-            "teal_ore", "gold_ore", "red_ore", "diamond_ore", "rainbow_ore", "planks_light", "water", "lava", "stone_bricks", "moss_stone", "magma" };
+            "teal_ore", "gold_ore", "red_ore", "diamond_ore", "rainbow_ore", "planks_light", "water", "lava", "stone_bricks", "moss_stone", "magma", "stone_bricks_dark", "polished_stone", "bone", "silk" };
 
         [Test]
         public void Dump()
@@ -28,11 +28,16 @@ namespace BlockWorld.Tests
             var props = new int[MineDeco.MAX_PROPS * MineDeco.PROP_STRIDE]; var count = new int[1]; var placed = new int[MineDeco.STRUCTURES];
             var centers = new int[MineDeco.MAX_CENTERS * 4 + 1];
             int seed = given != null ? int.Parse(given) : 1;
+            // BW_MINE_WANT：その生成物が出る種を探す（大・特大の確認画像用）。BW_MINE_RANK：ランク（既定 1）
+            string want = Environment.GetEnvironmentVariable("BW_MINE_WANT");
+            string rk = Environment.GetEnvironmentVariable("BW_MINE_RANK");
+            int rank = rk != null ? int.Parse(rk) : 1;
             for (; ; seed++)
             {
                 Array.Clear(b, 0, b.Length);
-                MineGen.GenerateAll(b, seed, 1, props, count, placed, centers);
-                if (given != null || placed.All(n => n > 0) || seed > 300) break;
+                MineGen.GenerateAll(b, seed, rank, props, count, placed, centers);
+                if (given != null || seed > 600) break;
+                if (want != null ? placed[int.Parse(want)] > 0 : placed.Take(MineDeco.ST_SPRING + 1).All(n => n > 0)) break;
             }
             TestContext.WriteLine("種 " + seed);
             var sb = new StringBuilder();

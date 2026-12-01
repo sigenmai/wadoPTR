@@ -46,7 +46,11 @@ namespace BlockWorld
         public const byte BRICK = 18;      // 石レンガ（宝物庫・祭壇の間）
         public const byte MOSS = 19;       // 苔の石（光るキノコの森・泉）
         public const byte MAGMA = 20;      // ひびが光る岩（溶岩のまわり）
-        public const int BLOCK_TYPES = 21;
+        public const byte DARK_BRICK = 21; // 暗い石レンガ（地下帝国の都・砦）
+        public const byte POLISHED = 22;   // 磨いた石（古代寺院の床・柱）
+        public const byte BONE = 23;       // 大きな骨（骨の谷）
+        public const byte SILK = 24;       // クモの糸のかたまり（巣窟。上を歩くと遅い）
+        public const int BLOCK_TYPES = 25;
 
         // ---- 層（深さ = SY-1-y）----
         public const int DEPTH_LAKE = 32, DEPTH_HEAT = 64, DEPTH_ABYSS = 96;

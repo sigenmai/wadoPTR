@@ -9,6 +9,23 @@ namespace BlockWorld
     public class LootMath : UdonSharp.UdonSharpBehaviour
     {
         public const float CHEST_ARTIFACT_MUL = 3f;
+        /// <summary>古代寺院・地下帝国の都で、最初に開けた宝箱からその場所の遺物（王冠・印章）が出る確率。</summary>
+        public const float SPECIAL_CHANCE = 0.35f;
+
+        /// <summary>生成物 st の宝箱だけから出る遺物（無ければ NONE）。</summary>
+        public static int SpecialArtifact(int st)
+        {
+            for (int a = 0; a < ArtifactMath.COUNT; a++) if (ArtifactMath.NeedsStructure(a) == st) return a;
+            return ArtifactMath.NONE;
+        }
+
+        /// <summary>お金の倍率：特大の生成物の宝箱は 2 倍、大は 1.5 倍。</summary>
+        public static float StructureMoneyMul(int st)
+        {
+            if (st < 0) return 1f;
+            int z = MineDeco.SizeOf(st);
+            return z == MineDeco.SIZE_HUGE ? 2f : z == MineDeco.SIZE_LARGE ? 1.5f : 1f;
+        }
 
         public static int Hash(int seed, int x, int y, int z)
         {
@@ -23,12 +40,15 @@ namespace BlockWorld
             return l < 0 ? 0 : l > 3 ? 3 : l;
         }
 
-        public static void Roll(int seed, int x, int y, int z, int rank, int[] out4)
+        public static void Roll(int seed, int x, int y, int z, int rank, int[] out4) { Roll(seed, x, y, z, rank, -1, false, out4); }
+
+        /// <summary>structure：箱のある生成物（MineDeco.StructureAt、無ければ -1）。firstInStructure：その生成物で最初に開けた箱か。</summary>
+        public static void Roll(int seed, int x, int y, int z, int rank, int structure, bool firstInStructure, int[] out4)
         {
             int[] rng = new int[1];
             MineGen.Seed(rng, Hash(seed, x, y, z));
             int layer = LayerOf(y);
-            out4[0] = (int)((30 + layer * 60 + MineGen.Range(rng, 41)) * RunRules.RewardMul(rank) + 0.5f);
+            out4[0] = (int)((30 + layer * 60 + MineGen.Range(rng, 41)) * RunRules.RewardMul(rank) * StructureMoneyMul(structure) + 0.5f);
             int ore = MineGen.OreFor(MineGen.DepthOf(y), 50 + MineGen.Range(rng, 50));
             out4[1] = ore;
             out4[2] = (ore >= MineGen.DIAMOND ? 1 : ore >= MineGen.GOLD ? 2 : 3) + MineGen.Range(rng, 2);
@@ -39,6 +59,8 @@ namespace BlockWorld
                 float c = ArtifactMath.DropChance(a, rank) * CHEST_ARTIFACT_MUL;
                 if (MineGen.Range(rng, 10000) < (int)(c * 10000f)) { out4[3] = a; break; }
             }
+            int sp = SpecialArtifact(structure);
+            if (sp != ArtifactMath.NONE && firstInStructure && MineGen.Range(rng, 1000) < (int)(SPECIAL_CHANCE * 1000f)) out4[3] = sp;
         }
     }
 }

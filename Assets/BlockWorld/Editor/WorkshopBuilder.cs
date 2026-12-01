@@ -1,0 +1,236 @@
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UdonSharp;
+using UdonSharpEditor;
+
+namespace BlockWorld.EditorTools
+{
+    /// <summary>
+    /// 道具とモジュールの仕組みをシーンに作る：
+    ///   鉱山で置く物のプール（GadgetController）／工房の道具棚（GadgetShelfItem）／モジュールの棚（つかめる ModuleItem）と取り付け台（ModuleBench）／
+    ///   みんなの背中のバックパック（BackpackWear）。
+    /// 拠点の根は z を −1 倍にしているので、つかむ物・文字は拠点の外（ゲームの根）に、世界の位置で置く。
+    /// </summary>
+    public static class WorkshopBuilder
+    {
+        // 拠点のデータの座標（tools/lobby の拠点。工房の壁ぞい、作業台の両どなり）
+        static readonly Vector3 RACK = new Vector3(7.0f, 16f, 12.0f);
+        static readonly Vector3 MOD_RACK = new Vector3(7.0f, 16f, 33.0f);
+        static readonly Vector3 TABLE = new Vector3(9.8f, 16f, 33.0f);
+
+        static GameObject Prop(Transform parent, string model, string name)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/BlockWorld/Generated/Lobby/Prop_" + model + ".asset");
+            var mat = AssetDatabase.LoadAssetAtPath<Material>("Assets/BlockWorld/Materials/Props/" + model + ".mat");
+            if (mesh == null || mat == null) { Debug.LogWarning("[BlockWorld] モデルがありません：" + model); return go; }
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = ShadowCastingMode.Off;
+            return go;
+        }
+
+        static Material Mat(string path, string shader, Color c)
+        {
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null) { m = new Material(Shader.Find(shader)); AssetDatabase.CreateAsset(m, path); }
+            m.color = c; if (m.HasProperty("_Color")) m.SetColor("_Color", c);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        static Transform Primitive(Transform parent, PrimitiveType t, string name, Material m)
+        {
+            var go = GameObject.CreatePrimitive(t);
+            go.name = name;
+            var col = go.GetComponent<Collider>(); if (col != null) Object.DestroyImmediate(col);
+            go.transform.SetParent(parent, false);
+            var r = go.GetComponent<MeshRenderer>(); r.sharedMaterial = m; r.shadowCastingMode = ShadowCastingMode.Off;
+            return go.transform;
+        }
+
+        static Transform[] Pool(Transform parent, string model, int n, System.Action<GameObject> extra)
+        {
+            var a = new Transform[n];
+            for (int i = 0; i < n; i++)
+            {
+                var go = Prop(parent, model, model + "_" + i);
+                if (extra != null) extra(go);
+                go.SetActive(false);
+                a[i] = go.transform;
+            }
+            return a;
+        }
+
+        // ---- 鉱山で置く物 ----
+        public static GadgetController BuildGadgets(Transform game, MineWorld world, PlayerState state, RunController run, EnemyManager enemies, Hud hud)
+        {
+            System.IO.Directory.CreateDirectory("Assets/BlockWorld/Materials/Gadgets");
+            var root = new GameObject("Gadgets"); root.transform.SetParent(game, false);
+            var gc = UdonSharpUndo.AddComponent<GadgetController>(root);
+            gc.world = world; gc.state = state; gc.run = run; gc.enemies = enemies; gc.hud = hud;
+            var pools = new GameObject("Placed").transform; pools.SetParent(root.transform, false);
+            // 目印の石（4 色 × 5）：仲間には壁越しにも見える光
+            string[] cols = { "red", "blue", "green", "yellow" };
+            Color[] cc = { new Color(1f, 0.35f, 0.3f), new Color(0.3f, 0.65f, 1f), new Color(0.45f, 1f, 0.55f), new Color(1f, 0.85f, 0.3f) };
+            var markers = new List<Transform>();
+            for (int c = 0; c < 4; c++)
+            {
+                var xm = Mat("Assets/BlockWorld/Materials/Gadgets/MarkerXray_" + cols[c] + ".mat", "BlockWorld/XrayGlow", cc[c]);
+                int ci = c;
+                markers.AddRange(Pool(pools, "marker_" + cols[c], 5, go =>
+                {
+                    var q = Primitive(go.transform, PrimitiveType.Quad, "Xray", xm);
+                    q.localPosition = new Vector3(0f, 0.5f, 0f); q.localScale = new Vector3(0.9f, 0.9f, 1f);
+                }));
+            }
+            gc.markers = markers.ToArray();
+            gc.pads = Pool(pools, "jump_pad", 4, null);
+            gc.zipPosts = Pool(pools, "zip_post", 8, null);
+            var rope = Mat("Assets/BlockWorld/Materials/Gadgets/Rope.mat", "Standard", new Color(0.69f, 0.54f, 0.31f));
+            gc.zipRopes = new Transform[4];
+            for (int i = 0; i < 4; i++) { gc.zipRopes[i] = Primitive(pools, PrimitiveType.Cube, "ZipRope_" + i, rope); gc.zipRopes[i].gameObject.SetActive(false); }
+            gc.ladders = Pool(pools, "ladder", 4, null);
+            gc.torches = Pool(pools, "torch_stick", 10, go =>
+            {
+                var l = new GameObject("Light"); l.transform.SetParent(go.transform, false); l.transform.localPosition = new Vector3(0f, 0.9f, 0f);
+                var li = l.AddComponent<Light>(); li.type = LightType.Point; li.range = GadgetMath.TORCH_RANGE; li.intensity = 1.3f; li.color = new Color(1f, 0.7f, 0.4f); li.shadows = LightShadows.None;
+            });
+            gc.supports = Pool(pools, "support_timber", 4, null);
+            gc.bombs = Pool(pools, "bomb", 4, null);
+            var smoke = Mat("Assets/BlockWorld/Materials/Gadgets/Smoke.mat", "Sprites/Default", new Color(0.6f, 0.6f, 0.65f, 0.55f));
+            gc.smokes = new Transform[4];
+            for (int i = 0; i < 4; i++) { gc.smokes[i] = Primitive(pools, PrimitiveType.Sphere, "Smoke_" + i, smoke); gc.smokes[i].gameObject.SetActive(false); }
+            gc.hookRope = Primitive(root.transform, PrimitiveType.Cube, "HookRope", rope); gc.hookRope.gameObject.SetActive(false);
+            gc.nuggets = Pool(pools, "ore_nugget", 12, null);
+            var det = Mat("Assets/BlockWorld/Materials/Gadgets/DetectorXray.mat", "BlockWorld/XrayGlow", new Color(0.3f, 0.95f, 0.85f));
+            gc.detectorGlows = new Transform[8];
+            for (int i = 0; i < 8; i++) { gc.detectorGlows[i] = Primitive(pools, PrimitiveType.Quad, "Detector_" + i, det); gc.detectorGlows[i].localScale = new Vector3(0.8f, 0.8f, 1f); gc.detectorGlows[i].gameObject.SetActive(false); }
+            UdonSharpEditorUtility.CopyProxyToUdon(gc); EditorUtility.SetDirty(gc);
+            return gc;
+        }
+
+        // ---- 工房：道具棚・モジュールの棚・取り付け台 ----
+        public static ModuleBench BuildWorkshop(Transform lobbyRoot, Transform game, PlayerState state, Hud hud, BackpackWear wear,
+                                                System.Func<Transform, string, Vector3, float, TMPro.TextMeshPro> text)
+        {
+            var root = new GameObject("Workshop"); root.transform.SetParent(game, false);
+            Quaternion face = Quaternion.LookRotation(Vector3.left);   // 拠点の作業台と同じく +x 側（部屋の中）を向く物の回転（文字は手前から読める）
+            // 道具棚（拠点の中に置く見た目）
+            var rack = Prop(lobbyRoot, "gadget_rack", "GadgetRack");
+            rack.transform.localPosition = RACK; rack.transform.localRotation = Quaternion.Euler(0f, 270f, 0f);
+            float[] ys = { 4f / 16f, 17f / 16f, 30f / 16f };
+            float[] xs = { -16.5f / 16f, -5.5f / 16f, 5.5f / 16f, 16.5f / 16f };
+            for (int i = 0; i < GadgetMath.SHELF; i++)
+            {
+                int kind = GadgetMath.ShelfItem(i);
+                Vector3 data = RACK + new Vector3(0.1f, ys[i / 4], xs[i % 4]);
+                Vector3 w = lobbyRoot.TransformPoint(data);
+                var item = Prop(root.transform, GadgetMath.ItemModel(kind), "Shelf_" + GadgetMath.ItemModel(kind));
+                item.transform.position = w;
+                item.transform.rotation = Quaternion.Euler(0f, -90f, 0f);   // 前（-Z）を部屋の中（+x）へ
+                float big = kind == BackpackMath.ITEM_LADDER || kind == BackpackMath.ITEM_SUPPORT ? 0.24f : kind == BackpackMath.ITEM_JUMPPAD || kind == BackpackMath.ITEM_ZIPLINE ? 0.35f : 0.8f;
+                item.transform.localScale = Vector3.one * big;
+                var bc = item.AddComponent<BoxCollider>(); bc.center = new Vector3(0f, 0.3f / big, 0f); bc.size = new Vector3(0.6f, 0.6f, 0.6f) / big;
+                var si = UdonSharpUndo.AddComponent<GadgetShelfItem>(item);
+                si.kind = kind; si.state = state; si.hud = hud;
+                si.label = text(root.transform, "Label_" + kind, w + new Vector3(0.35f, -0.08f, 0f), 0.9f);
+                si.label.transform.rotation = face; si.label.rectTransform.sizeDelta = new Vector2(0.7f, 0.25f);
+                SetInteract(si, "道具：" + GadgetMath.ItemName(kind));
+            }
+            // モジュールの棚
+            var mrack = Prop(lobbyRoot, "gadget_rack", "ModuleRack");
+            mrack.transform.localPosition = MOD_RACK; mrack.transform.localRotation = Quaternion.Euler(0f, 270f, 0f);
+            // 取り付け台とバックパック
+            var table = Prop(lobbyRoot, "module_table", "ModuleTable");
+            table.transform.localPosition = TABLE; table.transform.localRotation = Quaternion.Euler(0f, 270f, 0f);
+            var benchGo = new GameObject("ModuleBench"); benchGo.transform.SetParent(root.transform, false);
+            var bench = UdonSharpUndo.AddComponent<ModuleBench>(benchGo);
+            bench.state = state; bench.hud = hud; bench.wear = wear;
+            Vector3 packW = lobbyRoot.TransformPoint(TABLE + new Vector3(-0.05f, 28f / 16f, 0f));
+            var pack = Prop(root.transform, "worn_backpack", "BenchBackpack");
+            pack.transform.position = packW; pack.transform.rotation = Quaternion.Euler(0f, -90f, 0f);   // 背中側（+Z）を壁（-x）へ
+            // 差し込み口：バックパックの右（+X）・左（-X）。台の向きでは世界の -z と +z
+            bench.socketR = new GameObject("SocketR").transform; bench.socketR.SetParent(pack.transform, false); bench.socketR.localPosition = new Vector3(8f / 16f, -1f / 16f, 5f / 16f);
+            bench.socketL = new GameObject("SocketL").transform; bench.socketL.SetParent(pack.transform, false); bench.socketL.localPosition = new Vector3(-8f / 16f, -1f / 16f, 5f / 16f);
+            bench.displayR = SocketDisplays(pack.transform, bench, 0); bench.displayL = SocketDisplays(pack.transform, bench, 1);
+            var glow = Mat("Assets/BlockWorld/Materials/Gadgets/SocketGlow.mat", "BlockWorld/XrayGlow", new Color(0.3f, 0.65f, 1f));
+            bench.glowR = Primitive(bench.socketR, PrimitiveType.Quad, "Glow", glow).gameObject; bench.glowR.transform.localScale = Vector3.one * 0.5f; bench.glowR.SetActive(false);
+            bench.glowL = Primitive(bench.socketL, PrimitiveType.Quad, "Glow", glow).gameObject; bench.glowL.transform.localScale = Vector3.one * 0.5f; bench.glowL.SetActive(false);
+            // つかめるモジュール（棚に 3 つずつ）
+            for (int m = 1; m < GadgetMath.MODULES; m++)
+            {
+                int i = m - 1;
+                Vector3 data = MOD_RACK + new Vector3(0.1f, ys[i / 3], xs[i % 3] + 0.2f);
+                Vector3 w = lobbyRoot.TransformPoint(data);
+                var go = Prop(root.transform, GadgetMath.ModuleModel(m), "Module_" + GadgetMath.ModuleModel(m));
+                go.transform.position = w + new Vector3(0f, 0.15f, 0f); go.transform.rotation = Quaternion.Euler(0f, -90f, 0f);
+                go.transform.localScale = Vector3.one * 1.6f;
+                var bc = go.AddComponent<BoxCollider>(); bc.center = new Vector3(0.2f, 0f, 0.3f); bc.size = new Vector3(0.45f, 0.8f, 0.6f);
+                var rb = go.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false;
+                var pu = go.AddComponent<VRC.SDK3.Components.VRCPickup>(); pu.pickupable = true;
+                var mi = UdonSharpUndo.AddComponent<ModuleItem>(go);
+                mi.module = m; mi.state = state; mi.hud = hud; mi.bench = bench;
+                mi.label = text(root.transform, "ModLabel_" + m, w + new Vector3(0.35f, -0.12f, 0f), 0.9f);
+                mi.label.transform.rotation = face; mi.label.rectTransform.sizeDelta = new Vector2(0.7f, 0.25f);
+                UdonSharpEditorUtility.CopyProxyToUdon(mi); EditorUtility.SetDirty(mi);
+            }
+            UdonSharpEditorUtility.CopyProxyToUdon(bench); EditorUtility.SetDirty(bench);
+            return bench;
+        }
+
+        static GameObject[] SocketDisplays(Transform pack, ModuleBench bench, int slot)
+        {
+            var arr = new GameObject[GadgetMath.MODULES];
+            for (int m = 0; m < GadgetMath.MODULES; m++)
+            {
+                var go = Prop(pack, GadgetMath.ModuleModel(m), (slot == 0 ? "R_" : "L_") + GadgetMath.ModuleModel(m));
+                go.transform.localPosition = new Vector3((slot == 0 ? 8f : -8f) / 16f, 0f, 0f);
+                if (slot == 1) go.transform.localScale = new Vector3(-1f, 1f, 1f);
+                if (m > 0)
+                {
+                    var bc = go.AddComponent<BoxCollider>(); bc.center = new Vector3(0.2f, 0f, 0.3f); bc.size = new Vector3(0.4f, 0.8f, 0.6f);
+                    var d = UdonSharpUndo.AddComponent<ModuleDisplay>(go); d.bench = bench; d.slot = slot;
+                    SetInteract(d, GadgetMath.ModuleName(m) + "を外す");
+                }
+                go.SetActive(m == 0);
+                arr[m] = go;
+            }
+            return arr;
+        }
+
+        // ---- みんなの背中のバックパック ----
+        public static BackpackWear BuildWear(Transform game, PlayerState state)
+        {
+            var root = new GameObject("BackpackWear"); root.transform.SetParent(game, false);
+            var wear = UdonSharpUndo.AddComponent<BackpackWear>(root);
+            wear.state = state;
+            const int N = 16;
+            wear.packs = new Transform[N]; wear.modsR = new GameObject[N * 10]; wear.modsL = new GameObject[N * 10];
+            for (int i = 0; i < N; i++)
+            {
+                var p = Prop(root.transform, "worn_backpack", "Pack_" + i);
+                for (int m = 0; m < 10; m++)
+                {
+                    var r = Prop(p.transform, GadgetMath.ModuleModel(m), "R" + m); r.transform.localPosition = new Vector3(8f / 16f, 0f, 0f); r.SetActive(m == 0);
+                    var l = Prop(p.transform, GadgetMath.ModuleModel(m), "L" + m); l.transform.localPosition = new Vector3(-8f / 16f, 0f, 0f); l.transform.localScale = new Vector3(-1f, 1f, 1f); l.SetActive(m == 0);
+                    wear.modsR[i * 10 + m] = r; wear.modsL[i * 10 + m] = l;
+                }
+                p.SetActive(false);
+                wear.packs[i] = p.transform;
+            }
+            UdonSharpEditorUtility.CopyProxyToUdon(wear); EditorUtility.SetDirty(wear);
+            return wear;
+        }
+
+        static void SetInteract(UdonSharpBehaviour b, string text)
+        {
+            UdonSharpEditorUtility.CopyProxyToUdon(b);
+            var ub = UdonSharpEditorUtility.GetBackingUdonBehaviour(b);
+            if (ub != null) ub.interactText = text;
+            EditorUtility.SetDirty(b);
+        }
+    }
+}

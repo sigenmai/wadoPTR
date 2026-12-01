@@ -74,11 +74,11 @@ namespace BlockWorld
             return -1;
         }
 
-        /// <summary>出る生成物（-1 = どこでも。それ以外は生成物の番号：1 古代寺院・0 地下帝国の都）。</summary>
+        /// <summary>出る生成物（-1 = どこでも。それ以外は MineDeco の生成物の番号：古代寺院・地下帝国の都）。その生成物の宝箱から出て、かけらもそこへ行った回だけ。</summary>
         public static int NeedsStructure(int a)
         {
-            if (a == GEAR_CROWN) return 1;
-            if (a == EMPIRE_SEAL) return 0;
+            if (a == GEAR_CROWN) return MineDeco.ST_TEMPLE;
+            if (a == EMPIRE_SEAL) return MineDeco.ST_EMPIRE;
             return -1;
         }
 

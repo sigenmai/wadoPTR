@@ -12,21 +12,25 @@ namespace BlockWorld.Tests
         {
             int totalPlaced = 0;
             var perType = new int[MineDeco.STRUCTURES];
-            for (int seed = 1; seed <= 30; seed++)
+            const int MINES = 80;
+            for (int seed = 1; seed <= MINES; seed++)
             {
+                int rank = 1 + seed % 5;
                 var b = new byte[MineGen.SX * MineGen.SY * MineGen.SZ];
                 var props = new int[MineDeco.MAX_PROPS * MineDeco.PROP_STRIDE]; var count = new int[1]; var placed = new int[MineDeco.STRUCTURES];
-                MineGen.GenerateAll(b, seed, 1, props, count, placed);
-                int cost = 0, med = 0, small = 0;
+                MineGen.GenerateAll(b, seed, rank, props, count, placed);
+                int cost = 0; var bySize = new int[4];
                 for (int st = 0; st < MineDeco.STRUCTURES; st++)
                 {
                     Assert.LessOrEqual(placed[st], MineDeco.MaxEach(st), MineDeco.StructureName(st));
-                    cost += placed[st] * (MineDeco.IsMedium(st) ? 2 : 1);
-                    if (MineDeco.IsMedium(st)) med += placed[st]; else small += placed[st];
+                    cost += placed[st] * MineDeco.Cost(st);
+                    bySize[MineDeco.SizeOf(st)] += placed[st];
                     perType[st] += placed[st];
                 }
                 totalPlaced += placed.Sum();
-                Assert.LessOrEqual(cost, MineDeco.Budget(1)); Assert.LessOrEqual(med, MineDeco.MAX_MEDIUM); Assert.LessOrEqual(small, MineDeco.MAX_SMALL);
+                Assert.LessOrEqual(cost, MineDeco.Budget(rank));
+                Assert.LessOrEqual(bySize[1], MineDeco.MAX_MEDIUM); Assert.LessOrEqual(bySize[0], MineDeco.MAX_SMALL);
+                Assert.LessOrEqual(bySize[2], MineDeco.MAX_LARGE); Assert.LessOrEqual(bySize[3], MineDeco.MAX_HUGE);
                 var perModel = new int[MineDeco.MODELS];
                 for (int i = 0; i < count[0]; i++)
                 {
@@ -39,8 +43,8 @@ namespace BlockWorld.Tests
                 // 入口の部屋は空気のまま
                 Assert.AreEqual(MineGen.AIR, b[MineGen.Index(MineGen.ENTRY_X, MineGen.ENTRY_FLOOR_Y + 1, MineGen.ENTRY_Z)]);
             }
-            TestContext.WriteLine("30 個の鉱山で：" + string.Join("、", Enumerable.Range(0, MineDeco.STRUCTURES).Select(st => MineDeco.StructureName(st) + " " + perType[st])));
-            Assert.Greater(totalPlaced / 30.0, 8.0, "1 つの鉱山に生成物が少なすぎる");
+            TestContext.WriteLine(MINES + " 個の鉱山で："  + string.Join("、", Enumerable.Range(0, MineDeco.STRUCTURES).Select(st => MineDeco.StructureName(st) + " " + perType[st])));
+            Assert.Greater(totalPlaced / (double)MINES, 8.0, "1 つの鉱山に生成物が少なすぎる");
             Assert.IsTrue(perType.All(n => n > 0), "一度も出ない生成物がある");
         }
 

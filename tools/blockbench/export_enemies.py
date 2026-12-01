@@ -1,0 +1,59 @@
+"""敵のモデルを Unity 用に書き出す（部品ごとのメッシュ。動きは U# の EnemyManager がつける）。
+
+python3 tools/blockbench/export_enemies.py Assets/BlockWorld/Models/Enemies
+  enemies.json … JsonUtility で読める形 {"enemies":[{name, texture, emission, groups:[{name, parent, pivot, v, n, uv, t}]}]}
+  pivot はブロック単位の絶対位置、v はその部品の pivot からの位置（ブロック単位）。テクスチャは gen_enemies.py と同じ種で同じ物。
+"""
+import json, os, sys
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'props'))
+from enemy_lib import Cube, Group, all_cubes, build_texture, box_faces, face_geo
+from gen_enemies import ENEMIES
+
+
+def cube_quads(c, W, H, pivot):
+    v, n, uv, t = [], [], [], []
+    uvs = box_faces(c.uv[0], c.uv[1], *c.size)
+    for face, (p0, U, V, nn) in face_geo(c).items():
+        u0, v0, u1, v1 = uvs[face]
+        if u0 == u1 or v0 == v1: continue
+        pts = [p0, p0 + U, p0 + U + V, p0 + V]
+        st = [(0, 0), (1, 0), (1, 1), (0, 1)]
+        if np.dot(np.cross(U, V), nn) < 0: pts, st = pts[::-1], st[::-1]
+        b0 = len(v) // 3
+        for q in pts: v += [round((float(q[i]) - pivot[i]) / 16, 5) for i in range(3)]
+        for _ in range(4): n += [round(float(x), 4) for x in nn]
+        for s_, t_ in st: uv += [round((u0 + s_ * (u1 - u0)) / W, 6), round(1 - (v0 + t_ * (v1 - v0)) / H, 6)]
+        t += [b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3]
+    return v, n, uv, t
+
+
+def main():
+    out = sys.argv[1]
+    data = []
+    for key, jp, fn, seed in ENEMIES:
+        root, anims = fn()
+        cubes = list(all_cubes(root))
+        tex, em = build_texture(cubes, seed)        # UV を詰める（gen_enemies と同じ）
+        H, W = tex.shape[:2]
+        groups = []
+        def walk(g, parent):
+            idx = len(groups)
+            gv, gn, guv, gt = [], [], [], []
+            for c in g.children:
+                if isinstance(c, Cube):
+                    v, n, uv, t = cube_quads(c, W, H, g.origin)
+                    base = len(gv) // 3
+                    gv += v; gn += n; guv += uv; gt += [i + base for i in t]
+            groups.append({'name': g.name, 'parent': parent, 'pivot': [round(x / 16, 5) for x in g.origin], 'v': gv, 'n': gn, 'uv': guv, 't': gt})
+            for c in g.children:
+                if isinstance(c, Group): walk(c, idx)
+        walk(root, -1)
+        data.append({'name': key, 'title': jp, 'texture': key + '.png', 'emission': key + '_emission.png', 'groups': groups})
+        print(key, len(groups), 'groups', sum(len(g['t']) // 6 for g in groups), 'quads')
+    json.dump({'enemies': data}, open(os.path.join(out, 'enemies.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+
+
+if __name__ == '__main__':
+    main()

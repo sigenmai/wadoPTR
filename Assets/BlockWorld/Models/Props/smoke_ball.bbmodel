@@ -1,0 +1,259 @@
+{
+ "meta": {
+  "format_version": "4.10",
+  "model_format": "free",
+  "box_uv": true
+ },
+ "name": "smoke_ball",
+ "model_identifier": "",
+ "visible_box": [
+  1,
+  1,
+  0
+ ],
+ "variable_placeholders": "",
+ "variable_placeholder_buttons": [],
+ "timeline_setups": [],
+ "unhandled_root_fields": {},
+ "resolution": {
+  "width": 32,
+  "height": 16
+ },
+ "elements": [
+  {
+   "name": "ball",
+   "box_uv": true,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -3,
+    0,
+    -3
+   ],
+   "to": [
+    3,
+    6,
+    3
+   ],
+   "autouv": 0,
+   "color": 0,
+   "origin": [
+    0.0,
+    3.0,
+    0.0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "uv_offset": [
+    0,
+    0
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      0,
+      6,
+      6,
+      12
+     ],
+     "texture": 0
+    },
+    "north": {
+     "uv": [
+      6,
+      6,
+      12,
+      12
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      12,
+      6,
+      18,
+      12
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      18,
+      6,
+      24,
+      12
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      12,
+      6,
+      6,
+      0
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      18,
+      0,
+      12,
+      6
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "05df0dd3-eb2d-5dd1-b2bf-97af3b7b5949"
+  },
+  {
+   "name": "tie",
+   "box_uv": true,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -1,
+    6,
+    -1
+   ],
+   "to": [
+    1,
+    8,
+    1
+   ],
+   "autouv": 0,
+   "color": 0,
+   "origin": [
+    0.0,
+    7.0,
+    0.0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "uv_offset": [
+    24,
+    0
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      24,
+      2,
+      26,
+      4
+     ],
+     "texture": 0
+    },
+    "north": {
+     "uv": [
+      26,
+      2,
+      28,
+      4
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      28,
+      2,
+      30,
+      4
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      30,
+      2,
+      32,
+      4
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      28,
+      2,
+      26,
+      0
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      30,
+      0,
+      28,
+      2
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "2d94d974-c01d-540e-b280-e5814ce168e5"
+  }
+ ],
+ "outliner": [
+  {
+   "name": "smoke_ball",
+   "origin": [
+    0,
+    0,
+    0
+   ],
+   "color": 0,
+   "uuid": "c4016a60-9d39-5a61-8212-dcefbff4566a",
+   "export": true,
+   "mirror_uv": false,
+   "isOpen": true,
+   "locked": false,
+   "visibility": true,
+   "autouv": 0,
+   "children": [
+    "05df0dd3-eb2d-5dd1-b2bf-97af3b7b5949",
+    "2d94d974-c01d-540e-b280-e5814ce168e5"
+   ]
+  }
+ ],
+ "textures": [
+  {
+   "path": "",
+   "name": "smoke_ball.png",
+   "folder": "",
+   "namespace": "",
+   "id": "0",
+   "width": 32,
+   "height": 16,
+   "uv_width": 32,
+   "uv_height": 16,
+   "particle": false,
+   "use_as_default": false,
+   "layers_enabled": false,
+   "sync_to_project": "",
+   "render_mode": "default",
+   "render_sides": "auto",
+   "frame_time": 1,
+   "frame_order_type": "loop",
+   "frame_order": "",
+   "frame_interpolate": false,
+   "visible": true,
+   "internal": true,
+   "saved": true,
+   "uuid": "8b119a0d-0aec-5568-a881-13b885a958de",
+   "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAYAAAB3AH1ZAAABaUlEQVR4nO2Tu04CQRSGvxXUgAoNRozRxk5iYWNBZYPPY2Phg1jZ+ABWxqcwEiwslESMomFm78ty2wVcC69jAOMtNv7ll3/m/HPmHI0hOj0+i0zLVNh5uUz5okyz1VS4YRocHh1ow+4C2FjJRgDVKxeAy3ZHA4gPO3B9e4PtuArTDR3bc2l3Wgr3m41RtUdqaICf0lo2HQF0uz0AUulJANZnExHA2G8H+Ei/3oGS8B5nQ3wywMlJkca7vxVSIoQgCAOF+77/5YDa3u5+5Pp1BVarN2wWCtiuq/BKpcLC3DzPfqkLVldyFEsl8vk8rvfqFzXBVDLJ9s7WyO2IC0On3nx9gWmaTCUS3IkaXv2pkJSs5nKYtkVsLPbitxyHmi5xPJeaFNTfdMKwLVptdVsG6c+H8FsBMpkMluP8XYCfkLa0uBz17/sKDMOQdCpFv6/yTtBhPD7BIP/M9DS9nsqDMEDK25FD+K9/PQBUHq0qIYJXZwAAAABJRU5ErkJggg=="
+  }
+ ],
+ "animations": []
+}

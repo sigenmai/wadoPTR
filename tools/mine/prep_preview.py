@@ -4,7 +4,7 @@ tools/lobby/mesh_lobby.py と render が読める形（mine.json）にする。
 python3 tools/mine/prep_preview.py <mine_raw.json> <mine.json>
 カメラ：生成物ごとに 1 つ（最初に置かれたもの）＋ 層ごとに 1 つ（いちばん開けた床）。頭のランプをつけて撮る。
 """
-import json, math, os, sys
+import json, os, math, sys
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'lobby'))
 from blocks import BLOCKS
@@ -14,7 +14,12 @@ GLOW = {'wall_lantern': ((1.0, 0.72, 0.42), 8, 1.0, 1.5), 'campfire_set': ((1.0,
         'crystal_red': ((1.0, 0.35, 0.3), 6, 0.8, 0.6), 'crystal_purple': ((0.75, 0.35, 1.0), 6, 0.8, 0.6),
         'crystal_purple_big': ((0.75, 0.35, 1.0), 9, 1.4, 1.0), 'glow_mushroom_big': ((0.35, 0.75, 1.0), 9, 1.3, 2.0),
         'glow_mushroom_small': ((0.35, 0.85, 1.0), 4, 0.5, 0.5), 'glow_moss': ((0.45, 1.0, 0.5), 4, 0.5, 0.2),
-        'altar': ((0.75, 0.35, 1.0), 8, 1.3, 1.4), 'loot_chest': ((1.0, 0.8, 0.3), 4, 0.6, 0.6)}
+        'altar': ((0.75, 0.35, 1.0), 8, 1.3, 1.4), 'loot_chest': ((1.0, 0.8, 0.3), 4, 0.6, 0.6),
+        'brazier': ((1.0, 0.6, 0.25), 11, 1.6, 1.8), 'guardian_statue': ((0.75, 0.35, 1.0), 4, 0.5, 2.8),
+        'throne': ((0.75, 0.35, 1.0), 6, 0.8, 3.2), 'cocoon': ((1.0, 0.8, 0.3), 3, 0.4, -1.3), 'rope_post': ((1.0, 0.72, 0.42), 7, 0.9, 2.1),
+        'anvil': ((1.0, 0.45, 0.2), 3, 0.4, 1.4), 'egg_sacs': ((0.75, 0.35, 1.0), 4, 0.5, 0.5)}
+# 大・特大の生成物（MineDeco の Radius と同じ）：カメラを広く引く
+BIG_R = {10: 17, 11: 16, 12: 14, 13: 13, 14: 15, 15: 8, 16: 10, 17: 12, 18: 10, 19: 12, 20: 13}
 NAMES_JP = ['浅い坑道', '地底湖', '熱の層', '深淵']
 
 
@@ -53,9 +58,35 @@ def main():
 
     locs = []
     seen = set()
+    only = os.environ.get('ONLY_ST')
+    only = {int(v) for v in only.split(',')} if only else None
     for (st, cx, fy, cz) in raw['centers']:
-        if st in seen: continue
+        if st in seen or (only is not None and st not in only): continue
         seen.add(st)
+        if st in BIG_R:
+            R = BIG_R[st]
+            target = (cx + 0.5, fy + 2.5, cz + 0.5)
+            cands = []
+            for ang in range(0, 360, 15):
+                for f in (0.85, 0.7, 0.55, 0.95):
+                    for dy in (2.2, 3.0, 1.7, 5.0, 8.0):
+                        ex, ez = cx + 0.5 + math.cos(math.radians(ang)) * R * f, cz + 0.5 + math.sin(math.radians(ang)) * R * f
+                        ey = fy + dy
+                        if not is_air(int(ex), int(ey), int(ez)) or not is_air(int(ex), int(ey) + 1, int(ez)): continue
+                        if any((ex - L[0]) ** 2 + (ey - L[1]) ** 2 + (ez - L[2]) ** 2 < 2.0 ** 2 for L in lights): continue
+                        dl = math.dist((ex, ey, ez), target)
+                        near = [tuple(e + (t - e) * k / dl for e, t in zip((ex, ey, ez), target)) for k in (0.8, 1.6, 2.4, 3.2)]
+                        if not all(is_air(int(math.floor(q[0])), int(math.floor(q[1])), int(math.floor(q[2]))) for q in near): continue
+                        sc = sightline((ex, ey, ez), target) + f * 0.05 + openness(int(ex), int(ey) - 1, int(ez)) / 2000.0 - (dy > 4) * 0.08 + (ang % 90 == 0) * 0.03
+                        cands.append((sc, ang, (ex, ey, ez)))
+            cands.sort(reverse=True)
+            picked = []
+            for sc, ang, e in cands:
+                if all(min(abs(ang - a2), 360 - abs(ang - a2)) >= 100 for a2, _ in picked): picked.append((ang, e))
+                if len(picked) == 2: break
+            for k, (ang, e) in enumerate(picked):
+                locs.append({'name': '%02d_st_%d_%d' % (len(locs), st, k), 'title': raw['structureNames'][st] + ('' if k == 0 else '（別の向き）'), 'eye': list(e), 'look': list(target), 'lamp': True})
+            continue
         target = (cx + 0.5, fy + 0.8, cz + 0.5)
         best = None
         for ang in range(0, 360, 20):
@@ -70,8 +101,9 @@ def main():
         if best is None: continue
         locs.append({'name': '%02d_st_%d' % (len(locs), st), 'title': raw['structureNames'][st], 'eye': list(best[1]), 'look': list(target), 'lamp': True})
     # 層ごとの景色：その層の見どころ（雰囲気の小物・溶岩）を狙って、生成物と同じ選び方でカメラを置く
-    feature = {0: ('wall_lantern', 'mine_support', 'stalagmite'), 1: ('glow_mushroom_small', 'glow_moss'), 2: ('crystal_red',), 3: ('crystal_purple_big',)}
-    for layer in range(4):
+    if only is not None: feature = {}
+    else: feature = {0: ('wall_lantern', 'mine_support', 'stalagmite'), 1: ('glow_mushroom_small', 'glow_moss'), 2: ('crystal_red',), 3: ('crystal_purple_big',)}
+    for layer in (range(4) if feature else []):
         ytop, ybot = Y - 1 - layer * 32, Y - 1 - (layer * 32 + 31)
         cands = [(pp[1], pp[2], pp[3]) for pp in raw['props'] if pp[0] in feature[layer] and ybot <= pp[2] <= ytop]
         if layer == 2:

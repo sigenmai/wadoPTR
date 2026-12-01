@@ -20,6 +20,8 @@ namespace BlockWorld
         public Hud hud;
         public Transform lobbySpawn;
         public Transform headLamp;          // 鉱山で頭につけるランプ
+        public EnemyManager enemies;
+        public GadgetController gadgets;
         public float baseWalk = 2f, baseRun = 4f;
 
         bool inMine;
@@ -27,6 +29,23 @@ namespace BlockWorld
         float total;
         int lastDepart = -1;
         int lastPhase;
+
+        // その回の縛り（RunRules.DrawRestrictions。出発の種とランクで全員同じ）
+        int[] restr = new int[8];
+        int restrCount;
+        // 倒れた（仲間が起こせる）
+        bool downed;
+        float downedUntil, lampDimUntil;
+        Light lampLight;
+        float lampBase = -1f, lampRange = 14f;
+
+        public bool IsDowned() { return downed; }
+        public bool HasRestriction(int r) { return RunRules.Has(restr, restrCount, r); }
+        public bool MoreEnemies() { return HasRestriction(RunRules.R_MORE_ENEMIES); }
+        public bool FastNushi() { return HasRestriction(RunRules.R_FAST_NUSHI); }
+        public bool QuietNushi() { return HasRestriction(RunRules.R_QUIET_NUSHI); }
+        public void Heal(float v) { hp = Mathf.Min(SurvivalMath.MAX_HP, hp + v); }
+        public void DimLamp(float seconds) { lampDimUntil = Time.time + seconds; if (hud != null) hud.Message("灯り食いにランプの光を吸われた！", 1.5f); }
 
         // 体力（SurvivalMath）
         [System.NonSerialized] public float hp = SurvivalMath.MAX_HP;
@@ -42,6 +61,8 @@ namespace BlockWorld
             if (train.departMs == lastDepart) return;
             lastDepart = train.departMs;
             world.BeginGenerate(train.seed, train.rank);
+            if (gadgets != null) gadgets.HideAll();
+            restrCount = RunRules.DrawRestrictions(train.seed, train.rank, restr);
         }
 
         /// <summary>トロッコが着いた（席にいた人の手元だけ）。</summary>
@@ -49,7 +70,8 @@ namespace BlockWorld
         {
             inMine = true;
             arriveMs = Networking.GetServerTimeInMilliseconds();
-            total = RunRules.TotalSeconds(false, 1);
+            total = RunRules.TotalSeconds(HasRestriction(RunRules.R_TIMER), 1);
+            downed = false;
             lastPhase = RunRules.PHASE_NORMAL;
             hp = SurvivalMath.MAX_HP; lastHurt = -100f;
             VRCPlayerApi lp0 = Networking.LocalPlayer;
@@ -72,10 +94,32 @@ namespace BlockWorld
             hud.Message("生還！ 鉱石 " + n + " 個。買い取り所で売るか、倉庫に預けよう" + art, 5f);
         }
 
+        /// <summary>倒れた：ひとりのとき・縛り「復活なし」なら死亡。仲間がいれば起こしてもらえるまで待つ。</summary>
+        public void Down(string why)
+        {
+            if (!inMine || downed) return;
+            float rs = RunRules.ReviveSeconds(1, HasRestriction(RunRules.R_NO_REVIVE));
+            if (rs <= 0f || VRCPlayerApi.GetPlayerCount() < 2) { Die(why); return; }
+            downed = true; hp = 0f;
+            downedUntil = Time.time + rs;
+            if (enemies != null) enemies.ReportDowned();
+            hud.Message(why + "\n<color=#ffd24a>倒れた… 仲間がそばに来れば起き上がれる</color>", 4f);
+        }
+
+        /// <summary>仲間に起こしてもらった（EnemyManager.NetRevived から）。</summary>
+        public void Revived()
+        {
+            if (!downed) return;
+            downed = false; hp = 40f; lastHurt = Time.time;
+            hud.Message("起き上がった！", 2f);
+        }
+
         void Die(string why)
         {
+            if (downed && enemies != null) enemies.ReportStoodUp();
+            downed = false;
             inMine = false;
-            state.ClearBackpack();
+            state.LoseBackpack();
             state.EndRun(false, train != null ? train.rank : 1, 0);
             Teleport(lobbySpawn);
             hud.Message(why + "\nバックパックの中身を失った…", 4f);
@@ -84,7 +128,7 @@ namespace BlockWorld
         /// <summary>ダメージ（敵・溶岩・落石から）。知らせは 1 秒に 1 回まで。</summary>
         public void Hurt(float dmg, string why)
         {
-            if (!inMine || dmg <= 0f) return;
+            if (!inMine || downed || dmg <= 0f) return;
             if (Time.time - lastHurt > 1f && hud != null) hud.Message(why, 1.2f);
             if (hud != null) hud.Flash();
             hp -= dmg; lastHurt = Time.time;
@@ -123,14 +167,33 @@ namespace BlockWorld
                 int at = world.BlockAt(feet[0], feet[1], feet[2]);
                 int under = world.BlockAt(feet[0], feet[1] - 1, feet[2]);
                 float dps = SurvivalMath.FloorDps(under, at);
+                if (state.HasModule(BackpackMath.MOD_COOLANT)) dps *= GadgetMath.COOLANT_MUL;   // 冷却材
                 if (dps > 0f) Hurt(dps * Time.deltaTime, under == MineGen.MAGMA && at != MineGen.LAVA ? "熱い！" : "溶岩だ！ 離れろ！");
                 speedMul = SurvivalMath.SpeedMul(under, at);
                 int layer = LootMath.LayerOf(feet[1]);
                 if (layer > state.runDeepest) state.runDeepest = layer;
+                int inSt = world.StructureAt(feet[0], feet[1], feet[2]);
+                if (inSt >= 0 && (state.runVisited & (1 << inSt)) == 0)
+                {
+                    state.runVisited |= 1 << inSt;
+                    if (MineDeco.SizeOf(inSt) >= MineDeco.SIZE_LARGE) hud.Message("<size=130%>" + MineDeco.StructureName(inSt) + "</size>", 3f);   // 大きな場所の名前を出す
+                }
             }
+            if (downed) speedMul = 0f;
             state.ApplySpeed(baseWalk * speedMul, baseRun * speedMul);
-            if (inMine) hp = SurvivalMath.Regen(hp, Time.time - lastHurt, Time.deltaTime);
-            string status = (inMine ? HpText() + "   " : "") + state.money + " G   バックパック " + state.UsedCells() + "/" + state.TotalCells() + "   " + PlayerState.PickaxeName(state.tier);
+            // ランプ：灯り食いに吸われている間・縛り「電池が半分」で暗い
+            if (lampLight == null && headLamp != null) lampLight = headLamp.GetComponent<Light>();
+            if (lampLight != null)
+            {
+                if (lampBase < 0f) { lampBase = lampLight.intensity; lampRange = lampLight.range; }
+                lampLight.range = lampRange * (state.HasModule(BackpackMath.MOD_BATTERY) ? GadgetMath.BATTERY_RANGE_MUL : 1f);
+                float m = HasRestriction(RunRules.R_LAMP_HALF) ? 0.6f : 1f;
+                if (Time.time < lampDimUntil || (enemies != null && enemies.LampEaterNear(lp.GetPosition()))) m *= 0.3f;
+                lampLight.intensity = Mathf.MoveTowards(lampLight.intensity, lampBase * m, Time.deltaTime * 2f);
+            }
+            if (inMine && !downed) hp = SurvivalMath.Regen(hp, Time.time - lastHurt, Time.deltaTime);
+            string tool = gadgets != null && inMine ? gadgets.SelectedText() : "";
+            string status = (inMine ? HpText() + "   " : "") + (tool.Length > 0 ? "[" + tool + "]   " : "") + state.money + " G   バックパック " + state.UsedCells() + "/" + state.TotalCells() + "   " + PlayerState.PickaxeName(state.tier);
             hud.statusLine = status;
             if (!inMine)
             {
@@ -152,10 +215,16 @@ namespace BlockWorld
                 if (rockTimer >= 1f)
                 {
                     rockTimer -= 1f;
-                    if (MineGen.Range(rngRock, 100) < (int)(SurvivalMath.ROCK_CHANCE * 100f)) Hurt(SurvivalMath.ROCK_HIT, "落石！");
+                    bool shelter = gadgets != null && gadgets.SupportNear(lp.GetPosition());   // 支え木のそばは落石が当たらない
+                    if (!shelter && MineGen.Range(rngRock, 100) < (int)(SurvivalMath.ROCK_CHANCE * 100f)) Hurt(SurvivalMath.ROCK_HIT, "落石！");
                 }
             }
-            if (inMine && hp <= 0f) { Die("倒れてしまった！"); return; }
+            if (inMine && !downed && hp <= 0f) Down("倒れてしまった！");
+            if (downed)
+            {
+                hud.progressLine = "<color=#ffd24a>倒れている… あと " + Mathf.CeilToInt(downedUntil - Time.time) + " 秒</color>";
+                if (Time.time > downedUntil) { Die("誰にも起こしてもらえなかった…"); return; }
+            }
             if (ph == RunRules.PHASE_COLLAPSED) Die("鉱山が崩れた！");
         }
     }

@@ -1,0 +1,495 @@
+using UdonSharp;
+using UnityEngine;
+using VRC.SDKBase;
+using VRC.SDK3.UdonNetworkCalling;
+using VRC.Udon.Common;
+using VRC.Udon.Common.Interfaces;
+
+namespace BlockWorld
+{
+    /// <summary>
+    /// 鉱山で道具を使う（設計書「5. 持ち込める物」）とモジュールの効き目。
+    /// 選ぶ：デスクトップ Q／VR 左手のグリップ。使う：デスクトップ F／VR 左手の引き金。
+    /// 置く物（目印の石・ジャンプパッド・ジップライン・はしご・松明・支え木・爆薬・煙玉）は、置いた人がネットワークのイベントで全員へ知らせ、
+    /// 全員の手元で同じプールから出す。効き目（跳ねる・登る・滑る・照らす）は、それぞれの手元で自分の体だけに効かせる。
+    /// </summary>
+    [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
+    public class GadgetController : UdonSharpBehaviour
+    {
+        public MineWorld world;
+        public PlayerState state;
+        public RunController run;
+        public EnemyManager enemies;
+        public Hud hud;
+
+        [Header("置く物のプール（全員の手元に同じ数）")]
+        public Transform[] markers;      // 4 色 × 5（色 = 番号 / 5）
+        public Transform[] pads;
+        public Transform[] zipPosts;     // 2 本で 1 組
+        public Transform[] zipRopes;     // 組ごとの縄（長さ 1 の箱を伸ばす）
+        public Transform[] ladders;
+        public Transform[] torches;
+        public Transform[] supports;
+        public Transform[] bombs;
+        public Transform[] smokes;
+        public Transform hookRope;       // 自分のフックの縄（自分にだけ見える）
+        public Transform[] nuggets;      // 落ちた鉱石（自分の手元だけ）
+        public Transform[] detectorGlows;// 探知機の壁越しの光（自分の手元だけ）
+        public AudioSource useSound, blastSound;
+
+        int selected = -1;               // 選んでいる道具の種類（-1 = 無し）
+        int nMarker, nPad, nZip, nLadder, nTorch, nSupport, nBomb, nSmoke, nNugget;
+        float[] bombTimer; Vector3[] bombPos; int[] bombOwner;
+        float[] smokeTimer;
+        Vector3[] zipA, zipB;
+        int[] nuggetOre;
+        Vector3 pendingZip; bool zipStarted;
+        bool hooking; Vector3 hookTo; float hookTime;
+        int riding = -1; float rideT; float rideDir;
+        float climbInput;
+        float detectorTimer;
+        int[] q3 = new int[3];
+
+        void Start()
+        {
+            bombTimer = new float[Len(bombs)]; bombPos = new Vector3[Len(bombs)]; bombOwner = new int[Len(bombs)];
+            smokeTimer = new float[Len(smokes)];
+            zipA = new Vector3[Len(zipRopes)]; zipB = new Vector3[Len(zipRopes)];
+            nuggetOre = new int[Len(nuggets)];
+            for (int i = 0; i < bombTimer.Length; i++) bombTimer[i] = -1f;
+            HideAll();
+        }
+
+        static int Len(Transform[] a) { return a == null ? 0 : a.Length; }
+        static void Hide(Transform[] a) { if (a == null) return; for (int i = 0; i < a.Length; i++) if (a[i] != null) a[i].gameObject.SetActive(false); }
+
+        /// <summary>新しい潜りの前に、置いた物を全部片付ける（RunController から）。</summary>
+        public void HideAll()
+        {
+            Hide(markers); Hide(pads); Hide(zipPosts); Hide(zipRopes); Hide(ladders); Hide(torches); Hide(supports); Hide(bombs); Hide(smokes); Hide(nuggets); Hide(detectorGlows);
+            if (hookRope != null) hookRope.gameObject.SetActive(false);
+            nMarker = nPad = nZip = nLadder = nTorch = nSupport = nBomb = nSmoke = nNugget = 0;
+            if (bombTimer != null) for (int i = 0; i < bombTimer.Length; i++) bombTimer[i] = -1f;
+            if (zipA != null) for (int i = 0; i < zipA.Length; i++) { zipA[i] = Vector3.zero; zipB[i] = Vector3.zero; }
+            riding = -1; hooking = false; zipStarted = false;
+        }
+
+        // ---- 入力 ----
+        public override void InputUse(bool value, UdonInputEventArgs args)
+        {
+            if (args.handType != HandType.LEFT || !value) return;
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp == null || !lp.IsUserInVR()) return;
+            UseSelected();
+        }
+
+        public override void InputGrab(bool value, UdonInputEventArgs args)
+        {
+            if (args.handType != HandType.LEFT || !value) return;
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp == null || !lp.IsUserInVR() || run == null || !run.InMine()) return;
+            Cycle();
+        }
+
+        public override void InputMoveVertical(float value, UdonInputEventArgs args) { climbInput = value; }
+
+        void Cycle()
+        {
+            int start = selected < 0 ? BackpackMath.ITEM_MARKER - 1 : selected;
+            for (int k = 1; k <= BackpackMath.ITEM_KINDS; k++)
+            {
+                int c = BackpackMath.ITEM_MARKER + ((start - BackpackMath.ITEM_MARKER + k) % (BackpackMath.ITEM_KINDS - BackpackMath.ITEM_MARKER));
+                if (state.CountItem(c) > 0) { selected = c; hud.Message("道具：" + GadgetMath.ItemName(c) + "（" + state.CountItem(c) + "）", 1.5f); return; }
+            }
+            selected = -1;
+            hud.Message("道具がありません（拠点の道具棚で入れる）", 1.5f);
+        }
+
+        void Update()
+        {
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp == null || world == null || run == null) return;
+            bool inMine = run.InMine() && world.IsReady();
+            if (inMine && !lp.IsUserInVR())
+            {
+                if (Input.GetKeyDown(KeyCode.Q)) Cycle();
+                if (Input.GetKeyDown(KeyCode.F)) UseSelected();
+            }
+            if (selected >= 0 && state.CountItem(selected) <= 0 && !(selected == BackpackMath.ITEM_ZIPLINE && zipStarted)) selected = -1;
+            Vector3 me = lp.GetPosition();
+            UpdateBombs();
+            UpdateSmokes();
+            if (!inMine) { riding = -1; hooking = false; return; }
+            // フック
+            if (hooking)
+            {
+                hookTime += Time.deltaTime;
+                Vector3 d = hookTo - me;
+                if (d.magnitude < 1.3f || hookTime > 2.5f) { hooking = false; lp.SetVelocity(Vector3.up * 2f); if (hookRope != null) hookRope.gameObject.SetActive(false); }
+                else
+                {
+                    lp.SetVelocity(d.normalized * GadgetMath.HOOK_PULL_SPEED);
+                    if (hookRope != null) Stretch(hookRope, me + Vector3.up * 1.2f, hookTo);
+                }
+            }
+            // ジャンプパッド
+            for (int i = 0; i < nPad && i < Len(pads); i++)
+            {
+                Vector3 p = pads[i].position, d = me - p;
+                if (Mathf.Abs(d.y) < 0.5f && new Vector2(d.x, d.z).magnitude < 0.9f && lp.IsPlayerGrounded())
+                {
+                    Vector3 v = lp.GetVelocity(); v.y = GadgetMath.PadVelocity();
+                    lp.SetVelocity(v);
+                    if (useSound != null) { useSound.transform.position = p; useSound.Play(); }
+                }
+            }
+            // はしご（前に進む入力で登る）
+            for (int i = 0; i < nLadder && i < Len(ladders); i++)
+            {
+                Transform l = ladders[i];
+                Vector3 d = me - l.position;
+                if (new Vector2(d.x, d.z).magnitude < 0.9f && d.y > -0.3f && d.y < GadgetMath.LADDER_STEPS * 0.375f + 0.6f && climbInput > 0.3f)
+                    lp.SetVelocity(new Vector3(0f, GadgetMath.LADDER_CLIMB, 0f) + l.forward * -0.6f);
+            }
+            // ジップライン
+            if (riding >= 0) Ride(lp, me);
+            // 磁石・探知機
+            if (state.HasModule(BackpackMath.MOD_MAGNET)) Magnet(me);
+            detectorTimer -= Time.deltaTime;
+            if (detectorTimer <= 0f) { detectorTimer = 1.5f; Detector(me, state.HasModule(BackpackMath.MOD_DETECTOR)); }
+        }
+
+        // ---- 使う ----
+        bool Aim(float range, out RaycastHit hit)
+        {
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            bool vr = lp.IsUserInVR();
+            VRCPlayerApi.TrackingData td = lp.GetTrackingData(vr ? VRCPlayerApi.TrackingDataType.LeftHand : VRCPlayerApi.TrackingDataType.Head);
+            Vector3 dir = td.rotation * (vr ? new Vector3(0f, -0.4f, 1f).normalized : Vector3.forward);
+            return Physics.Raycast(td.position, dir, out hit, range);
+        }
+
+        public void UseSelected()
+        {
+            if (run == null || !run.InMine() || run.IsDowned()) return;
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            Vector3 me = lp.GetPosition();
+            // ジップラインにつかまる（道具を選んでいなくても、縄のそばなら）
+            if (riding >= 0) { riding = -1; return; }
+            int near = NearestZip(me);
+            if (near >= 0 && selected != BackpackMath.ITEM_ZIPLINE) { StartRide(near, me); return; }
+            if (selected < 0) { Cycle(); if (selected < 0) return; }
+            int k = selected;
+            RaycastHit hit;
+            if (k == BackpackMath.ITEM_FOOD) { if (state.TakeItem(k)) { run.Heal(GadgetMath.FOOD_HEAL); hud.Message("弁当を食べた（体力 +" + (int)GadgetMath.FOOD_HEAL + "）", 1.5f); } return; }
+            if (k == BackpackMath.ITEM_WHISTLE)
+            {
+                if (run.HasRestriction(RunRules.R_NO_WHISTLE)) { hud.Message("今回は帰還の笛が使えない（縛り）", 2f); return; }
+                if (state.TakeItem(k)) run.ReturnToLobby();
+                return;
+            }
+            if (k == BackpackMath.ITEM_FUEL) { hud.Message("燃料はドリルで掘ると自動で使う", 1.5f); return; }
+            if (k == BackpackMath.ITEM_HOOK)
+            {
+                if (!Aim(GadgetMath.HOOK_RANGE, out hit)) { hud.Message("届かない（16 ブロックまで）", 1f); return; }
+                hooking = true; hookTo = hit.point + hit.normal * 0.6f; hookTime = 0f;
+                if (hookRope != null) hookRope.gameObject.SetActive(true);
+                return;   // 何度でも使える
+            }
+            if (k == BackpackMath.ITEM_SMOKE)
+            {
+                Vector3 at = Aim(8f, out hit) ? hit.point : me + lp.GetRotation() * Vector3.forward * 6f;
+                if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetSmoke), at);
+                return;
+            }
+            if (!Aim(6f, out hit)) { hud.Message("置く場所を見て使う", 1f); return; }
+            Vector3 pt = hit.point; Vector3 n = hit.normal;
+            bool floor = n.y > 0.7f, wall = Mathf.Abs(n.y) < 0.3f;
+            if (k == BackpackMath.ITEM_MARKER) { if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetMarker), pt + n * 0.02f, nMarker); return; }
+            if (k == BackpackMath.ITEM_TORCH) { if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetTorch), pt + n * 0.05f); return; }
+            if (k == BackpackMath.ITEM_BOMB) { if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetBomb), pt + n * 0.05f, lp.playerId); return; }
+            if (k == BackpackMath.ITEM_JUMPPAD)
+            {
+                if (!floor) { hud.Message("床に置く", 1f); return; }
+                if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetPad), pt);
+                return;
+            }
+            if (k == BackpackMath.ITEM_SUPPORT)
+            {
+                if (!floor) { hud.Message("床に置く", 1f); return; }
+                if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetSupport), pt);
+                return;
+            }
+            if (k == BackpackMath.ITEM_LADDER)
+            {
+                if (!wall) { hud.Message("壁に立てかける", 1f); return; }
+                float yaw = Mathf.Atan2(-n.x, -n.z) * Mathf.Rad2Deg;   // はしごの「壁 = +Z」を壁の方へ
+                Vector3 foot = pt + n * 0.1f; foot.y = Mathf.Floor(foot.y - world.mineRoot.position.y + 0.001f) + world.mineRoot.position.y;
+                if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetLadder), foot, yaw);
+                return;
+            }
+            if (k == BackpackMath.ITEM_ZIPLINE)
+            {
+                if (!floor) { hud.Message("床に杭を打つ", 1f); return; }
+                if (!zipStarted) { pendingZip = pt; zipStarted = true; hud.Message("1 本目の杭を打った。もう 1 本を 32 ブロック以内の見通せる所へ", 3f); return; }
+                float len = Vector3.Distance(pendingZip, pt);
+                if (len > GadgetMath.ZIP_MAX) { hud.Message("遠すぎる（32 ブロックまで）", 1.5f); return; }
+                if (len < 3f) { hud.Message("近すぎる", 1f); return; }
+                if (Physics.Linecast(pendingZip + Vector3.up * 1.9f, pt + Vector3.up * 1.9f)) { hud.Message("間に壁がある（見通せる所へ）", 1.5f); return; }
+                if (state.TakeItem(k)) { SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetZip), pendingZip, pt); zipStarted = false; }
+                return;
+            }
+        }
+
+        // ---- 置く（全員）----
+        Transform Next(Transform[] pool, int n)
+        {
+            if (pool == null || pool.Length == 0) return null;
+            Transform t = pool[n % pool.Length];
+            t.gameObject.SetActive(true);
+            return t;
+        }
+
+        [NetworkCallable(10)]
+        public void NetMarker(Vector3 at, int index)
+        {
+            // 色は置いた順に 赤・青・緑・黄（プールは色ごとに 5 個）
+            if (markers == null || markers.Length == 0) return;
+            int per = markers.Length / 4;
+            int color = index % 4, k = (index / 4) % Mathf.Max(1, per);
+            Transform t = markers[color * per + k];
+            t.gameObject.SetActive(true); t.position = at; t.rotation = Quaternion.identity;
+            nMarker++;
+        }
+
+        [NetworkCallable(5)]
+        public void NetPad(Vector3 at) { Transform t = Next(pads, nPad); if (t == null) return; t.position = at; t.rotation = Quaternion.identity; nPad = Mathf.Min(nPad + 1, pads.Length); Click(at); }
+
+        [NetworkCallable(5)]
+        public void NetSupport(Vector3 at) { Transform t = Next(supports, nSupport); if (t == null) return; t.position = at; t.rotation = Quaternion.identity; nSupport = Mathf.Min(nSupport + 1, supports.Length); Click(at); }
+
+        [NetworkCallable(10)]
+        public void NetTorch(Vector3 at) { Transform t = Next(torches, nTorch); if (t == null) return; t.position = at; t.rotation = Quaternion.identity; nTorch++; }
+
+        [NetworkCallable(5)]
+        public void NetLadder(Vector3 foot, float yaw) { Transform t = Next(ladders, nLadder); if (t == null) return; t.position = foot; t.rotation = Quaternion.Euler(0f, yaw, 0f); nLadder = Mathf.Min(nLadder + 1, ladders.Length); Click(foot); }
+
+        [NetworkCallable(5)]
+        public void NetZip(Vector3 a, Vector3 b)
+        {
+            if (zipRopes == null || zipRopes.Length == 0) return;
+            int k = nZip % zipRopes.Length;
+            zipA[k] = a + Vector3.up * 1.85f; zipB[k] = b + Vector3.up * 1.85f;
+            Transform pa = zipPosts[k * 2], pb = zipPosts[k * 2 + 1];
+            pa.gameObject.SetActive(true); pb.gameObject.SetActive(true);
+            pa.position = a; pb.position = b;
+            Vector3 d = b - a; d.y = 0f;
+            if (d.sqrMagnitude > 0.01f) { pa.rotation = Quaternion.LookRotation(d); pb.rotation = Quaternion.LookRotation(-d); }
+            zipRopes[k].gameObject.SetActive(true);
+            Stretch(zipRopes[k], zipA[k], zipB[k]);
+            nZip++;
+            Click(a);
+        }
+
+        [NetworkCallable(5)]
+        public void NetBomb(Vector3 at, int owner)
+        {
+            if (bombs == null || bombs.Length == 0) return;
+            int k = nBomb % bombs.Length;
+            Transform t = bombs[k]; t.gameObject.SetActive(true); t.position = at;
+            bombTimer[k] = GadgetMath.BOMB_FUSE; bombPos[k] = at; bombOwner[k] = owner;
+            nBomb++;
+        }
+
+        [NetworkCallable(5)]
+        public void NetSmoke(Vector3 at)
+        {
+            if (smokes == null || smokes.Length == 0) return;
+            int k = nSmoke % smokes.Length;
+            Transform t = smokes[k]; t.gameObject.SetActive(true); t.position = at; t.localScale = Vector3.one * 0.5f;
+            smokeTimer[k] = GadgetMath.SMOKE_SECONDS;
+            nSmoke++;
+            if (enemies != null && Networking.IsOwner(enemies.gameObject)) enemies.Smoke(at, GadgetMath.SMOKE_RADIUS);
+        }
+
+        void UpdateBombs()
+        {
+            if (bombTimer == null) return;
+            for (int k = 0; k < bombTimer.Length; k++)
+            {
+                if (bombTimer[k] < 0f) continue;
+                bombTimer[k] -= Time.deltaTime;
+                if (bombs[k] != null) bombs[k].localScale = Vector3.one * (1f + Mathf.Max(0f, 0.6f - bombTimer[k]) * 0.6f);
+                if (bombTimer[k] > 0f) continue;
+                bombTimer[k] = -1f;
+                if (bombs[k] != null) bombs[k].gameObject.SetActive(false);
+                Explode(bombPos[k], bombOwner[k]);
+            }
+        }
+
+        void Explode(Vector3 at, int owner)
+        {
+            if (blastSound != null) { blastSound.transform.position = at; blastSound.Play(); }
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp == null || world == null || !world.IsReady()) return;
+            // 近くの人は自分でダメージ
+            if (run != null && run.InMine() && Vector3.Distance(lp.GetPosition(), at) < 3.2f) run.Hurt(35f, "爆発に巻き込まれた！");
+            if (lp.playerId != owner) return;
+            // 置いた人だけがブロックを壊して全員へ伝える（3×3×3。とても硬い物は残る）
+            world.ToBlock(at, q3);
+            for (int dy = -GadgetMath.BOMB_RADIUS; dy <= GadgetMath.BOMB_RADIUS; dy++)
+                for (int dz = -GadgetMath.BOMB_RADIUS; dz <= GadgetMath.BOMB_RADIUS; dz++)
+                    for (int dx = -GadgetMath.BOMB_RADIUS; dx <= GadgetMath.BOMB_RADIUS; dx++)
+                    {
+                        int x = q3[0] + dx, y = q3[1] + dy, z = q3[2] + dz;
+                        int b = world.BlockAt(x, y, z);
+                        if (b == MineGen.AIR || PickaxeMath.BlockHardness(b) <= 0 || PickaxeMath.BlockHardness(b) >= 5) continue;
+                        if (PlayerState.IsOre(b)) state.AddOre(b);
+                        world.Dig(x, y, z);
+                    }
+            if (enemies != null) { enemies.Blast(at, 3.5f); enemies.Noise(at, EnemyMath.NOISE_BLAST); }
+        }
+
+        void UpdateSmokes()
+        {
+            if (smokeTimer == null) return;
+            for (int k = 0; k < smokeTimer.Length; k++)
+            {
+                if (smokeTimer[k] <= 0f) continue;
+                smokeTimer[k] -= Time.deltaTime;
+                float age = GadgetMath.SMOKE_SECONDS - smokeTimer[k];
+                smokes[k].localScale = Vector3.one * Mathf.Min(GadgetMath.SMOKE_RADIUS, 0.5f + age * 4f);
+                if (smokeTimer[k] <= 0f) smokes[k].gameObject.SetActive(false);
+            }
+        }
+
+        // ---- ジップライン ----
+        int NearestZip(Vector3 me)
+        {
+            if (zipA == null) return -1;
+            Vector3 head = me + Vector3.up * 1.6f;
+            for (int k = 0; k < zipA.Length; k++)
+            {
+                if (zipA[k] == zipB[k]) continue;
+                if (DistToSegment(head, zipA[k], zipB[k]) < 1.2f) return k;
+            }
+            return -1;
+        }
+
+        static float DistToSegment(Vector3 p, Vector3 a, Vector3 b)
+        {
+            Vector3 ab = b - a; float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / Mathf.Max(ab.sqrMagnitude, 0.0001f));
+            return Vector3.Distance(p, a + ab * t);
+        }
+
+        void StartRide(int k, Vector3 me)
+        {
+            Vector3 ab = zipB[k] - zipA[k];
+            rideT = Mathf.Clamp01(Vector3.Dot(me + Vector3.up * 1.6f - zipA[k], ab) / Mathf.Max(ab.sqrMagnitude, 0.0001f));
+            // 低い方へ（同じ高さなら遠い方へ）滑る
+            rideDir = zipB[k].y < zipA[k].y || (Mathf.Abs(zipB[k].y - zipA[k].y) < 0.5f && rideT < 0.5f) ? 1f : -1f;
+            riding = k;
+            hud.Message("ジップライン！（もう一度使うと手を離す）", 1.5f);
+        }
+
+        void Ride(VRCPlayerApi lp, Vector3 me)
+        {
+            Vector3 a = zipA[riding], b = zipB[riding];
+            float len = Vector3.Distance(a, b);
+            Vector3 from = rideDir > 0 ? a : b, to = rideDir > 0 ? b : a;
+            float speed = GadgetMath.ZipSpeed(to.y - from.y, len);
+            rideT += rideDir * speed * Time.deltaTime / Mathf.Max(len, 0.1f);
+            if (rideT <= 0.02f || rideT >= 0.98f) { riding = -1; return; }
+            Vector3 hang = Vector3.Lerp(a, b, rideT) - Vector3.up * 1.75f;
+            Vector3 vel = (hang - me) / Mathf.Max(Time.deltaTime, 0.01f);
+            if (vel.magnitude > 20f) vel = vel.normalized * 20f;
+            lp.SetVelocity(vel);
+        }
+
+        static void Stretch(Transform t, Vector3 a, Vector3 b)
+        {
+            Vector3 d = b - a;
+            t.position = (a + b) * 0.5f;
+            if (d.sqrMagnitude > 0.0001f) t.rotation = Quaternion.LookRotation(d);
+            t.localScale = new Vector3(0.05f, 0.05f, d.magnitude);
+        }
+
+        void Click(Vector3 at) { if (useSound != null) { useSound.transform.position = at; useSound.Play(); } }
+
+        // ---- 支え木（RunController の落石から）----
+        public bool SupportNear(Vector3 me)
+        {
+            for (int i = 0; i < nSupport && i < Len(supports); i++) if (Vector3.Distance(supports[i].position, me) < GadgetMath.SUPPORT_RADIUS) return true;
+            return false;
+        }
+
+        // ---- 落ちた鉱石（バックパックがいっぱいのとき。自分の手元だけ）----
+        public void DropOre(int ore, Vector3 at)
+        {
+            if (nuggets == null || nuggets.Length == 0) return;
+            int k = nNugget % nuggets.Length;
+            nuggets[k].gameObject.SetActive(true); nuggets[k].position = at; nuggetOre[k] = ore;
+            nNugget++;
+        }
+
+        /// <summary>落ちた鉱石を拾う（そばで道具を使う・磁石なら自動）。</summary>
+        void Magnet(Vector3 me)
+        {
+            for (int k = 0; k < Len(nuggets); k++)
+            {
+                if (!nuggets[k].gameObject.activeSelf) continue;
+                Vector3 d = me + Vector3.up * 0.8f - nuggets[k].position;
+                if (d.magnitude > GadgetMath.MAGNET_RANGE) continue;
+                if (d.magnitude < 0.9f)
+                {
+                    if (state.AddOre(nuggetOre[k])) { nuggets[k].gameObject.SetActive(false); hud.Message("磁石で拾った：" + PlayerState.OreName(nuggetOre[k]), 1f); }
+                }
+                else nuggets[k].position += d.normalized * Time.deltaTime * 4f;
+            }
+        }
+
+        public bool PickNugget(Vector3 me)
+        {
+            for (int k = 0; k < Len(nuggets); k++)
+            {
+                if (!nuggets[k].gameObject.activeSelf || Vector3.Distance(nuggets[k].position, me) > 2f) continue;
+                if (!state.AddOre(nuggetOre[k])) return false;
+                nuggets[k].gameObject.SetActive(false);
+                return true;
+            }
+            return false;
+        }
+
+        // ---- 探知機：近くの珍しい鉱石が壁越しに光る ----
+        void Detector(Vector3 me, bool on)
+        {
+            int n = Len(detectorGlows);
+            if (n == 0) return;
+            int used = 0;
+            if (on && world.IsReady())
+            {
+                world.ToBlock(me, q3);
+                int r = (int)GadgetMath.DETECTOR_RANGE;
+                for (int dy = -r / 2; dy <= r / 2 && used < n; dy++)
+                    for (int dz = -r; dz <= r && used < n; dz++)
+                        for (int dx = -r; dx <= r && used < n; dx++)
+                        {
+                            int b = world.BlockAt(q3[0] + dx, q3[1] + dy, q3[2] + dz);
+                            if (b != MineGen.GOLD && b != MineGen.RED && b != MineGen.DIAMOND && b != MineGen.RAINBOW && b != MineGen.TEAL) continue;
+                            detectorGlows[used].gameObject.SetActive(true);
+                            detectorGlows[used].position = world.BlockCenter(q3[0] + dx, q3[1] + dy, q3[2] + dz);
+                            used++;
+                        }
+            }
+            for (int i = used; i < n; i++) detectorGlows[i].gameObject.SetActive(false);
+        }
+
+        /// <summary>HUD に出す今の道具。</summary>
+        public string SelectedText()
+        {
+            if (selected < 0) return "";
+            if (selected == BackpackMath.ITEM_ZIPLINE && zipStarted) return "ジップライン：2 本目の杭";
+            return GadgetMath.ItemName(selected) + "×" + state.CountItem(selected);
+        }
+    }
+}

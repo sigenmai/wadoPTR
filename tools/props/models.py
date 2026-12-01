@@ -1548,3 +1548,343 @@ MODELS.update({
     'cobweb': cobweb, 'egg_sacs': egg_sacs, 'stalactite': stalactite, 'stalagmite': stalagmite, 'altar': altar,
     'vault_door': vault_door, 'mine_rail': mine_rail, 'bedroll': bedroll, 'glow_moss': glow_moss,
 })
+
+
+# ---- 鉱山の大・特大の生成物の小物 ----
+def fire_planes(p, y0, w=6, h=14, x=0, z=0):
+    return [P(p + 'A', (x - w, y0, z), (x + w, y0 + h, z + 1), {'*': art(['.'], ['#000000']), 'north': flame(), 'south': flame()}, rot=('y', 45, (x, y0, z)), outline=False),
+            P(p + 'B', (x - w, y0, z), (x + w, y0 + h, z + 1), {'*': art(['.'], ['#000000']), 'north': flame(), 'south': flame()}, rot=('y', -45, (x, y0, z)), outline=False)]
+
+
+def guardian_statue():
+    """番兵の石像（地下帝国・寺院）：敵と同じ作り（石の体・垂れた苔・光る紫の結晶）。台座に立ち、両手で大きな石の槌を持つ。"""
+    BODY = stone('#6e6a70'); BODY_D = stone('#55515a'); MOSS = stone('#5a6a48', moss=True)
+    CR = glow('#b44af0', '#ffd8ff', core_size=0.35)
+    parts = [P('plinth', (-12, 0, -12), (12, 6, 12), stone('#5a5862', bricks=True), ao={'bottom': 2}),
+             P('plinthTop', (-13, 6, -13), (13, 8, 13), stone('#7a7680')),
+             P('legL', (-8, 8, -4), (-2, 26, 4), BODY_D), P('legR', (2, 8, -4), (8, 26, 4), BODY_D),
+             P('hips', (-10, 26, -6), (10, 32, 6), BODY),
+             P('torso', (-12, 32, -7), (12, 50, 7), {'*': BODY, 'up': MOSS}),
+             P('mossBack', (-12, 38, 7), (12, 50, 8), MOSS), P('mossDrape', (-9, 44, -8), (-3, 50, -7), MOSS),
+             P('chest', (-3, 40, -9), (3, 46, -7), CR, outline=False),
+             P('head', (-6, 50, -6), (6, 60, 6), {'*': BODY, 'up': MOSS}),
+             P('brow', (-7, 56, -7), (7, 58, -6), BODY_D),
+             P('eyeL', (-5, 53, -7), (-2, 55, -6), CR, outline=False), P('eyeR', (2, 53, -7), (5, 55, -6), CR, outline=False),
+             P('armL', (-17, 30, -4), (-12, 48, 4), BODY), P('armR', (12, 30, -4), (17, 48, 4), BODY),
+             P('handle', (-1, 8, -12), (1, 40, -10), wood('#4a3020', along='v')),
+             P('hammer', (-7, 8, -15), (7, 16, -7), BODY_D),
+             P('shardL', (-16, 48, -2), (-13, 54, 1), CR, rot=('z', 22.5, (-14, 48, 0)), outline=False),
+             P('shardR', (13, 48, -2), (16, 52, 1), CR, rot=('z', -22.5, (14, 48, 0)), outline=False)]
+    return parts
+
+
+def brazier():
+    """火の鉢：三本脚の鉄の鉢と、燃える石炭と炎。"""
+    parts = [P('leg%d' % i, (x - 1, 0, z - 1), (x + 1, 16, z + 1), IRON_D) for i, (x, z) in enumerate(((-5, -5), (5, -5), (0, 6)))]
+    parts += [P('bowl', (-8, 16, -8), (8, 20, 8), metal('#4a4e56'), ao={'top': 1}), P('rim', (-9, 20, -9), (9, 21, 9), metal('#c89a2a', rivets=False)),
+              P('coals', (-7, 19, -7), (7, 21, 7), nuggets('#ff8c1a', '#3a1a10'))]
+    parts += fire_planes('fire', 21, 6, 14)
+    return parts
+
+
+def empire_banner():
+    """壁の旗（地下帝国の紋：紫の地に金の歯車と目）。壁 = +Z 側。"""
+    import numpy as np
+    def emblem(w, h, rng, face):
+        img = np.zeros((h, w, 4)); img[..., 3] = 255
+        base, gold, dark = hx('#4a1f6a'), hx('#e0b34a'), hx('#2e1244')
+        img[..., :3] = base
+        img[:2, :, :3] = gold; img[-3:, :, :3] = dark
+        cx, cy = w // 2, h // 2
+        for y in range(h):
+            for x in range(w):
+                d = ((x - cx) ** 2 + (y - cy) ** 2) ** .5
+                if 4.5 <= d <= 6 or (d < 2.2):
+                    img[y, x, :3] = gold
+                ang = np.arctan2(y - cy, x - cx)
+                if 6 <= d <= 7.5 and (int((ang + np.pi) / (np.pi / 4)) % 2 == 0): img[y, x, :3] = gold
+        for y in range(h - 3, h):
+            for x in range(w):
+                if (x + y) % 4 == 0: img[y, x, 3] = 0             # すそのぎざぎざ
+        return img, None
+    return [P('rod', (-10, 46, 4), (10, 48, 6), metal('#c89a2a', rivets=False)),
+            P('cloth', (-8, 14, 5), (8, 46, 6), {'*': cloth('#4a1f6a'), 'north': emblem}, outline=False),
+            P('knobL', (-11, 45, 3), (-9, 49, 7), metal('#c89a2a', rivets=False)), P('knobR', (9, 45, 3), (11, 49, 7), metal('#c89a2a', rivets=False))]
+
+
+def throne():
+    """玉座（地下帝国の都の宮殿）：黒い石の段・高い背もたれ・金の縁・紫の結晶の飾り・赤い座布団。"""
+    B = stone('#3a3442', bricks=True); G = metal('#d9a42a', rivets=False)
+    return [P('dais', (-14, 0, -12), (14, 4, 14), B, ao={'bottom': 2}),
+            P('seat', (-9, 4, -6), (9, 14, 8), stone('#4a4252')), P('cushion', (-8, 14, -5), (8, 16, 7), cloth('#a0202a')),
+            P('back', (-10, 14, 8), (10, 46, 12), {'*': stone('#4a4252'), 'north': compose(stone('#4a4252'), rune_paint())}),
+            P('armL', (-12, 14, -6), (-9, 22, 10), B), P('armR', (9, 14, -6), (12, 22, 10), B),
+            P('rimT', (-11, 46, 7), (11, 48, 13), G), P('rimL', (-11, 14, 7), (-10, 46, 8), G), P('rimR', (10, 14, 7), (11, 46, 8), G),
+            P('gem', (-3, 48, 8), (3, 56, 12), glow('#b44af0', '#ffd8ff', core_size=0.35), outline=False),
+            P('spikeL', (-11, 48, 9), (-8, 52, 11), G), P('spikeR', (8, 48, 9), (11, 52, 11), G)]
+
+
+def cocoon():
+    """繭（巨大クモの巣窟）：天井から糸で吊った白い繭。中の宝が透けて金色に光る。原点は天井。"""
+    S = solid('#ddd8e2', 0.06); S2 = solid('#c4bfcc', 0.06)
+    return [P('thread', (-1, -10, -1), (1, 0, 1), solid('#e8e8f0')),
+            P('top', (-4, -14, -4), (4, -10, 4), S2), P('mid', (-6, -26, -6), (6, -14, 6), S),
+            P('wrapA', (-7, -22, -7), (7, -20, 7), S2), P('wrapB', (-7, -17, -7), (7, -16, 7), S2),
+            P('bot', (-4, -32, -4), (4, -26, 4), S2),
+            P('glint', (-2, -22, -7), (2, -18, -6), glow('#ffd24a', '#fff6c0', core_size=0.7), outline=False)]
+
+
+def anvil():
+    """金床（鍛冶場の跡）：台の丸太・角の付いた鉄の金床・置いたままの金槌と赤く焼けた鉄の板。"""
+    A = metal('#5a5e68')
+    return [P('stump', (-8, 0, -6), (8, 10, 6), log_wood(), ao={'bottom': 2}),
+            P('foot', (-6, 10, -4), (6, 13, 4), A), P('waist', (-3, 13, -2), (3, 17, 2), A),
+            P('face', (-9, 17, -4), (9, 22, 4), A), P('horn', (9, 18, -2), (14, 21, 2), A),
+            P('hot', (-6, 22, -2), (2, 23, 2), glow('#ff5a1a', '#ffd080', core_size=0.6), outline=False),
+            P('hHandle', (-2, 22, 2), (10, 23, 3), wood('#5a3a24')), P('hHead', (-5, 22, 1), (-1, 25, 5), IRON_D)]
+
+
+def coffin():
+    """棺（地下墓地）：石の棺・十字ではない独自の紋（三つの輪）・少しずれたふた・ろうそく。"""
+    C = stone('#7a7480'); L = stone('#8a8490')
+    import numpy as np
+    def rings(w, h, rng, face):
+        img = np.zeros((h, w, 4)); c = hx('#5a5462')
+        for (cy, cx) in ((h // 2, w // 2 - 5), (h // 2, w // 2), (h // 2, w // 2 + 5)):
+            for y in range(h):
+                for x in range(w):
+                    if 1.5 <= ((x - cx) ** 2 + (y - cy) ** 2) ** .5 <= 2.5: img[y, x, :3] = c; img[y, x, 3] = 255
+        return img, None
+    return [P('base', (-7, 0, -14), (7, 9, 14), C, ao={'bottom': 2}),
+            P('lid', (-8, 9, -13), (8, 12, 15), {'*': L, 'up': compose(L, rings)}, rot=('y', 7.5, (0, 9, 0))),
+            P('dust', (-7, 0, -16), (7, 1, -14), solid('#8a8478'))] + candle('cA', -10, 0, -12) + candle('cB', 10, 0, 10)
+
+
+def rope_post():
+    """吊り橋の柱（峡谷の両端）：太い丸太の杭・巻いた縄・縄の結び目・小さなランタン。"""
+    R = solid('#b08a50', 0.08)
+    parts = [P('post', (-3, 0, -3), (3, 28, 3), log_wood(), ao={'bottom': 2}), P('cap', (-4, 28, -4), (4, 30, 4), DARK),
+             P('coil', (-4, 16, -4), (4, 22, 4), R), P('knot', (-2, 18, -6), (2, 21, -4), solid('#8a6a3a', 0.08)),
+             P('rope', (-1, 19, -40), (1, 20, -6), R)]
+    parts += lantern('lan', 0, 30, 0, s=5)
+    return parts
+
+
+MODELS.update({
+    'guardian_statue': guardian_statue, 'brazier': brazier, 'empire_banner': empire_banner, 'throne': throne,
+    'cocoon': cocoon, 'anvil': anvil, 'coffin': coffin, 'rope_post': rope_post,
+})
+
+
+# ---- バックパック（背負う形）・モジュール 9 種・採掘ガジェットと消耗品 ----
+def worn_backpack():
+    """背負うバックパック（全員・全段階で同じ見た目）。原点 = 背中の付け根、+Z が後ろ。左右の差し込み口はふたつき。"""
+    S = solid('#3a2414')
+    return [P('pack', (-6, -8, 1), (6, 8, 9), {'*': LEATHER, 'up': LEATHER_D}),
+            P('flap', (-7, 2, 0), (7, 9, 10), {'*': LEATHER_D, 'south': compose(LEATHER_D, knob())}),
+            P('pocket', (-4, -6, 9), (4, 1, 11), LEATHER_D), P('buckle', (-1, -3, 11), (1, -1, 12), GOLD),
+            P('strapL', (-5, -7, -1), (-3, 7, 1), S), P('strapR', (3, -7, -1), (5, 7, 1), S),
+            P('roll', (-7, 8, 2), (7, 12, 7), cloth('#6a8a3a')), P('rollTie', (-1, 8, 1), (1, 13, 8), S),
+            P('socketR', (6, -5, 2), (8, 3, 8), IRON_D), P('socketL', (-8, -5, 2), (-6, 3, 8), IRON_D),
+            P('lampHook', (-1, -9, 3), (1, -8, 7), IRON_D)]
+
+
+def module_cap():
+    """まだ開いていない差し込み口のふた（右側の形。左は向きを回す）。"""
+    return [P('cap', (0, -4, 3), (1, 2, 7), IRON), P('bolt', (1, -1, 4), (2, 1, 6), IRON_D)]
+
+
+def _mod_base():
+    return [P('plate', (0, -4, 3), (1, 2, 7), IRON_D)]
+
+
+def module_compress():
+    """圧縮袋：ベルトで締めた灰色の袋と、締め金具。"""
+    return _mod_base() + [P('bag', (1, -6, 2), (5, 4, 8), cloth('#7a7a82')), P('belt', (1, -2, 1), (6, -1, 9), solid('#3a2414')),
+                          P('clamp', (5, -3, 4), (6, 0, 6), IRON)]
+
+
+def module_pouch():
+    """外付けポーチ：ふた付きの革のポーチと金の留め具。"""
+    return _mod_base() + [P('pouch', (1, -7, 2), (6, 3, 8), {'*': LEATHER, 'up': LEATHER_D}), P('lid', (1, 0, 1), (7, 3, 9), LEATHER_D),
+                          P('clasp', (6, -1, 4), (7, 1, 6), GOLD)]
+
+
+def module_magnet():
+    """磁石：赤と銀の U の字。先が光る（鉱石を吸うときに強く光る）。"""
+    R = metal('#c8343a', rivets=False); S = metal('#b8bcc4', rivets=False); G = glow('#ff6a5a', '#ffffff', core_size=0.6)
+    return _mod_base() + [P('bridge', (1, -2, 3), (3, 2, 7), R), P('armA', (3, -2, 3), (7, 0, 4), R), P('armB', (3, -2, 6), (7, 0, 7), R),
+                          P('tipA', (7, -2, 3), (8, 0, 4), G, outline=False), P('tipB', (7, -2, 6), (8, 0, 7), G, outline=False),
+                          P('band', (2, -2, 3), (3, 2, 7), S)]
+
+
+def module_detector():
+    """探知機：箱から伸びるアンテナと、先の光る青緑の結晶（働くと回る）。"""
+    return _mod_base() + [P('box', (1, -5, 3), (5, 0, 7), metal('#4a4e56')), P('dial', (5, -4, 4), (6, -1, 6), glow('#4fd8c8', '#ffffff', core_size=0.6), outline=False),
+                          P('mast', (2, 0, 4), (3, 9, 5), IRON), P('cross', (1, 7, 2), (4, 8, 7), IRON),
+                          P('gem', (1, 9, 3), (4, 12, 6), glow('#4fd8c8', '#ffffff', core_size=0.4), outline=False)]
+
+
+def module_silencer():
+    """防音材：厚い布をキルトにした当て物（縫い目の格子）。"""
+    import numpy as np
+    def quilt(w, h, rng, face):
+        img = np.zeros((h, w, 4)); img[..., 3] = 255; img[..., :3] = hx('#5a3a7a')
+        for y in range(h):
+            for x in range(w):
+                if (x + y) % 4 == 0 or (x - y) % 4 == 0: img[y, x, :3] = hx('#7a5a9a')
+        return img, None
+    return _mod_base() + [P('pad', (1, -7, 1), (5, 5, 9), {'*': quilt}), P('trim', (1, 5, 1), (5, 6, 9), cloth('#3a2a4a'))]
+
+
+def module_frame():
+    """軽量フレーム：細い銀の棒の枠（三角の補強）。"""
+    A = metal('#c8ccd4', rivets=False)
+    return _mod_base() + [P('rodT', (1, 3, 2), (6, 4, 8), A), P('rodB', (1, -7, 2), (6, -6, 8), A), P('rodV', (5, -7, 4), (6, 4, 6), A),
+                          P('diag', (1, -3, 4), (6, -2, 6), A, rot=('z', 45, (3.5, -2.5, 5)))]
+
+
+def module_insurance():
+    """保険の小箱：金の縁の小さな鉄の箱と、光る鍵穴。"""
+    return _mod_base() + [P('box', (1, -4, 2), (6, 1, 8), metal('#4a4e56')), P('lid', (1, 1, 2), (6, 2, 8), GOLD),
+                          P('key', (6, -2, 4), (7, 0, 6), glow('#ffd24a', '#ffffff', core_size=0.7), outline=False)]
+
+
+def module_battery():
+    """予備電池：黄色い筒 2 本と、残りを示す緑の光。"""
+    Y = metal('#e0b020', rivets=False)
+    return _mod_base() + [P('cellA', (1, -6, 2), (4, 3, 5), Y), P('cellB', (1, -6, 5), (4, 3, 8), Y),
+                          P('capA', (1, 3, 3), (4, 4, 4), IRON), P('capB', (1, 3, 6), (4, 4, 7), IRON),
+                          P('meter', (4, -4, 4), (5, 1, 6), glow('#7dff8a', '#ffffff', core_size=0.6), outline=False)]
+
+
+def module_cooler():
+    """冷却材：霜のついた青い缶と管。"""
+    return _mod_base() + [P('can', (1, -6, 2), (6, 3, 8), {'*': metal('#4a8ac8', rivets=False), 'up': solid('#dff1f6')}),
+                          P('frost', (1, 3, 2), (6, 4, 8), solid('#e8f6fa')), P('pipe', (2, -8, 4), (3, -6, 6), IRON),
+                          P('vent', (6, -4, 3), (7, 1, 7), glow('#9ad8ff', '#ffffff', core_size=0.6), outline=False)]
+
+
+def marker_stone(col):
+    """目印の石：手のひら大の石に光る印（色を選べる）。"""
+    return [P('stone', (-3, 0, -3), (3, 4, 3), stone('#6a6670'), ao={'bottom': 1}), P('top', (-2, 4, -2), (2, 5, 2), stone('#7a7680')),
+            P('rune', (-2, 2, -4), (2, 4, -3), glow(col, '#ffffff', core_size=0.6), outline=False),
+            P('beam', (-1, 5, -1), (1, 12, 1), glow(col, '#ffffff', core_size=0.8), outline=False)]
+
+
+def hook_gun():
+    """フックの発射器：木の握り・鉄の筒・巻いた縄・先の鉤爪。"""
+    return [P('grip', (-1, 0, 2), (1, 6, 4), OAK_V), P('body', (-2, 5, -6), (2, 9, 5), IRON_D),
+            P('reel', (-3, 6, 0), (3, 10, 3), solid('#b08a50', 0.08)), P('claw', (-3, 5, -9), (3, 9, -6), IRON),
+            P('tooth', (-1, 4, -10), (1, 10, -9), IRON)]
+
+
+def jump_pad():
+    """ジャンプパッド（2×2）：鉄の枠、ばね、上向きの矢印が光る板。"""
+    import numpy as np
+    def arrow(w, h, rng, face):
+        img = np.zeros((h, w, 4)); em = np.zeros((h, w, 3)); c = hx('#7dff8a')
+        for y in range(h):
+            for x in range(w):
+                cx = w // 2
+                if (abs(x - cx) <= (h // 2 - y) and y < h // 2) or (abs(x - cx) <= 2 and y >= h // 2 - 1):
+                    img[y, x, :3] = c; img[y, x, 3] = 255; em[y, x] = c
+        return img, em
+    return [P('frame', (-15, 0, -15), (15, 3, 15), IRON_D, ao={'bottom': 1}), P('spring', (-10, 3, -10), (10, 5, 10), metal('#c8a040')),
+            P('plate', (-13, 5, -13), (13, 7, 13), {'*': metal('#5a5e68'), 'up': compose(metal('#5a5e68'), arrow)})]
+
+
+def zip_post():
+    """ジップラインの杭：打ち込んだ鉄の杭・滑車・ランプ。"""
+    return [P('stake', (-2, 0, -2), (2, 30, 2), log_wood(), ao={'bottom': 2}), P('ring', (-3, 4, -3), (3, 6, 3), IRON_D),
+            P('pulley', (-3, 24, -4), (3, 30, -2), IRON), P('axle', (-1, 26, -5), (1, 28, -1), IRON_D)] + lantern('lan', 0, 30, 0, s=4)
+
+
+def ladder():
+    """はしご（1×3）：2 本の縦木と横木。原点 = 下の中央、壁は +Z 側。"""
+    parts = [P('railL', (-6, 0, 5), (-4, 48, 7), OAK_V), P('railR', (4, 0, 5), (6, 48, 7), OAK_V)]
+    for i in range(8):
+        parts.append(P('rung%d' % i, (-4, 3 + i * 6, 5), (4, 5 + i * 6, 6), OAK))
+    return parts
+
+
+def torch_stick():
+    """松明（床や壁に置く）：棒と布を巻いた先と炎。"""
+    return [P('stick', (-1, 0, -1), (1, 10, 1), OAK_V), P('wrap', (-2, 9, -2), (2, 12, 2), cloth('#8a6a3a'))] + fire_planes('fl', 12, 3, 8)
+
+
+def bomb():
+    """爆薬：鉄の帯を巻いた丸い玉と導火線（先が光る）。"""
+    return [P('ball', (-4, 0, -4), (4, 7, 4), metal('#2a2a30', rivets=False), ao={'bottom': 1}), P('band', (-5, 3, -5), (5, 4, 5), IRON),
+            P('neck', (-1, 7, -1), (1, 9, 1), IRON), P('fuse', (0, 9, 0), (1, 12, 1), solid('#b08a50')),
+            P('spark', (0, 12, 0), (1, 13, 1), glow('#ffb04a', '#ffffff', core_size=0.9), outline=False)]
+
+
+def smoke_ball():
+    return [P('ball', (-3, 0, -3), (3, 6, 3), cloth('#8a8a92'), ao={'bottom': 1}), P('tie', (-1, 6, -1), (1, 8, 1), solid('#3a2414'))]
+
+
+def whistle():
+    """帰還の笛：金の笛と赤い紐。"""
+    return [P('body', (-2, 0, -4), (2, 3, 4), GOLD), P('mouth', (-1, 1, -6), (1, 2, -4), GOLD), P('ring', (-1, 3, 2), (1, 5, 4), GOLD),
+            P('cord', (0, 5, 3), (1, 9, 4), cloth('#c8343a'))]
+
+
+def bento():
+    """弁当：木の箱・布の包み・結び目。"""
+    return [P('box', (-6, 0, -4), (6, 4, 4), wood('#9e7343'), ao={'bottom': 1}), P('wrap', (-6.5, 3, -4.5), (6.5, 5, 4.5), cloth('#2f6fc4', 'trim')),
+            P('knot', (-2, 5, -1), (2, 7, 1), cloth('#2f6fc4'))]
+
+
+def fuel_can():
+    return [P('can', (-4, 0, -6), (4, 14, 6), {'*': metal('#c8343a', rivets=False)}, ao={'bottom': 1}), P('cap', (-1, 14, 2), (1, 16, 4), IRON),
+            P('handle', (-1, 14, -4), (1, 16, 1), IRON_D)]
+
+
+def support_timber():
+    """支え木（1×3）：太い角材と、床と天井に当てる板。"""
+    return [P('post', (-3, 0, -3), (3, 46, 3), log_wood(), ao={'bottom': 2}), P('foot', (-6, 0, -4), (6, 2, 4), DARK), P('head', (-6, 46, -4), (6, 48, 4), DARK),
+            P('wedge', (-4, 42, -3), (-3, 46, 3), DARK)]
+
+
+def ore_nugget():
+    """落ちた鉱石（バックパックに入らなかった物）：石のかけらと光る鉱石の粒。"""
+    return [P('rock', (-4, 0, -3), (4, 5, 3), stone('#6a6670'), ao={'bottom': 1}), P('ore', (-2, 2, -4), (2, 5, -2), glow('#ffd24a', '#ffffff', core_size=0.5), outline=False),
+            P('ore2', (1, 4, -1), (3, 6, 1), glow('#ffd24a', '#ffffff', core_size=0.5), outline=False)]
+
+
+def gadget_rack():
+    """道具棚（工房の横）：3 段の板の棚。品物は別に並べる。"""
+    parts = [P('sideL', (-24, 0, -6), (-22, 40, 6), OAK_V, ao={'bottom': 2}), P('sideR', (22, 0, -6), (24, 40, 6), OAK_V, ao={'bottom': 2}),
+             P('back', (-22, 0, 5), (22, 40, 6), wood('#6a4428'))]
+    for i, y in enumerate((2, 15, 28)):
+        parts += [P('shelf%d' % i, (-22, y, -6), (22, y + 2, 6), OAK), P('lip%d' % i, (-22, y + 2, -6), (22, y + 3, -5), DARK)]
+    parts += [P('top', (-25, 40, -7), (25, 42, 7), DARK)]
+    return parts
+
+
+MODELS.update({
+    'worn_backpack': worn_backpack, 'module_cap': module_cap,
+    'module_compress': module_compress, 'module_pouch': module_pouch, 'module_magnet': module_magnet, 'module_detector': module_detector,
+    'module_silencer': module_silencer, 'module_frame': module_frame, 'module_insurance': module_insurance, 'module_battery': module_battery,
+    'module_cooler': module_cooler,
+    'marker_red': lambda: marker_stone('#ff5a4a'), 'marker_blue': lambda: marker_stone('#4aa8ff'), 'marker_green': lambda: marker_stone('#7dff8a'),
+    'marker_yellow': lambda: marker_stone('#ffd24a'),
+    'hook_gun': hook_gun, 'jump_pad': jump_pad, 'zip_post': zip_post, 'ladder': ladder, 'torch_stick': torch_stick, 'bomb': bomb,
+    'smoke_ball': smoke_ball, 'whistle': whistle, 'bento': bento, 'fuel_can': fuel_can, 'support_timber': support_timber,
+    'ore_nugget': ore_nugget, 'gadget_rack': gadget_rack,
+})
+
+
+def module_table():
+    """モジュールの取り付け台：板の机・バックパックを立てて置く受け台・差し込み口を照らす小さなランプ 2 つ。"""
+    parts = [P('top', (-14, 14, -9), (14, 17, 9), OAK, ao={'top': 1})]
+    for i, (sx, sz) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1))):
+        parts.append(P('leg%d' % i, (sx * 12 - 1, 0, sz * 7 - 1), (sx * 12 + 1, 14, sz * 7 + 1), DARK))
+    parts += [P('cradle', (-7, 17, 0), (7, 20, 6), DARK), P('cradleBack', (-7, 17, 6), (7, 26, 8), DARK),
+              P('mat', (-13, 17, -8), (13, 17.5, -1), cloth('#2f6fc4'))]
+    parts += lantern('lanR', 11, 17, 4, s=4, col='#4aa8ff') + lantern('lanL', -11, 17, 4, s=4, col='#4aa8ff')
+    return parts
+
+
+MODELS.update({'module_table': module_table})

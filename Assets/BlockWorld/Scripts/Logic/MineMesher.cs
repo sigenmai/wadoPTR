@@ -84,6 +84,10 @@ namespace BlockWorld
             if (block == MineGen.BRICK) return 26;     // stone_bricks
             if (block == MineGen.MOSS) return 55;      // moss_stone（gen_blocks の後ろに足した）
             if (block == MineGen.MAGMA) return 56;     // magma
+            if (block == MineGen.DARK_BRICK) return 27; // stone_bricks_dark
+            if (block == MineGen.POLISHED) return 29;  // polished_stone
+            if (block == MineGen.BONE) return 57;      // bone
+            if (block == MineGen.SILK) return 58;      // silk
             return 3;
         }
 

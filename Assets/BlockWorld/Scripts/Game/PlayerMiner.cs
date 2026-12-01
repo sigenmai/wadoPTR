@@ -19,6 +19,9 @@ namespace BlockWorld
         public RunController run;
         public Hud hud;
         public Transform highlight;
+        public EnemyManager enemies;
+        public GadgetController gadgets;
+        float hitCooldown;
         public float reach = 4.5f;
 
         bool holding;
@@ -34,12 +37,23 @@ namespace BlockWorld
         {
             if (args.handType == HandType.LEFT) return;
             holding = value;
+            // 押した瞬間：前に敵がいれば叩く（掘るより先）
+            if (value && enemies != null && run != null && run.InMine() && !run.IsDowned() && hitCooldown <= 0f)
+            {
+                VRCPlayerApi lp = Networking.LocalPlayer;
+                if (lp == null) return;
+                bool vr = lp.IsUserInVR();
+                VRCPlayerApi.TrackingData td = lp.GetTrackingData(vr ? VRCPlayerApi.TrackingDataType.RightHand : VRCPlayerApi.TrackingDataType.Head);
+                Vector3 dir = td.rotation * (vr ? new Vector3(0f, -0.6f, 1f).normalized : Vector3.forward);
+                if (enemies.TryHit(td.position, dir, 2.8f)) { hitCooldown = 0.45f; holding = false; }
+            }
         }
 
         void Update()
         {
+            hitCooldown -= Time.deltaTime;
             VRCPlayerApi lp = Networking.LocalPlayer;
-            if (lp == null || world == null || run == null || !run.InMine() || !world.IsReady())
+            if (lp == null || world == null || run == null || !run.InMine() || !world.IsReady() || run.IsDowned())
             {
                 if (highlight != null) highlight.gameObject.SetActive(false);
                 if (hud != null) hud.progressLine = "";
@@ -71,7 +85,11 @@ namespace BlockWorld
             }
             if (b3[0] != tx || b3[1] != ty || b3[2] != tz) { tx = b3[0]; ty = b3[1]; tz = b3[2]; progress = 0f; }
             int block = world.BlockAt(tx, ty, tz);
-            float secs = PickaxeMath.MineSeconds(state.tier, block, strength, true);
+            bool drill = PickaxeMath.IsDrill(state.tier);
+            if (drill && holding && state.fuelSeconds <= 0f && state.TakeItem(BackpackMath.ITEM_FUEL)) { state.fuelSeconds = GadgetMath.FUEL_SECONDS; hud.Message("ドリルに燃料を入れた", 1.2f); }
+            bool fuel = !drill || state.fuelSeconds > 0f;
+            if (drill && holding && fuel) state.fuelSeconds -= Time.deltaTime;
+            float secs = PickaxeMath.MineSeconds(state.tier, block, strength, fuel);
             if (highlight != null)
             {
                 highlight.gameObject.SetActive(true);
@@ -105,10 +123,16 @@ namespace BlockWorld
         {
             if (PlayerState.IsOre(block))
             {
-                if (!state.AddOre(block)) { hud.Message("バックパックがいっぱい！ 戻って売ろう", 2.5f); return; }   // 入らない鉱石は掘らない
-                hud.Message("+1 " + PlayerState.OreName(block), 1.2f);
+                if (!state.AddOre(block))
+                {
+                    // 入らない鉱石はその場に落ちる（あとで拾える。磁石なら吸い寄せる）
+                    if (gadgets != null) gadgets.DropOre(block, world.BlockCenter(x, y, z));
+                    hud.Message("バックパックがいっぱい！ 鉱石が落ちた", 2f);
+                }
+                else hud.Message("+1 " + PlayerState.OreName(block), 1.2f);
             }
             world.Dig(x, y, z);
+            if (enemies != null) enemies.Noise(world.BlockCenter(x, y, z), EnemyMath.NOISE_DIG);   // 掘る音でヌシが気づく
         }
     }
 }

@@ -26,15 +26,24 @@ namespace BlockWorld
         [System.NonSerialized] public int[] fragments;
         [System.NonSerialized] public int[] runFound;
         [System.NonSerialized] public int runDeepest;     // この潜りで行った一番深い層（0〜3）
+        [System.NonSerialized] public int runVisited;     // この潜りで入った生成物（ビット）
+        [System.NonSerialized] public int runChestIn;     // この潜りで宝箱を開けた生成物（ビット）
 
         // バックパック：マス目と、入っている物（鉱石）
         [System.NonSerialized] public int[] cells;
         [System.NonSerialized] public int gridW, gridH;
-        int[] itemOre;     // 物の番号 → 鉱石（0 = 空き）
+        int[] itemKind;    // 物の番号 → 種類（BackpackMath.ITEM_*、-1 = 空き）
+        int[] itemOre;     // 鉱石ならそのブロックの番号
         int[] itemCount;   // 重ねた数
         const int MAX_ITEMS = 64;
 
-        const string K_MONEY = "bw.money", K_TIER = "bw.tier", K_PACK = "bw.pack", K_STORE = "bw.store.", K_ART = "bw.art.", K_FRAG = "bw.frag.";
+        // 道具とモジュール（保存）：持っているガジェット（ビット）・持っているモジュール（ビット）・付けているモジュール（右・左）
+        [System.NonSerialized] public int ownedGadgets, ownedMods, modR, modL;
+        [System.NonSerialized] public float fuelSeconds;     // ドリルの燃料の残り（潜りの間だけ）
+        [System.NonSerialized] public int[] facility;        // 施設のレベル（RunRules.F_*、1 から）
+
+        const string K_MONEY = "bw.money", K_TIER = "bw.tier", K_PACK = "bw.pack", K_STORE = "bw.store.", K_ART = "bw.art.", K_FRAG = "bw.frag.",
+                     K_GAD = "bw.gad", K_MODS = "bw.mods", K_MODR = "bw.modR", K_MODL = "bw.modL", K_FAC = "bw.fac.";
 
         void Start() { Ensure(); }
 
@@ -43,8 +52,10 @@ namespace BlockWorld
         {
             if (storage != null) return;
             storage = new int[MineGen.BLOCK_TYPES];
-            itemOre = new int[MAX_ITEMS]; itemCount = new int[MAX_ITEMS];
+            itemKind = new int[MAX_ITEMS]; itemOre = new int[MAX_ITEMS]; itemCount = new int[MAX_ITEMS];
             artifacts = new int[ArtifactMath.COUNT]; fragments = new int[ArtifactMath.COUNT]; runFound = new int[ArtifactMath.COUNT];
+            facility = new int[RunRules.FACILITIES];
+            for (int f = 0; f < RunRules.FACILITIES; f++) facility[f] = 1;
             ResizeBackpack();
         }
 
@@ -63,6 +74,12 @@ namespace BlockWorld
                 if (PlayerData.TryGetInt(player, K_ART + a, out v)) artifacts[a] = v;
                 if (PlayerData.TryGetInt(player, K_FRAG + a, out v)) fragments[a] = v;
             }
+            for (int f = 0; f < RunRules.FACILITIES; f++)
+                if (PlayerData.TryGetInt(player, K_FAC + f, out v)) facility[f] = Mathf.Clamp(v, 1, RunRules.FACILITY_MAX);
+            if (PlayerData.TryGetInt(player, K_GAD, out v)) ownedGadgets = v;
+            if (PlayerData.TryGetInt(player, K_MODS, out v)) ownedMods = v;
+            if (PlayerData.TryGetInt(player, K_MODR, out v)) modR = v;
+            if (PlayerData.TryGetInt(player, K_MODL, out v)) modL = v;
             loaded = true;
             ResizeBackpack();
         }
@@ -74,43 +91,98 @@ namespace BlockWorld
             PlayerData.SetInt(K_PACK, packLevel);
             for (int o = MineGen.COAL; o <= MineGen.RAINBOW; o++) PlayerData.SetInt(K_STORE + o, storage[o]);
             for (int a = 0; a < ArtifactMath.COUNT; a++) { PlayerData.SetInt(K_ART + a, artifacts[a]); PlayerData.SetInt(K_FRAG + a, fragments[a]); }
+            for (int f = 0; f < RunRules.FACILITIES; f++) PlayerData.SetInt(K_FAC + f, facility[f]);
+            PlayerData.SetInt(K_GAD, ownedGadgets); PlayerData.SetInt(K_MODS, ownedMods); PlayerData.SetInt(K_MODR, modR); PlayerData.SetInt(K_MODL, modL);
         }
 
+        public void SaveNow() { Save(); }
+
         // ---- バックパック ----
+        public bool HasModule(int m) { return m != BackpackMath.MOD_NONE && (modR == m || (BackpackMath.ModuleSlots(packLevel) >= 2 && modL == m)); }
+
         void ResizeBackpack()
         {
-            gridW = BackpackMath.GridW(packLevel); gridH = BackpackMath.GridH(packLevel, false);
+            gridW = BackpackMath.GridW(packLevel); gridH = BackpackMath.GridH(packLevel, HasModule(BackpackMath.MOD_POUCH));
             cells = new int[gridW * gridH];
             BackpackMath.Clear(cells);
-            for (int i = 0; i < MAX_ITEMS; i++) { itemOre[i] = 0; itemCount[i] = 0; }
+            for (int i = 0; i < MAX_ITEMS; i++) { itemKind[i] = -1; itemOre[i] = 0; itemCount[i] = 0; }
         }
 
         public int UsedCells() { return BackpackMath.UsedCells(cells); }
         public int TotalCells() { return gridW * gridH; }
 
-        /// <summary>鉱石を 1 個入れる。入れば true（重ねられる所があれば重ね、なければ空きのマスへ）。</summary>
-        public bool AddOre(int ore)
+        static bool IsOreKind(int k) { return k == BackpackMath.ITEM_ORE || k == BackpackMath.ITEM_BIG_CRYSTAL || k == BackpackMath.ITEM_STAR_IRON; }
+
+        /// <summary>物を 1 つ入れる（重ねられる所があれば重ね、なければ空きのマスへ。回しても探す）。入れば true。</summary>
+        bool Put(int kind, int ore)
         {
-            int kind = BackpackMath.OreItemKind(ore);
-            int stack = BackpackMath.StackMax(kind, ore, false);
+            int stack = BackpackMath.StackMax(kind, ore, HasModule(BackpackMath.MOD_COMPRESS));
             for (int i = 0; i < MAX_ITEMS; i++)
-                if (itemOre[i] == ore && itemCount[i] < stack) { itemCount[i]++; return true; }
+                if (itemKind[i] == kind && itemOre[i] == ore && itemCount[i] < stack) { itemCount[i]++; return true; }
             int id = -1;
-            for (int i = 0; i < MAX_ITEMS; i++) if (itemOre[i] == 0) { id = i; break; }
+            for (int i = 0; i < MAX_ITEMS; i++) if (itemKind[i] < 0) { id = i; break; }
             if (id < 0) return false;
             int w = BackpackMath.ItemW(kind), h = BackpackMath.ItemH(kind);
             int spot = BackpackMath.FindSpot(cells, gridW, gridH, w, h);
             if (spot < 0) return false;
             bool rot = BackpackMath.SpotRotated(spot, gridW, gridH);
             BackpackMath.Place(cells, gridW, BackpackMath.SpotX(spot, gridW, gridH), BackpackMath.SpotY(spot, gridW, gridH), rot ? h : w, rot ? w : h, id);
-            itemOre[id] = ore; itemCount[id] = 1;
+            itemKind[id] = kind; itemOre[id] = ore; itemCount[id] = 1;
             return true;
+        }
+
+        /// <summary>鉱石を 1 個入れる。入れば true。</summary>
+        public bool AddOre(int ore) { Ensure(); return Put(BackpackMath.OreItemKind(ore), ore); }
+
+        /// <summary>道具を 1 つ入れる。入れば true。</summary>
+        public bool AddItem(int kind) { Ensure(); return Put(kind, 0); }
+
+        /// <summary>道具の数（重ねた分も）。</summary>
+        public int CountItem(int kind)
+        {
+            Ensure();
+            int n = 0;
+            for (int i = 0; i < MAX_ITEMS; i++) if (itemKind[i] == kind) n += itemCount[i];
+            return n;
+        }
+
+        /// <summary>道具を 1 つ使う（減らす。無くなればマスを空ける）。使えたら true。</summary>
+        public bool TakeItem(int kind)
+        {
+            Ensure();
+            for (int i = 0; i < MAX_ITEMS; i++)
+            {
+                if (itemKind[i] != kind) continue;
+                itemCount[i]--;
+                if (itemCount[i] <= 0) { BackpackMath.Remove(cells, i); itemKind[i] = -1; itemOre[i] = 0; itemCount[i] = 0; }
+                return true;
+            }
+            return false;
         }
 
         /// <summary>バックパックの鉱石の数（種類ごと）を counts に足す。</summary>
         public void CountOres(int[] counts)
         {
-            for (int i = 0; i < MAX_ITEMS; i++) if (itemOre[i] != 0) counts[itemOre[i]] += itemCount[i];
+            for (int i = 0; i < MAX_ITEMS; i++) if (itemKind[i] >= 0 && IsOreKind(itemKind[i])) counts[itemOre[i]] += itemCount[i];
+        }
+
+        /// <summary>鉱石だけを取り出す（売る・預ける）。道具は残す。</summary>
+        void RemoveOres()
+        {
+            for (int i = 0; i < MAX_ITEMS; i++)
+                if (itemKind[i] >= 0 && IsOreKind(itemKind[i])) { BackpackMath.Remove(cells, i); itemKind[i] = -1; itemOre[i] = 0; itemCount[i] = 0; }
+        }
+
+        /// <summary>マス目の中身の説明（HUD 用。種類ごとの数）。</summary>
+        public string ToolsText()
+        {
+            string s = "";
+            for (int k = BackpackMath.ITEM_MARKER; k < BackpackMath.ITEM_KINDS; k++)
+            {
+                int n = CountItem(k);
+                if (n > 0) s += (s.Length > 0 ? "  " : "") + GadgetMath.ItemName(k) + "×" + n;
+            }
+            return s;
         }
 
         // ---- 潜り（ラン）の始まりと終わり ----
@@ -118,7 +190,7 @@ namespace BlockWorld
         {
             Ensure();
             for (int a = 0; a < ArtifactMath.COUNT; a++) runFound[a] = 0;
-            runDeepest = 0;
+            runDeepest = 0; runVisited = 0; runChestIn = 0;
         }
 
         public void FoundArtifact(int a) { if (a >= 0 && a < ArtifactMath.COUNT) runFound[a]++; }
@@ -137,7 +209,8 @@ namespace BlockWorld
             {
                 if (survived && runFound[a] > 0) { artifacts[a] += runFound[a]; msg += "\n遺物：" + ArtifactMath.Name(a) + "！"; }
                 int ev = ArtifactMath.NeedsEvent(a);
-                if (ArtifactMath.NeedsStructure(a) != -1 && runFound[a] == 0) continue;   // 生成物の遺物のかけらは、その生成物で何か見つけた回だけ
+                int need = ArtifactMath.NeedsStructure(a);
+                if (need != -1 && (runVisited & (1 << need)) == 0) continue;            // 生成物の遺物のかけらは、そこへ行った回だけ
                 if (ev != -1 && (eventsMask & (1 << ev)) == 0) continue;
                 int f = ArtifactMath.FragmentsPerRun(a, runDeepest, rank, survived);
                 fragments[a] += f;
@@ -181,7 +254,30 @@ namespace BlockWorld
         public void ClearBackpack()
         {
             BackpackMath.Clear(cells);
-            for (int i = 0; i < MAX_ITEMS; i++) { itemOre[i] = 0; itemCount[i] = 0; }
+            for (int i = 0; i < MAX_ITEMS; i++) { itemKind[i] = -1; itemOre[i] = 0; itemCount[i] = 0; }
+        }
+
+        /// <summary>
+        /// 死んだとき：バックパックの中身を失う。保険の小箱を付けていれば、一番高い 1 マス分（鉱石）だけ残す。
+        /// ガジェットは失っても「持っている」ことは変わらない（拠点の棚でまた入れられる）。
+        /// </summary>
+        public void LoseBackpack()
+        {
+            Ensure();
+            int keep = -1;
+            if (HasModule(BackpackMath.MOD_INSURANCE))
+            {
+                int day = Today(), best = 0;
+                for (int i = 0; i < MAX_ITEMS; i++)
+                {
+                    if (itemKind[i] != BackpackMath.ITEM_ORE) continue;
+                    int v = MarketMath.Price(itemOre[i], day) * itemCount[i];
+                    if (v > best) { best = v; keep = i; }
+                }
+            }
+            int ko = keep >= 0 ? itemOre[keep] : 0, kc = keep >= 0 ? itemCount[keep] : 0;
+            ClearBackpack();
+            for (int k = 0; k < kc; k++) AddOre(ko);
         }
 
         /// <summary>重さで走る速さを変える（満杯で −20%）。</summary>
@@ -189,7 +285,7 @@ namespace BlockWorld
         {
             VRCPlayerApi lp = Networking.LocalPlayer;
             if (lp == null) return;
-            float f = BackpackMath.SpeedFactor(UsedCells(), TotalCells(), false);
+            float f = BackpackMath.SpeedFactor(UsedCells(), TotalCells(), HasModule(BackpackMath.MOD_LIGHT_FRAME));
             lp.SetWalkSpeed(baseWalk * f); lp.SetRunSpeed(baseRun * f);
         }
 
@@ -205,9 +301,9 @@ namespace BlockWorld
         {
             int day = Today(), sum = 0;
             for (int i = 0; i < MAX_ITEMS; i++)
-                if (itemOre[i] != 0) sum += MarketMath.Price(itemOre[i], day) * itemCount[i];
+                if (itemKind[i] >= 0 && IsOreKind(itemKind[i])) sum += MarketMath.Price(itemOre[i], day) * itemCount[i];
             money += sum;
-            ClearBackpack();
+            RemoveOres();
             Save();
             return sum;
         }
@@ -217,8 +313,8 @@ namespace BlockWorld
         {
             int n = 0;
             for (int i = 0; i < MAX_ITEMS; i++)
-                if (itemOre[i] != 0) { storage[itemOre[i]] += itemCount[i]; n += itemCount[i]; }
-            ClearBackpack();
+                if (itemKind[i] >= 0 && IsOreKind(itemKind[i])) { storage[itemOre[i]] += itemCount[i]; n += itemCount[i]; }
+            RemoveOres();
             Save();
             return n;
         }
@@ -244,7 +340,7 @@ namespace BlockWorld
         {
             int b = packLevel + 1;
             if (b > BackpackMath.LEVELS) return "もう一番大きいバックパックです";
-            if (UsedCells() > 0) return "先にバックパックを空にしてください";
+            if (UsedCells() > 0) return "先にバックパックを空にしてください（道具は棚へ戻す）";
             int ba = ArtifactMath.BackpackReq(b), bn = ba == ArtifactMath.NONE ? 0 : 1;
             if (!HasArt(ba, bn, ArtifactMath.NONE, 0)) return NeedArtText(ba, bn, ArtifactMath.NONE, 0);
             int m = BackpackMath.UpgradeMoney(b), ore = BackpackMath.UpgradeOre(b), oc = BackpackMath.UpgradeOreCount(b);
@@ -254,6 +350,105 @@ namespace BlockWorld
             ResizeBackpack();
             Save();
             return "バックパックが広くなりました：" + gridW + "×" + gridH;
+        }
+
+        // ---- 施設と拠点レベル ----
+        public int FacilityLevel(int f) { Ensure(); return facility[f]; }
+        public int BaseLevel() { Ensure(); return RunRules.BaseLevel(facility); }
+        /// <summary>自分が隊長のときに選べる一番上のランク（拠点レベル ＋ 許可証の遺物）。</summary>
+        public int MaxRank() { Ensure(); return RunRules.MaxRankWithArtifacts(BaseLevel(), artifacts); }
+
+        public static string FacilityName(int f)
+        {
+            switch (f)
+            {
+                case RunRules.F_SHOP: return "道具屋"; case RunRules.F_STORAGE: return "倉庫"; case RunRules.F_WORKSHOP: return "工房";
+                case RunRules.F_ELEVATOR: return "坑道のトロッコ"; case RunRules.F_INFIRMARY: return "救護所";
+            }
+            return "見張り台";
+        }
+
+        /// <summary>施設を 1 つ上げる（お金 ＋ 倉庫の鉱石）。</summary>
+        public string TryUpgradeFacility(int f)
+        {
+            Ensure();
+            int lv = facility[f];
+            if (lv >= RunRules.FACILITY_MAX) return FacilityName(f) + "はもう最大です";
+            int m = RunRules.FacilityMoney(lv), ore = RunRules.FacilityOre(lv), oc = RunRules.FacilityOreCount(lv);
+            if (money < m) return FacilityName(f) + " Lv" + (lv + 1) + "：" + m + " G（お金が足りません）";
+            if (storage[ore] < oc) return FacilityName(f) + " Lv" + (lv + 1) + "：倉庫の " + OreName(ore) + " が足りません（" + storage[ore] + " / " + oc + "）";
+            int before = MaxRank();
+            money -= m; storage[ore] -= oc; facility[f] = lv + 1;
+            Save();
+            string msg = FacilityName(f) + "が Lv" + (lv + 1) + " になった！（拠点レベル " + BaseLevel() + "）";
+            if (MaxRank() > before) msg += "\n<color=#ffd24a>★" + MaxRank() + " の出動が選べるようになった！</color>";
+            return msg;
+        }
+
+        // ---- 道具棚・モジュール ----
+        /// <summary>道具棚：その道具をバックパックに入れる（ガジェットは持っていなければ買う、消耗品は 1 マス分買う）。知らせの文を返す。</summary>
+        public string ShelfTake(int kind, int workshopLevel)
+        {
+            Ensure();
+            if (workshopLevel < GadgetMath.WorkshopLevel(kind)) return "工房のレベル " + GadgetMath.WorkshopLevel(kind) + " で並ぶ";
+            string name = GadgetMath.ItemName(kind);
+            if (GadgetMath.IsGadget(kind))
+            {
+                if (CountItem(kind) > 0) return name + "はもうバックパックに入っています";
+                bool owned = (ownedGadgets & (1 << kind)) != 0;
+                if (!owned)
+                {
+                    int price = GadgetMath.Price(kind);
+                    if (money < price) return name + "：" + price + " G（お金が足りません）";
+                    if (!AddItem(kind)) return "バックパックに入りません（" + BackpackMath.ItemW(kind) + "×" + BackpackMath.ItemH(kind) + " マス要る）";
+                    money -= price; ownedGadgets |= 1 << kind; Save();
+                    return name + "を買って入れた（-" + price + " G、ずっと使える）";
+                }
+                if (!AddItem(kind)) return "バックパックに入りません（" + BackpackMath.ItemW(kind) + "×" + BackpackMath.ItemH(kind) + " マス要る）";
+                return name + "を入れた";
+            }
+            int stack = BackpackMath.StackMax(kind, 0, false), cost = GadgetMath.Price(kind);
+            if (money < cost) return name + "：" + cost + " G（お金が足りません）";
+            int put = 0;
+            for (int k = 0; k < stack; k++) if (AddItem(kind)) put++; else break;
+            if (put == 0) return "バックパックに入りません";
+            money -= cost; Save();
+            return name + " ×" + put + " を買って入れた（-" + cost + " G）";
+        }
+
+        /// <summary>道具棚に戻す（ガジェットはマスを空ける。消耗品は戻すとお金は戻らない）。</summary>
+        public string ShelfReturn(int kind)
+        {
+            int n = 0;
+            while (TakeItem(kind)) n++;
+            return n > 0 ? GadgetMath.ItemName(kind) + "を棚に戻した" : "";
+        }
+
+        /// <summary>モジュールを買う（工房）。</summary>
+        public string BuyModule(int m, int workshopLevel)
+        {
+            if ((ownedMods & (1 << m)) != 0) return GadgetMath.ModuleName(m) + "は持っています";
+            if (workshopLevel < GadgetMath.ModuleWorkshopLevel(m)) return "工房のレベル " + GadgetMath.ModuleWorkshopLevel(m) + " で買える";
+            int price = GadgetMath.ModulePrice(m);
+            if (money < price) return GadgetMath.ModuleName(m) + "：" + price + " G（お金が足りません）";
+            money -= price; ownedMods |= 1 << m; Save();
+            return GadgetMath.ModuleName(m) + "を買った。バックパックの横の差し込み口に押し当てて付けよう";
+        }
+
+        /// <summary>差し込み口（0 右・1 左）にモジュールを付ける。ポーチの付け外しはバックパックが空のときだけ（マス目が変わるため）。</summary>
+        public string Equip(int slot, int m)
+        {
+            Ensure();
+            if (slot >= BackpackMath.ModuleSlots(packLevel)) return slot == 0 ? "差し込み口はバックパック 2 段階目で開く" : "左の差し込み口はバックパック 4 段階目で開く";
+            if (m != BackpackMath.MOD_NONE && (ownedMods & (1 << m)) == 0) return "まだ持っていないモジュール";
+            int old = slot == 0 ? modR : modL;
+            bool pouchChange = (old == BackpackMath.MOD_POUCH) != (m == BackpackMath.MOD_POUCH);
+            if (pouchChange && UsedCells() > 0) return "外付けポーチの付け外しは、バックパックを空にしてから";
+            if (m != BackpackMath.MOD_NONE && (slot == 0 ? modL : modR) == m) { if (slot == 0) modL = 0; else modR = 0; }   // 反対側から付け替え
+            if (slot == 0) modR = m; else modL = m;
+            if (pouchChange) ResizeBackpack();
+            Save();
+            return m == BackpackMath.MOD_NONE ? "モジュールを外した" : GadgetMath.ModuleName(m) + "を付けた";
         }
 
         public static string OreName(int ore)

@@ -124,6 +124,22 @@ namespace BlockWorld.EditorTools
             run.train = train; run.world = world; run.state = state; run.hud = hud; run.headLamp = lampGo.transform;
             run.lobbySpawn = spawn != null ? spawn.transform : null;
             miner.world = world; miner.state = state; miner.run = run; miner.hud = hud; miner.highlight = hl.transform;
+            // 敵とヌシ（持ち主が動きを決めて同期する。部品ごとのモデルは EnemyBuilder）
+            var enemyGo = new GameObject("EnemyManager");
+            enemyGo.transform.SetParent(game.transform, false);
+            var enemies = UdonSharpUndo.AddComponent<EnemyManager>(enemyGo);
+            EnemyBuilder.Build(enemies, mineRoot.transform);
+            enemies.world = world; enemies.run = run; enemies.state = state; enemies.hud = hud; enemies.train = train;
+            run.enemies = enemies; miner.enemies = enemies;
+            UdonSharpEditorUtility.CopyProxyToUdon(enemies); EditorUtility.SetDirty(enemies);
+            // 道具（鉱山で置く物）・工房（道具棚・モジュール）・背中のバックパック
+            var gadgets = WorkshopBuilder.BuildGadgets(game.transform, world, state, run, enemies, hud);
+            run.gadgets = gadgets; miner.gadgets = gadgets;
+            var wear = WorkshopBuilder.BuildWear(game.transform, state);
+            WorkshopBuilder.BuildWorkshop(lobby.transform, game.transform, state, hud, wear, (p, n, wp, size) =>
+            {
+                var t = Text(p, n, Vector3.zero, size); t.transform.position = wp; return t;
+            });
             foreach (var lc in chests)
             {
                 lc.world = world; lc.state = state; lc.hud = hud; lc.train = train;

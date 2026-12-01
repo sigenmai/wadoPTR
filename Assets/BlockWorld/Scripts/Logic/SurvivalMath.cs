@@ -14,7 +14,7 @@ namespace BlockWorld
         public const float LAVA_DPS = 40f, MAGMA_DPS = 8f;
         public const float ROCK_HIT = 15f, ROCK_CHANCE = 0.2f;
         public const float REGEN_DELAY = 6f, REGEN_PER_SEC = 4f;
-        public const float WATER_SPEED = 0.6f;
+        public const float WATER_SPEED = 0.6f, SILK_SPEED = 0.45f;
 
         /// <summary>足元（立っているブロック）か体のあるブロックから受ける毎秒のダメージ。</summary>
         public static float FloorDps(int under, int at)
@@ -27,6 +27,7 @@ namespace BlockWorld
         /// <summary>歩く速さの倍率（水の中・水の上で遅い）。</summary>
         public static float SpeedMul(int under, int at)
         {
+            if (under == MineGen.SILK || at == MineGen.SILK) return SILK_SPEED;
             return under == MineGen.WATER || at == MineGen.WATER ? WATER_SPEED : 1f;
         }
 

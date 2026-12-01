@@ -72,13 +72,21 @@ namespace BlockWorld.Tests
                 int needEv = ArtifactMath.NeedsEvent(a);
                 if (needEv >= 0 && !ev.Take(ne).Contains(needEv)) continue;
                 int st = ArtifactMath.NeedsStructure(a);
-                if (st == 1 && !(rank >= 3 && rnd.NextDouble() < 0.3)) continue;
-                if (st == 0 && !(rank >= 4 && rnd.NextDouble() < 0.15)) continue;
-                if (survived && rnd.NextDouble() < ArtifactMath.DropChance(a, rank)) p.art[a]++;
+                if (st >= 0 && rnd.NextDouble() >= HugeOdds(st, rank)) continue;     // その特大の生成物が出た回だけ（本物の出る確率）
+                if (st >= 0 && survived && rnd.NextDouble() < LootMath.SPECIAL_CHANCE) p.art[a]++;   // 出た回は、そこの最初の宝箱で SPECIAL_CHANCE の確率（LootChest）
+                else if (survived && rnd.NextDouble() < ArtifactMath.DropChance(a, rank)) p.art[a]++;
                 p.frag[a] += ArtifactMath.FragmentsPerRun(a, layer, rank, survived);
                 while (p.frag[a] >= ArtifactMath.FRAGMENTS_PER_ARTIFACT) { p.frag[a] -= ArtifactMath.FRAGMENTS_PER_ARTIFACT; p.art[a]++; }
             }
             Spend(p);
+        }
+
+        /// <summary>特大の生成物 st がその回の鉱山に出る確率（MineDeco と同じ：特大の確率 × レア度の重み）。</summary>
+        static double HugeOdds(int st, int rank)
+        {
+            int total = 0;
+            for (int s = 0; s < MineDeco.STRUCTURES; s++) if (MineDeco.SizeOf(s) == MineDeco.SIZE_HUGE) total += RunRules.RarityWeight(MineDeco.Rarity(s), rank);
+            return MineDeco.HugeChance(rank) / 100.0 * RunRules.RarityWeight(MineDeco.Rarity(st), rank) / total;
         }
 
         /// <summary>次の強化（ツルハシ → バックパック → 施設）で足りない鉱石。</summary>

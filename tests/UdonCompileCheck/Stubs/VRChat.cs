@@ -28,6 +28,9 @@ namespace VRC.SDKBase
         public bool IsUserInVR() => false;
         public TrackingData GetTrackingData(TrackingDataType tt) => default;
         public Vector3 GetPosition() => Vector3.zero;
+        public Vector3 GetVelocity() => Vector3.zero;
+        public void SetVelocity(Vector3 velocity) { }
+        public bool IsPlayerGrounded() => true;
         public Vector3 GetBonePosition(HumanBodyBones tt) => Vector3.zero;
         public Quaternion GetBoneRotation(HumanBodyBones tt) => Quaternion.identity;
         public float GetAvatarEyeHeightAsMeters() => 1.6f;

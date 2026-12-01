@@ -1,0 +1,210 @@
+using UnityEngine;
+
+namespace BlockWorld
+{
+    /// <summary>
+    /// 敵とヌシの数値と、出る場所の決め方（設計書「3. 敵」）。Static only (UdonSharp-safe)。
+    ///   普通の敵：鉱山全体で同時に 8 体まで。種類ごとに出る層が決まっている。
+    ///   ヌシ：毎回 1 体だけ。倒せない。音（掘る・走る）で気づき、走れば少しずつ離せる。見失って一定時間で追うのをやめる。
+    /// 出る場所は鉱山の種で決まる（全員同じ）。動きはマスター（EnemyManager の持ち主）が決めて同期する。
+    /// </summary>
+    public class EnemyMath : UdonSharp.UdonSharpBehaviour
+    {
+        public const int NUSHI = 0, GUARDIAN = 1, SPIDER = 2, SLUG = 3, TICK = 4, LAMP = 5;
+        public const int TYPES = 6;
+        public const int MAX_NORMAL = 8;
+        public const int SLOTS = MAX_NORMAL + 1;        // 0 番はヌシ
+
+        // 状態
+        public const int S_NONE = 0, S_WANDER = 1, S_CHASE = 2, S_ATTACK = 3, S_DEAD = 4, S_NOTICE = 5;
+
+        public static string ModelName(int t)
+        {
+            switch (t) { case NUSHI: return "nushi"; case GUARDIAN: return "crystal_guardian"; case SPIDER: return "nest_spider"; case SLUG: return "lava_slug"; case TICK: return "moss_tick"; }
+            return "lamp_eater";
+        }
+
+        public static string Name(int t)
+        {
+            switch (t) { case NUSHI: return "坑道のヌシ"; case GUARDIAN: return "結晶の番人"; case SPIDER: return "巣グモ"; case SLUG: return "溶岩ナメクジ"; case TICK: return "苔ダニ"; }
+            return "灯り食い";
+        }
+
+        /// <summary>ツルハシで叩く回数（ヌシは倒せない = -1）。</summary>
+        public static int Hp(int t)
+        {
+            switch (t) { case NUSHI: return -1; case GUARDIAN: return 12; case SPIDER: return 2; case SLUG: return 4; case TICK: return 3; }
+            return 1;
+        }
+
+        /// <summary>1 回の攻撃のダメージ（ヌシは一撃で倒れる）。灯り食いはダメージなし（ランプを暗くする）。</summary>
+        public static float Damage(int t)
+        {
+            switch (t) { case NUSHI: return 999f; case GUARDIAN: return 30f; case SPIDER: return 12f; case SLUG: return 10f; case TICK: return 14f; }
+            return 0f;
+        }
+
+        public static float AttackRange(int t) { return t == NUSHI ? 1.6f : t == GUARDIAN ? 2.0f : 1.3f; }
+        public static float AttackCooldown(int t) { return t == GUARDIAN ? 2.0f : t == SLUG ? 1.6f : 1.2f; }
+
+        /// <summary>歩き回る速さと追う速さ（m/秒）。プレイヤーは歩き 2、走り 4。</summary>
+        public static float WanderSpeed(int t) { return t == SLUG ? 0.5f : t == LAMP ? 1.4f : 0.9f; }
+        public static float ChaseSpeed(int t)
+        {
+            switch (t) { case GUARDIAN: return 1.8f; case SPIDER: return 3.0f; case SLUG: return 0.9f; case TICK: return 2.6f; case LAMP: return 3.4f; }
+            return 2f;
+        }
+
+        /// <summary>気づく距離（ブロック）。</summary>
+        public static float SenseRange(int t) { return t == GUARDIAN ? 6f : t == SLUG ? 5f : t == LAMP ? 10f : 8f; }
+
+        /// <summary>空を飛ぶか（灯り食い）。飛ぶ物は落ちず、段差も気にしない。</summary>
+        public static bool Flies(int t) { return t == LAMP; }
+
+        // ---- ヌシ（設計書「坑道のヌシ」と「4. ヌシの強さ」）----
+        public static float NushiChaseSpeed(int rank, bool fast)
+        {
+            float v = 3.2f + 0.15f * (rank - 1);    // ★1 3.2 … ★5 3.8（走り 4 より少し遅い）
+            if (fast) v += 0.5f;                    // 縛り「ヌシが速い」：満杯のバックパックだと離せない
+            return v;
+        }
+        public static float NushiWanderSpeed() { return 1.0f; }
+        /// <summary>見失ってから追うのをやめるまでの秒（★1〜2 は早く諦める、★3 からは長い）。</summary>
+        public static float NushiForgetSeconds(int rank) { return rank <= 2 ? 14f : 30f; }
+        /// <summary>道をふさぐブロックを壊す間隔（★4 から速い）。</summary>
+        public static float NushiBreakSeconds(int rank) { return rank >= 4 ? 0.6f : 1.2f; }
+
+        public const int NOISE_WALK = 0, NOISE_RUN = 1, NOISE_DIG = 2, NOISE_BLAST = 3;
+        /// <summary>音が届く距離（ブロック）。★5 は 1.4 倍敏感。</summary>
+        public static float NoiseRadius(int kind, int rank)
+        {
+            float r = kind == NOISE_BLAST ? 30f : kind == NOISE_DIG ? 12f : kind == NOISE_RUN ? 7f : 2.5f;
+            if (rank >= 5) r *= 1.4f;
+            return r;
+        }
+
+        /// <summary>前触れ（うなり声・揺れ・壁越しの結晶）が分かる距離。縛り「前触れが小さい」で半分、見張り台のレベルで伸びる。</summary>
+        public static float WarnRadius(bool quiet, int lookoutLevel)
+        {
+            float r = 24f + (lookoutLevel > 1 ? (lookoutLevel - 1) * 4f : 0f);
+            return quiet ? r * 0.5f : r;
+        }
+
+        // ---- 出る場所 ----
+        /// <summary>普通の敵の数（★1 で 5、ランクごとに +1。縛り「敵が 1.5 倍」）。同時に MAX_NORMAL まで。</summary>
+        public static int NormalCount(int rank, bool more)
+        {
+            int n = 4 + rank;
+            if (more) n = n * 3 / 2;
+            return n > MAX_NORMAL ? MAX_NORMAL : n;
+        }
+
+        public static int MinLayer(int t) { switch (t) { case SPIDER: return 1; case SLUG: return 2; case GUARDIAN: return 3; } return 0; }
+        public static int MaxLayer(int t) { switch (t) { case LAMP: return 1; case SPIDER: return 2; case SLUG: return 2; } return 3; }
+
+        /// <summary>倒したときに出る鉱石（0 なら無し）。</summary>
+        public static int Drop(int t, int roll100)
+        {
+            if (t == TICK) return roll100 < 25 ? MineGen.IRON : 0;
+            if (t == SLUG) return MineGen.RED;
+            if (t == SPIDER) return roll100 < 10 ? MineGen.DIAMOND : 0;
+            if (t == GUARDIAN) return MineGen.RAINBOW;
+            return 0;
+        }
+
+        /// <summary>
+        /// その回の敵の出る場所を決める（out に (種類, x, y, z) を 4 つずつ、数を返す。0 番は必ずヌシ）。
+        /// 巣グモはクモの巣窟・巣だまりの近くを優先、ヌシは入口から遠い深い所。
+        /// </summary>
+        public static int PlanSpawns(byte[] b, int seed, int rank, bool more, int[] centers, int[] outPlan)
+        {
+            int[] rng = new int[1];
+            MineGen.Seed(rng, seed * 31 + 7);
+            int[] p = new int[3];
+            int n = 0;
+            // ヌシ：入口から横に 20 ブロック以上、地底湖より深い所
+            for (int t = 0; t < 60; t++)
+            {
+                if (!MineDeco.FindFloor(b, rng, 1 + MineGen.Range(rng, 3), p)) continue;
+                int dx = p[0] - MineGen.ENTRY_X, dz = p[2] - MineGen.ENTRY_Z;
+                if (dx * dx + dz * dz < 400 && t < 50) continue;
+                if (!Roomy(b, p[0], p[1], p[2])) continue;
+                n = Put(outPlan, n, NUSHI, p); break;
+            }
+            if (n == 0) { outPlan[0] = NUSHI; outPlan[1] = MineGen.ENTRY_X; outPlan[2] = 8; outPlan[3] = MineGen.ENTRY_Z; n = 1; }
+            int want = NormalCount(rank, more);
+            // 巣グモ：巣窟・巣だまりから
+            int nc = centers != null ? centers[MineDeco.MAX_CENTERS * 4] : 0;
+            for (int i = 0; i < nc && n - 1 < want; i++)
+            {
+                int st = centers[i * 4];
+                if (st != MineDeco.ST_SPIDER_NEST && st != MineDeco.ST_WEBS) continue;
+                p[0] = centers[i * 4 + 1]; p[1] = centers[i * 4 + 2]; p[2] = centers[i * 4 + 3];
+                int k = st == MineDeco.ST_SPIDER_NEST ? 3 : 1;
+                for (int j = 0; j < k && n - 1 < want; j++)
+                {
+                    int x = p[0] + MineGen.Range(rng, 7) - 3, z = p[2] + MineGen.Range(rng, 7) - 3;
+                    int y = p[1];
+                    if (!MineGen.Inside(x, y, z) || b[MineGen.Index(x, y, z)] != MineGen.AIR) continue;
+                    int[] q = new int[3]; q[0] = x; q[1] = y; q[2] = z;
+                    n = Put(outPlan, n, SPIDER, q);
+                }
+            }
+            for (int t = 0; t < 120 && n - 1 < want; t++)
+            {
+                int type = 1 + MineGen.Range(rng, TYPES - 1);
+                if (type == GUARDIAN && MineGen.Range(rng, 3) != 0) continue;   // 番人は少なめ
+                int layer = MinLayer(type) + MineGen.Range(rng, MaxLayer(type) - MinLayer(type) + 1);
+                if (!MineDeco.FindFloor(b, rng, layer, p)) continue;
+                int dx = p[0] - MineGen.ENTRY_X, dz = p[2] - MineGen.ENTRY_Z;
+                if (dx * dx + dz * dz < 100 && p[1] > MineGen.SY - 24) continue;   // 入口のそばには出さない
+                if (Flies(type)) p[1] += 1;
+                n = Put(outPlan, n, type, p);
+            }
+            return n;
+        }
+
+        static int Put(int[] o, int n, int type, int[] p)
+        {
+            o[n * 4] = type; o[n * 4 + 1] = p[0]; o[n * 4 + 2] = p[1]; o[n * 4 + 3] = p[2];
+            return n + 1;
+        }
+
+        /// <summary>背の高い敵が立てるか（頭の上に 3 ブロック空き）。</summary>
+        static bool Roomy(byte[] b, int x, int y, int z)
+        {
+            for (int k = 0; k < 3; k++) if (!MineGen.Inside(x, y + k, z) || b[MineGen.Index(x, y + k, z)] != MineGen.AIR) return false;
+            return true;
+        }
+
+        // ---- 歩き方（ブロックの上を進む）----
+        /// <summary>
+        /// 位置 pos（ブロック単位）から向き dir（水平・長さ 1）へ step 進めるかを見て、進んだ後の高さを返す。
+        /// 1 段なら登る、足元が空なら 1 段下りる。進めなければ -999。height は体の高さ（ブロック）。
+        /// </summary>
+        public static float StepHeight(byte[] b, float px, float py, float pz, float nx, float nz, int height)
+        {
+            int x = Mathf.FloorToInt(nx), z = Mathf.FloorToInt(nz), y = Mathf.FloorToInt(py + 0.01f);
+            if (Free(b, x, y, z, height))
+            {
+                if (!Free(b, x, y - 1, z, 1)) return y;            // 平ら
+                if (!Free(b, x, y - 2, z, 1)) return y - 1;        // 1 段下り
+                return y - 1;                                      // もっと下は落ちる（次の歩みでまた下りる）
+            }
+            if (Free(b, x, y + 1, z, height)) return y + 1;        // 1 段登る
+            return -999f;
+        }
+
+        public static bool Free(byte[] b, int x, int y, int z, int height)
+        {
+            for (int k = 0; k < height; k++)
+            {
+                if (!MineGen.Inside(x, y + k, z)) return false;
+                if (b[MineGen.Index(x, y + k, z)] != MineGen.AIR) return false;
+            }
+            return true;
+        }
+
+        public static int BodyHeight(int t) { return t == NUSHI ? 3 : t == GUARDIAN ? 3 : t == LAMP ? 1 : 1; }
+    }
+}

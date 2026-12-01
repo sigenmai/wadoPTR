@@ -11,7 +11,7 @@ namespace BlockWorld
     /// 作り方と形は MineGen・MineMesher（性能の試作 MinePerfTest と同じ）。鉱山の原点（mineRoot）はブロックの (0,0,0) の角。
     /// 掘る：掘った人の手元ですぐ消し、ほかの人へはブロックの位置だけをネットワークのイベントで送る（同じ鉱山の種なので形は同じ）。
     /// </summary>
-    [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
+    [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
     public class MineWorld : UdonSharpBehaviour
     {
         public MeshFilter[] chunkFilters;
@@ -188,6 +188,12 @@ namespace BlockWorld
             Vector3 f = mineRoot.TransformDirection(Vector3.forward); f.y = 0f;
             return Quaternion.LookRotation(f.normalized, Vector3.up);
         }
+
+        public byte[] Blocks() { return blocks; }
+        public int[] Centers() { return centers; }
+
+        /// <summary>ブロックの場所がどの生成物の中か（無ければ -1）。</summary>
+        public int StructureAt(int x, int y, int z) { return phase == PH_READY ? MineDeco.StructureAt(centers, x, y, z) : -1; }
 
         public static int Pack(int x, int y, int z) { return x + z * MineGen.SX + y * MineGen.SX * MineGen.SZ; }
 

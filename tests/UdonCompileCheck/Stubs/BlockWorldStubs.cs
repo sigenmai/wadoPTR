@@ -5,6 +5,14 @@ namespace UnityEngine
     {
         public float x, y;
         public Vector2(float x, float y) { this.x = x; this.y = y; }
+        public float magnitude => 0f;
+    }
+
+    public static partial class Random
+    {
+        public static float value => 0f;
+        public static float Range(float min, float max) => min;
+        public static int Range(int min, int max) => min;
     }
 
     public partial class Mesh : Object

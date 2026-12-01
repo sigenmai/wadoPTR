@@ -335,6 +335,34 @@ def t_magma(rng):
 LOBBY_BLOCKS[-2] = ('moss_stone', t_moss_stone)
 LOBBY_BLOCKS[-1] = ('magma', t_magma)
 
+def t_bone(rng):
+    """大きな骨：白っぽい黄の面に、長い向きの筋と、ところどころの小さな穴（骨の谷・ヌシの巣）。"""
+    pal = ramp('#b8b0a0', '#d6cfc0', '#e8e2d4', '#f6f2e8')
+    idx = speck(rng, 2, 3, 0.8)
+    for y in range(N):
+        if y % 7 == 3:
+            for x in range(N):
+                if (x + y) % 5 != 0: idx[y, x] = 1          # 細い筋（とぎれとぎれ）
+    for _ in range(4):
+        y, x = int(rng.integers(1, N - 2)), int(rng.integers(1, N - 2))
+        idx[y, x] = 0; idx[y, x + 1] = 1                   # 小さな穴と、その右の影
+    idx[0, :] = 3                                           # 上の縁は明るく
+    return paint(idx, pal)
+
+def t_silk(rng):
+    """クモの糸のかたまり：灰白の地に、斜めに重なる糸の線（少しだけ青紫の影）。"""
+    pal = ramp('#a6a2b2', '#c4c0d0', '#dcd8e4', '#f2f1f6')
+    idx = speck(rng, 1, 2, 0.6)
+    for k in range(-N, N, 5):
+        for t in range(N):
+            x, y = t, t + k
+            if 0 <= y < N: idx[y, x] = 3
+            x2, y2 = t, N - 1 - t + k + 2
+            if 0 <= y2 < N and (t % 2 == 0): idx[y2, x2] = 2
+    return paint(idx, pal)
+
+LOBBY_BLOCKS += [('bone', t_bone), ('silk', t_silk)]   # MineMesher.TileOf の 57・58
+
 EMISSIVE = {
     'magma': lambda img: (img[..., 0].astype(int) > 180) & (img[..., 1].astype(int) > 80),
     'lava': lambda img: np.ones(img.shape[:2], bool),

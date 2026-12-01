@@ -116,7 +116,7 @@ namespace UnityEngine
 
     public enum QueryTriggerInteraction { UseGlobal = 0, Ignore = 1, Collide = 2 }
 
-    public enum KeyCode { None = 0, Space = 32, A = 97, D = 100, E = 101, R = 114, Delete = 127, Insert = 277, Home = 278, End = 279, PageUp = 280, PageDown = 281, LeftShift = 304, RightShift = 303 }
+    public enum KeyCode { None = 0, Space = 32, A = 97, D = 100, E = 101, F = 102, Q = 113, R = 114, Delete = 127, Insert = 277, Home = 278, End = 279, PageUp = 280, PageDown = 281, LeftShift = 304, RightShift = 303 }
 
     public partial class Object
     {
@@ -141,6 +141,7 @@ namespace UnityEngine
         public GameObject gameObject => null;
         public Transform transform => null;
         public T GetComponent<T>() => default(T);
+        public Component GetComponent(System.Type type) => null;
         public T GetComponentInParent<T>() => default(T);
         public T GetComponentInParent<T>(bool includeInactive) => default(T);
         public T GetComponentInChildren<T>() => default(T);
@@ -203,6 +204,7 @@ namespace UnityEngine
     public static partial class Physics
     {
         public static Vector3 gravity { get; set; }
+        public static bool Linecast(Vector3 start, Vector3 end) => false;
         public static bool Raycast(Vector3 origin, Vector3 direction) => false;
         public static bool Raycast(Vector3 origin, Vector3 direction, float maxDistance) => false;
         public static bool Raycast(Vector3 origin, Vector3 direction, float maxDistance, int layerMask) => false;

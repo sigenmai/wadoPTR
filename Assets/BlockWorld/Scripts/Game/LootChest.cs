@@ -38,7 +38,10 @@ namespace BlockWorld
             if (roll == null) { roll = new int[4]; pos3 = new int[3]; }
             world.ToBlock(transform.position + Vector3.up * 0.3f, pos3);
             int rank = train != null ? train.rank : 1;
-            LootMath.Roll(world.currentSeed, pos3[0], pos3[1], pos3[2], rank, roll);
+            int st = world.StructureAt(pos3[0], pos3[1], pos3[2]);
+            bool first = st >= 0 && (state.runChestIn & (1 << st)) == 0;
+            if (st >= 0) state.runChestIn |= 1 << st;
+            LootMath.Roll(world.currentSeed, pos3[0], pos3[1], pos3[2], rank, st, first, roll);
             opened = true;
             DisableInteractive = true;
             state.AddMoney(roll[0]);

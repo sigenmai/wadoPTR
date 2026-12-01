@@ -52,7 +52,9 @@ namespace BlockWorld
             switch (block)
             {
                 case MineGen.DIRT: case MineGen.STONE: case MineGen.GRAVEL: case MineGen.COAL: case MineGen.COPPER: case MineGen.PLANKS: case MineGen.MOSS: return 1;
-                case MineGen.BRICK: return 3;
+                case MineGen.BRICK: case MineGen.DARK_BRICK: case MineGen.POLISHED: return 3;
+                case MineGen.SILK: return 1;
+                case MineGen.BONE: return 2;
                 case MineGen.MAGMA: return 4;
                 case MineGen.IRON: case MineGen.SILVER: return 2;
                 case MineGen.HARDSTONE: case MineGen.GOLD: case MineGen.TEAL: return 3;
@@ -73,6 +75,7 @@ namespace BlockWorld
                 case MineGen.GOLD: return 2.2f; case MineGen.TEAL: return 2.2f; case MineGen.RED: return 2.8f;
                 case MineGen.DIAMOND: return 3.0f; case MineGen.BLACKROCK: return 4.0f; case MineGen.RAINBOW: return 4.0f;
                 case MineGen.MOSS: return 0.8f; case MineGen.BRICK: return 2.4f; case MineGen.MAGMA: return 2.6f;
+                case MineGen.DARK_BRICK: return 2.8f; case MineGen.POLISHED: return 2.4f; case MineGen.BONE: return 1.4f; case MineGen.SILK: return 0.4f;
             }
             return 0f;
         }
