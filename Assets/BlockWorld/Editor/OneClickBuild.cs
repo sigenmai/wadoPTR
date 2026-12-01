@@ -21,14 +21,81 @@ namespace BlockWorld.EditorTools
         const string SCENE = "Assets/Scenes/BlockWorld_Game.unity";
         static int waitFrames, notReadyTries;
 
-        /// <summary>パッケージの読み込みが全部終わったか（途中で始めると「lobby_unity.json がありません」になる）。</summary>
+        static double waitStart;
+
+        // 作るのに要るファイル（どれかが無いと作れない）
+        static readonly string[] NEED = {
+            "Assets/BlockWorld/Lobby/lobby_unity.json", "Assets/BlockWorld/Textures/atlas.png",
+            "Assets/BlockWorld/Models/Props/props.json", "Assets/BlockWorld/Models/Enemies/enemies.json",
+            "Assets/BlockWorld/Scripts/Logic/RunRules.cs" };
+
+        static string ProjectRoot() { return Path.GetDirectoryName(Application.dataPath); }
+
+        /// <summary>ディスクに無いファイル（改行区切り。全部あれば ""）。</summary>
+        static string MissingOnDisk()
+        {
+            string m = "";
+            foreach (string p in NEED) if (!File.Exists(Path.Combine(ProjectRoot(), p))) m += "・" + p + "\n";
+            return m;
+        }
+
+        /// <summary>ディスクにあり、Unity も読み込み終わったか。</summary>
         static bool FilesReady()
         {
+            if (MissingOnDisk().Length > 0) return false;
             return AssetDatabase.IsValidFolder("Assets/BlockWorld/Scripts")
-                && AssetDatabase.IsValidFolder("Assets/BlockWorld/Models")
-                && (AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/BlockWorld/Lobby/lobby_unity.json") != null || File.Exists(Path.Combine(Path.GetDirectoryName(Application.dataPath), "Assets/BlockWorld/Lobby/lobby_unity.json")))
+                && AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/BlockWorld/Lobby/lobby_unity.json") != null
                 && AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/BlockWorld/Textures/atlas.png") != null
                 && AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/BlockWorld/Models/Props/props.json") != null;
+        }
+
+        /// <summary>プロジェクトのフォルダの中で、別の場所に展開された BlockWorld（lobby_unity.json のある所）を探す。</summary>
+        static string FindMisplaced()
+        {
+            string root = ProjectRoot(), found = "";
+            try
+            {
+                foreach (string f in Directory.GetFiles(root, "lobby_unity.json", SearchOption.AllDirectories))
+                {
+                    string rel = f.Substring(root.Length + 1).Replace('\\', '/');
+                    if (rel.StartsWith("Library/") || rel.StartsWith("Temp/") || rel == NEED[0]) continue;
+                    found = Path.GetDirectoryName(Path.GetDirectoryName(f));   // …/BlockWorld
+                    break;
+                }
+            }
+            catch (System.Exception) { }
+            return found;
+        }
+
+        static void CopyDir(string from, string to)
+        {
+            Directory.CreateDirectory(to);
+            foreach (string f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
+            foreach (string d in Directory.GetDirectories(from)) CopyDir(d, Path.Combine(to, Path.GetFileName(d)));
+        }
+
+        /// <summary>そろっていないときの案内。別の場所に展開されていたら、正しい場所へ写すか聞く。</summary>
+        static void ReportMissing()
+        {
+            string miss = MissingOnDisk();
+            if (miss.Length == 0)
+            {
+                EditorUtility.DisplayDialog("BlockWorld", "ファイルはありますが、Unity の読み込みが終わりません。\n右下の読み込みが止まってから、もう一度メニュー「BlockWorld/★ ワンボタンで全部作る」。", "OK");
+                return;
+            }
+            string other = FindMisplaced();
+            if (other.Length > 0 && EditorUtility.DisplayDialog("BlockWorld",
+                "BlockWorld が別の場所に展開されています：\n" + other + "\n\n正しい場所（" + Application.dataPath + "/BlockWorld）へ写して、続けますか？", "写して続ける", "やめる"))
+            {
+                CopyDir(other, Path.Combine(Application.dataPath, "BlockWorld"));
+                AssetDatabase.Refresh();
+                SessionState.SetInt(STEP, 1);
+                Schedule();
+                return;
+            }
+            EditorUtility.DisplayDialog("BlockWorld", "BlockWorld のファイルが足りません：\n" + miss
+                + "\nBlockWorld_Assets.zip の中の「Assets」フォルダを、このプロジェクトのフォルダへ展開（上書き）してください：\n" + ProjectRoot()
+                + "\n（Assets/BlockWorld になるように。Assets/Assets にならないように）", "OK");
         }
 
         static OneClickBuild()
@@ -42,6 +109,7 @@ namespace BlockWorld.EditorTools
             if (EditorApplication.isCompiling || EditorApplication.isUpdating || !FilesReady())
             {
                 if (++notReadyTries < 600) { EditorApplication.delayCall += OnLoad; return; }
+                notReadyTries = 0;
             }
             if (SessionState.GetInt(STEP, 0) > 0) { Schedule(); return; }   // 途中だった：続きから
             string key = ASKED + Application.dataPath;
@@ -66,6 +134,8 @@ namespace BlockWorld.EditorTools
         static void Schedule()
         {
             waitFrames = 30;
+            notReadyTries = 0;
+            waitStart = EditorApplication.timeSinceStartup;
             EditorApplication.update -= Tick;
             EditorApplication.update += Tick;
         }
@@ -77,12 +147,14 @@ namespace BlockWorld.EditorTools
             if (--waitFrames > 0) return;
             if (!FilesReady())
             {
-                // まだ全部読み込まれていない：読み直して待つ（最大 2 分くらい）
-                if (++notReadyTries % 20 == 1) AssetDatabase.Refresh();
-                if (notReadyTries < 240) { waitFrames = 30; return; }
+                // ディスクにあるなら Unity の読み込みを待つ（最大 10 分）。ディスクに無いなら 20 秒待って案内
+                double waited = EditorApplication.timeSinceStartup - waitStart;
+                bool onDisk = MissingOnDisk().Length == 0;
+                if (++notReadyTries % 10 == 1) AssetDatabase.Refresh();
+                if (waited < (onDisk ? 600.0 : 20.0)) { waitFrames = 30; return; }
                 EditorApplication.update -= Tick;
                 SessionState.SetInt(STEP, 0);
-                EditorUtility.DisplayDialog("BlockWorld", "BlockWorld のファイルがそろっていません（Assets/BlockWorld/Lobby/lobby_unity.json など）。\nパッケージをもう一度 Import してください。", "OK");
+                ReportMissing();
                 return;
             }
             notReadyTries = 0;
