@@ -18,16 +18,25 @@ namespace BlockWorld.Tests
         }
 
         [Test]
-        public void WoodCannotMineIronButIronCan()
+        public void EachTierCanMineTheNextTiersMaterial()
         {
             Assert.IsTrue(PickaxeMath.CanMine(0, MineGen.STONE));
             Assert.IsFalse(PickaxeMath.CanMine(0, MineGen.IRON));
-            Assert.IsTrue(PickaxeMath.CanMine(2, MineGen.IRON));
-            Assert.IsFalse(PickaxeMath.CanMine(3, MineGen.DIAMOND));
-            Assert.IsTrue(PickaxeMath.CanMine(4, MineGen.DIAMOND));
+            Assert.IsTrue(PickaxeMath.CanMine(1, MineGen.IRON));      // 銅で鉄（鉄のツルハシの材料）
+            Assert.IsTrue(PickaxeMath.CanMine(2, MineGen.GOLD));      // 鉄で金
+            Assert.IsFalse(PickaxeMath.CanMine(2, MineGen.DIAMOND));
+            Assert.IsTrue(PickaxeMath.CanMine(3, MineGen.DIAMOND));   // 金でダイヤ
             Assert.IsFalse(PickaxeMath.CanMine(6, MineGen.RAINBOW));
             Assert.IsTrue(PickaxeMath.CanMine(7, MineGen.RAINBOW));
             Assert.IsFalse(PickaxeMath.CanMine(11, MineGen.AIR));
+        }
+
+        [Test]
+        public void NoDeadEndInUpgradeMaterials()
+        {
+            for (int t = 1; t < PickaxeMath.TIERS; t++)
+                Assert.IsTrue(PickaxeMath.CanMine(t - 1, PickaxeMath.UpgradeOre(t)), "段階 " + t + " の材料が、前の段階で掘れない");
+            Assert.IsTrue(PickaxeMath.CanMine(10, MineGen.RAINBOW));
         }
 
         [Test]
@@ -52,7 +61,7 @@ namespace BlockWorld.Tests
         [Test]
         public void UpgradeCostsMatchSpecAndGrow()
         {
-            Assert.AreEqual(600, PickaxeMath.UpgradeMoney(2));
+            Assert.AreEqual(300, PickaxeMath.UpgradeMoney(2));
             Assert.AreEqual(MineGen.IRON, PickaxeMath.UpgradeOre(2));
             Assert.AreEqual(90000, PickaxeMath.UpgradeMoney(11));
             Assert.AreEqual(1, PickaxeMath.UpgradeRainbow(11));
@@ -202,7 +211,7 @@ namespace BlockWorld.Tests
         public void RanksUnlockByBaseLevel()
         {
             Assert.AreEqual(1, RunRules.MaxRank(0)); Assert.AreEqual(2, RunRules.MaxRank(5)); Assert.AreEqual(3, RunRules.MaxRank(19));
-            Assert.AreEqual(5, RunRules.MaxRank(30));
+            Assert.AreEqual(4, RunRules.MaxRank(30)); Assert.AreEqual(5, RunRules.MaxRank(36));
             Assert.AreEqual(0, RunRules.BaseLevel(new[] { 1, 1, 1, 1, 1, 1 }));
             Assert.AreEqual(5, RunRules.BaseLevel(new[] { 3, 2, 1, 1, 2, 2 }));
             Assert.AreEqual(300, RunRules.Payout(100, 5));

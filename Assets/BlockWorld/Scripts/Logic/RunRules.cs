@@ -40,7 +40,7 @@ namespace BlockWorld
         public const int RANKS = 5;
         public static int RequiredBaseLevel(int rank)
         {
-            switch (rank) { case 1: return 0; case 2: return 5; case 3: return 12; case 4: return 20; case 5: return 30; }
+            switch (rank) { case 1: return 0; case 2: return 5; case 3: return 12; case 4: return 22; case 5: return 36; }
             return 999;
         }
 
@@ -59,6 +59,19 @@ namespace BlockWorld
         {
             int r = 1;
             for (int k = 2; k <= RANKS; k++) if (baseLevel >= RequiredBaseLevel(k)) r = k;
+            return r;
+        }
+
+        /// <summary>隊長の拠点レベルと、持っているアーティファクト（許可証、ArtifactMath.RankReq*）で選べる一番上のランク。</summary>
+        public static int MaxRankWithArtifacts(int baseLevel, int[] artifacts)
+        {
+            int r = 1;
+            for (int k = 2; k <= RANKS; k++)
+            {
+                if (baseLevel < RequiredBaseLevel(k)) break;
+                if (!ArtifactMath.Has(artifacts, ArtifactMath.RankReqA(k), ArtifactMath.RankReqACount(k), ArtifactMath.RankReqB(k), ArtifactMath.RankReqBCount(k))) break;
+                r = k;
+            }
             return r;
         }
 
@@ -159,6 +172,23 @@ namespace BlockWorld
             for (int i = 0; i < count; i++) if (list[i] == value) return true;
             return false;
         }
+
+        // ---- 施設の強化（拠点レベルが上がる。上ほど高い）----
+        public const int FACILITIES = 6, FACILITY_MAX = 8;
+        public const int F_SHOP = 0, F_STORAGE = 1, F_WORKSHOP = 2, F_ELEVATOR = 3, F_INFIRMARY = 4, F_LOOKOUT = 5;
+
+        /// <summary>施設を level から level+1 に上げるお金。</summary>
+        public static int FacilityMoney(int level) { return 450 * level * level; }
+
+        /// <summary>施設の強化に要る鉱石（上のレベルほど深い層の鉱石）。</summary>
+        public static int FacilityOre(int level)
+        {
+            if (level <= 1) return MineGen.COPPER;
+            if (level <= 3) return MineGen.SILVER;
+            if (level <= 5) return MineGen.GOLD;
+            return MineGen.DIAMOND;
+        }
+        public static int FacilityOreCount(int level) { return 4 + level * 2; }
 
         // ---- 持ち帰り ----
         /// <summary>生還したときの売上（売値の合計 × ランクの倍率）。</summary>

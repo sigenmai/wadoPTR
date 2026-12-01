@@ -12,15 +12,18 @@ namespace BlockWorld
         /// <summary>ドリルの燃料が切れたときの速さ（普通のツルハシ並み）。</summary>
         public const float DRILL_NO_FUEL_SPEED = 2.0f;
 
-        /// <summary>掘れる硬さの上限。</summary>
+        /// <summary>
+        /// 掘れる硬さの上限。次の段階の材料の鉱石を、今の段階で掘れるように並べる
+        /// （銅 → 鉄が掘れる、鉄 → 金、金 → ダイヤ、強化金 → 虹色）。試算のテストで、行き止まりがないことを確かめている。
+        /// </summary>
         public static int Hardness(int tier)
         {
             switch (tier)
             {
-                case 0: case 1: return 1;
-                case 2: return 2;
-                case 3: return 3;
-                case 4: case 5: case 6: return 4;
+                case 0: return 1;
+                case 1: return 2;
+                case 2: return 3;
+                case 3: case 4: case 5: case 6: return 4;
                 default: return tier < 0 ? 0 : 5;
             }
         }
@@ -96,7 +99,7 @@ namespace BlockWorld
         {
             switch (tier)
             {
-                case 1: return 200; case 2: return 600; case 3: return 1500; case 4: return 4000; case 5: return 6000;
+                case 1: return 80; case 2: return 300; case 3: return 1500; case 4: return 4000; case 5: return 6000;
                 case 6: return 9000; case 7: return 14000; case 8: return 22000; case 9: return 35000; case 10: return 55000; case 11: return 90000;
             }
             return 0;
@@ -118,7 +121,7 @@ namespace BlockWorld
         {
             switch (tier)
             {
-                case 1: return 10; case 2: return 10; case 3: return 8; case 4: return 5; case 5: return 60;
+                case 1: return 6; case 2: return 8; case 3: return 8; case 4: return 5; case 5: return 60;
                 case 6: return 50; case 7: return 30; case 8: return 20; case 9: return 120; case 10: return 60; case 11: return 40;
             }
             return 0;
@@ -127,10 +130,10 @@ namespace BlockWorld
         /// <summary>ダイヤのドリル（11）は虹色の宝石も 1 個要る。</summary>
         public static int UpgradeRainbow(int tier) { return tier == 11 ? 1 : 0; }
 
-        /// <summary>道具屋のレベルで買えるツルハシの上限（道具屋 Lv1 = 鉄まで、以後 1 レベルで 2 段階ずつ）。</summary>
+        /// <summary>道具屋のレベルで買えるツルハシの上限（道具屋 Lv1 = 金まで、以後 1 レベルで 2 段階ずつ。Lv5 で全部）。</summary>
         public static int MaxTierForShop(int shopLevel)
         {
-            int t = 2 + (shopLevel - 1) * 2;
+            int t = 3 + (shopLevel - 1) * 2;
             if (t < 2) t = 2; if (t > TIERS - 1) t = TIERS - 1;
             return t;
         }

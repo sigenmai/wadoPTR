@@ -1208,3 +1208,129 @@ def rank_selector():
 
 
 MODELS.update({'gate_arm_up': gate_arm_up, 'rank_selector': rank_selector})
+
+
+# ---------------------------------------------------------------------------
+# ツルハシ 12 段階（手に持つ道具。持つ所の下が原点、柄は +Y、頭は上で X に伸びる）
+# 見本の雰囲気（オーナーの参考）：片側へ長く段になって細るとがった先・反対側の幅広い刃と明るい刃先・
+# 頭の付け根に巻いた革ひも・柄の握りの巻き・金属の輪・柄頭。形は写さず、段階ごとに専用に作る。
+# ---------------------------------------------------------------------------
+def wrap_paint(c1, c2):
+    """巻いた革ひも・布：斜めの帯。"""
+    import numpy as np
+    A, B = hx(c1), hx(c2)
+    def f(w, h, rng, face):
+        img = np.zeros((h, w, 4)); img[..., 3] = 255
+        for y in range(h):
+            for x in range(w):
+                img[y, x, :3] = A if ((x + y) // 2) % 2 == 0 else B
+        return img, None
+    return f
+
+
+def spiral_paint(base, groove):
+    """ドリルの刃のらせん：斜めの溝。"""
+    import numpy as np
+    A, B = hx(base), hx(groove)
+    def f(w, h, rng, face):
+        from kit import shade
+        img = np.zeros((h, w, 4)); img[..., 3] = 255; img[..., :3] = A
+        for y in range(h):
+            for x in range(w):
+                if (x + 2 * y) % 5 == 0: img[y, x, :3] = B
+                elif (x + 2 * y) % 5 == 1: img[y, x, :3] = shade(A, 1.25)
+        return img, None
+    return f
+
+
+PICK_MAT = {   # 頭の金属・刃先の明るい色・差し色（巻き）
+    0: ('#6a6872', '#b8b6c0', '#8a6a44'),   # 木（頭は火打ち石）
+    1: ('#b8662f', '#f2a878', '#6a4426'),   # 銅
+    2: ('#7e848e', '#e6eaee', '#5a3a24'),   # 鉄
+    3: ('#d4a030', '#fff0a8', '#7a2a2a'),   # 金
+    4: ('#6a7078', '#a8f0ff', '#2a3a5a'),   # ダイヤ（鉄の頭にダイヤの刃）
+}
+
+
+def pickaxe(tier):
+    reinforced = 5 <= tier <= 8
+    base = tier if tier < 5 else tier - 4 if reinforced else 4
+    head, edge, accent = PICK_MAT[base]
+    HM, EM = metal(head, rivets=False), metal(edge, rivets=False)
+    handle_wood = wood('#7a5230' if tier else '#9a7044', along='v', board=2, nails=False)
+    # 頭を大きく、柄は細く長く（見本の比率：頭の幅 ≒ 柄の長さの 9 割）
+    parts = [P('pommel', (-3, -3, -3), (3, 2, 3), {'*': metal('#3a3a42', rivets=False), 'down': solid('#1a1a20')}),
+             P('pommel_dot', (-2, -4, -2), (2, -3, 2), solid('#1a1a20')),
+             P('handle', (-2, 2, -2), (2, 50, 2), handle_wood),
+             P('grip', (-3, 3, -3), (3, 17, 3), wrap_paint('#8a6a44', '#5a4028') if tier == 0 else wrap_paint('#b8aa98', '#6a5440')),
+             P('grip_end', (-3, 17, -3), (3, 19, 3), wrap_paint(accent, '#2a1a10')),
+             P('ring', (-3, 26, -3), (3, 28, 3), metal('#5a5e68', rivets=False)),
+             P('nub', (-5, 30, -1), (-2, 33, 1), metal('#5a5e68', rivets=False)),            # 柄の横の小さな突起（見本の雰囲気）
+             # 頭の付け根（ソケット）と巻いた革ひも：斜めに 2 本
+             P('socket', (-5, 46, -4), (6, 60, 4), metal('#4a4e56', rivets=False)),
+             P('lash', (-6, 48, -5), (7, 51, 5), wrap_paint(accent, '#2a1a10'), rot=('z', -22.5, (0, 50, 0))),
+             P('lash_b', (-6, 54, -5), (7, 57, 5), wrap_paint(accent, '#2a1a10'), rot=('z', -22.5, (0, 56, 0))),
+             # 片側（-X）へ長く、段になって細る先。上の縁は平ら、下が細っていく（見本の長い先）
+             P('spike1', (-22, 50, -3), (-5, 60, 3), HM),
+             P('spike2', (-38, 52, -3), (-22, 60, 3), HM),
+             P('spike3', (-50, 54, -2), (-38, 60, 2), HM),
+             P('spike_tip', (-58, 56, -2), (-50, 60, 2), EM),
+             P('spike_ridge', (-50, 60, -1), (-6, 61, 1), EM),                                  # 上の稜線の光
+             # 反対側（+X）は幅広い刃が下へ垂れ、明るい刃先
+             P('blade', (6, 44, -2), (18, 60, 2), HM),
+             P('blade_low', (12, 34, -2), (20, 44, 2), HM),
+             P('blade_low2', (15, 28, -2), (22, 34, 2), HM),
+             P('edge', (20, 28, -1), (23, 46, 1), EM),
+             P('edge_tip', (18, 24, -1), (23, 28, 1), EM)]
+    if tier == 0:   # 木のツルハシ：石を縄でしばった粗い作り
+        parts += [P('twine', (-8, 51, -4), (-5, 59, 4), wrap_paint('#b89a6a', '#8a6a44'))]
+    if base == 4:   # ダイヤ：付け根にはめた宝石
+        parts += [P('gem', (-2, 52, -5), (2, 56, -4), glass('#7fe0f5'), outline=False)]
+    if reinforced:  # 強化：背の金の板・二重の巻き・鋲・刃の光る筋（芯だけ）・柄の金属の補強
+        trim = metal('#c89a2a', rivets=False)
+        rune = {1: '#ff9a4a', 2: '#9ad0ff', 3: '#fff07a', 4: '#7fe0f5'}[base]
+        parts += [P('backplate', (-38, 61, -3), (-6, 63, 3), trim), P('underplate', (-24, 48, -3), (-6, 50, 3), trim),
+                  P('lash2', (-6, 52, -5), (6, 55, 5), wrap_paint(accent, '#c89a2a')),
+                  P('stud1', (-3, 56, -5), (-1, 58, -4), trim), P('stud2', (1, 56, -5), (3, 58, -4), trim),
+                  P('rune', (8, 50, -3), (18, 51, -2), glow(rune, '#ffffff', core_size=0.8), outline=False),
+                  P('splint', (-3, 24, -3), (3, 40, -2), trim), P('splint2', (-3, 24, 2), (3, 40, 3), trim),
+                  P('crest', (-4, 60, -2), (4, 66, 2), trim)]
+    return parts
+
+
+DRILL_MAT = {9: ('#7e848e', '#c8ccd2'), 10: ('#d4a030', '#fff0a8'), 11: ('#5a8aa0', '#a8f0ff')}
+
+
+def drill(tier):
+    """ドリル（鉄・金・ダイヤ）：握り・引き金・本体（通気の穴）・後ろの燃料の缶・横の取っ手・段になって細るらせんの刃。"""
+    body, bit = DRILL_MAT[tier]
+    B, BIT = metal(body), spiral_paint(bit, '#3a3a42')
+    parts = [P('grip', (-3, 0, -3), (3, 22, 3), wrap_paint('#3a2a1e', '#1e140c')),
+             P('pommel', (-4, -3, -4), (4, 0, 4), metal('#3a3a42', rivets=False)),
+             P('trigger', (-1, 18, -5), (1, 22, -3), metal('#c8343a', rivets=False)),
+             P('body', (-7, 22, -7), (7, 40, 7), {'*': B, 'north': compose(B, vent_paint())}),
+             P('collar', (-8, 38, -8), (8, 42, 8), metal('#3a3a42', rivets=False)),
+             P('tank', (7, 24, -4), (13, 38, 4), metal('#c8343a')), P('tank_cap', (8, 38, -2), (12, 40, 2), metal('#c89a2a', rivets=False)),
+             P('hose', (5, 30, -1), (7, 34, 1), solid('#2a2a2a')),
+             P('side_bar', (-14, 30, -1), (-7, 32, 1), metal('#3a3a42', rivets=False)), P('side_grip', (-17, 24, -2), (-13, 34, 2), wrap_paint('#3a2a1e', '#1e140c')),
+             P('bit1', (-5, 42, -5), (5, 48, 5), BIT), P('bit2', (-4, 48, -4), (4, 55, 4), BIT), P('bit3', (-3, 55, -3), (3, 62, 3), BIT),
+             P('bit4', (-2, 62, -2), (2, 68, 2), BIT), P('bit_tip', (-1, 68, -1), (1, 73, 1), metal(bit, rivets=False)),
+             P('lamp', (-2, 34, -8), (2, 38, -7), glow('#fff2b0', '#ffffff', core_size=0.5), outline=False)]
+    if tier == 11:
+        parts += [P('gem', (-2, 26, -8), (2, 30, -7), glass('#7fe0f5'), outline=False),
+                  P('rune', (-6, 41, -8), (6, 42, -7), glow('#7fe0f5', '#ffffff', core_size=0.8), outline=False)]
+    return parts
+
+
+def vent_paint():
+    import numpy as np
+    def f(w, h, rng, face):
+        img = np.zeros((h, w, 4))
+        for y in range(2, h - 2, 3):
+            img[y, 2:w - 2, :3] = hx('#1e1e24'); img[y, 2:w - 2, 3] = 255
+        return img, None
+    return f
+
+
+for _t in range(12):
+    MODELS['pickaxe_%d' % _t] = (lambda t=_t: pickaxe(t) if t < 9 else drill(t))
