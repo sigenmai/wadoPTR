@@ -22,6 +22,7 @@ MOSS = [hexc(c) for c in ('#2d4f35', '#3b6a3a', '#4f8a35', '#6aa832', '#86c23a',
 CRYSTAL = [hexc(c) for c in ('#1a0626', '#6a0ca8', '#a10ee6', '#d21eff', '#ec5cff', '#ffa8ff')]   # 彩度を高く（白に寄せない）
 EMBER = [hexc(c) for c in ('#2a0a02', '#8c2400', '#e84800', '#ff7000', '#ffa600', '#ffd84a')]
 BURNT = [hexc(c) for c in ('#2a1410', '#4a1f15', '#6b2f1f', '#8f4027', '#b5562d', '#d0743a')]
+SOCKET = [hexc(c) for c in ('#0b0810', '#150f1c', '#21182b')]
 LAVAROCK = [hexc(c) for c in ('#1e1a1d', '#2a2428', '#383035', '#463c42', '#574b52', '#6a5c64')]
 
 
@@ -163,19 +164,70 @@ def paint_cube(c, rgb, alpha, emis, rng):
                         rgb[y0 + yy, x0 + xx] = pal[k]; alpha[y0 + yy, x0 + xx] = 255
         elif m in ('crystal', 'ember'):
             pal = CRYSTAL if m == 'crystal' else EMBER
-            cy, cx = (fh - 1) / 2, (fw - 1) / 2
+            small = fw <= 2 or fh <= 2
             for yy in range(fh):
                 for xx in range(fw):
-                    if (yy == 0 or xx == 0 or yy == fh - 1 or xx == fw - 1) and fw > 2 and fh > 2:
-                        k = 0                                       # 黒いふち
+                    if small:
+                        k = 4 if (xx == 0 and yy == 0) else 3
+                    elif not side:
+                        k = (4 if f == 'up' else 1)
+                        if f == 'up' and abs(xx - (fw - 1) / 2) < 1 and abs(yy - (fh - 1) / 2) < 1: k = 5   # 先端の光
                     else:
-                        r = max(abs(xx - cx) / max(cx, 0.5), abs(yy - cy) / max(cy, 0.5))
-                        k = int(np.clip(4 - r * 2.6 + rng.uniform(-0.4, 0.4), 1, 4))
-                        if fw <= 2 or fh <= 2: k = 3   # 小さい目は白飛びしないよう紫のまま
+                        t = yy / max(1, fh - 1)                       # 0 = 先（上）、1 = 根元
+                        k = 4 - t * 2.6                               # 先ほど明るい
+                        split = fw * 0.42
+                        if xx < split: k += 0.8                       # 光の当たる面（左）
+                        if abs((fw - 1 - xx) - yy * fw / max(1, fh) * 0.9) < 0.6 and yy < fh - 1: k -= 1.2   # 斜めの面の境
+                        if xx == 0 and t < 0.6: k = 5                 # 左の稜線の光
+                        if yy == fh - 1: k = 0.6                      # 根元は暗く沈む
+                        k = int(np.clip(round(k + rng.uniform(-0.25, 0.25)), 0, 5))
                     rgb[y0 + yy, x0 + xx] = pal[k]; alpha[y0 + yy, x0 + xx] = 255
                     if k > 0: emis[y0 + yy, x0 + xx] = pal[k]
-            if fw > 2 and fh > 2:                                  # 左上の光の点
-                rgb[y0 + 1, x0 + 1] = pal[5]; emis[y0 + 1, x0 + 1] = pal[5]
+            if side and not small and fw * fh >= 9:                   # 中のきらめき
+                for _ in range(1 + fw * fh // 30):
+                    yy, xx = int(rng.integers(0, fh - 1)), int(rng.integers(1, fw))
+                    rgb[y0 + yy, x0 + xx] = pal[5]; emis[y0 + yy, x0 + xx] = pal[5]
+        elif m == 'socket':
+            # 結晶の台座：黒に近い紫。中心にかすかな光
+            idx = shade_noise(rng, fw, fh, 3, 0, 2)
+            rgb[y0:y0 + fh, x0:x0 + fw] = np.array(SOCKET)[idx]; alpha[y0:y0 + fh, x0:x0 + fw] = 255
+            for _ in range(max(1, fw * fh // 12)):
+                yy, xx = rng.integers(0, fh), rng.integers(0, fw)
+                rgb[y0 + yy, x0 + xx] = CRYSTAL[1]; emis[y0 + yy, x0 + xx] = CRYSTAL[1]
+
+
+GLOWING = ('crystal', 'ember')
+
+
+def spill_light(cubes, rgb, alpha, emis):
+    """結晶のまわりの石や苔に、結晶の色の照り返しを描く（光る所が浮かずに周りへなじむ）。"""
+    glows = []
+    for g in cubes:
+        if g.mat in GLOWING:
+            col = (CRYSTAL if g.mat == 'crystal' else EMBER)[3]
+            glows.append((np.array(g.frm, float), np.array(g.to, float), col, 2.0 + 0.3 * max(g.size)))
+    if not glows: return
+    for c in cubes:
+        if c.mat in GLOWING: continue
+        geo = face_geo(c)
+        faces = box_faces(c.uv[0], c.uv[1], *c.size)
+        for f, (p0, U, V, n) in geo.items():
+            u0, v0, u1, v1 = faces[f]
+            if u0 == u1 or v0 == v1: continue
+            for tx in range(int(min(u0, u1)), int(max(u0, u1))):
+                for ty in range(int(min(v0, v1)), int(max(v0, v1))):
+                    if alpha[ty, tx] == 0: continue
+                    s_ = (tx + 0.5 - u0) / (u1 - u0); t_ = (ty + 0.5 - v0) / (v1 - v0)
+                    pos = p0 + s_ * U + t_ * V + n * 0.01
+                    w_tot = 0.0; col_tot = np.zeros(3)
+                    for lo, hi, col, R in glows:
+                        d = np.linalg.norm(np.maximum(np.maximum(lo - pos, 0), pos - hi))
+                        w = max(0.0, 1 - d / R) ** 2
+                        w_tot += w; col_tot += col * w
+                    if w_tot <= 0.01: continue
+                    w = min(0.5, w_tot * 0.55); col = col_tot / w_tot
+                    rgb[ty, tx] = rgb[ty, tx] * (1 - w) + col * w
+                    emis[ty, tx] = np.maximum(emis[ty, tx], col * w * 0.45)
 
 
 def build_texture(cubes, seed):
@@ -184,6 +236,7 @@ def build_texture(cubes, seed):
     rng = np.random.default_rng(seed)
     for c in cubes:
         paint_cube(c, rgb, alpha, emis, rng)
+    spill_light(cubes, rgb, alpha, emis)
     img = np.dstack([np.clip(rgb, 0, 255).astype(np.uint8), alpha])
     em = np.dstack([np.clip(emis, 0, 255).astype(np.uint8), np.full((H, W), 255, np.uint8)])
     return img, em
@@ -343,7 +396,7 @@ def render(cubes, tex, emis, yaw=35, pitch=25, scale=6, size=(520, 560), ref_hum
                 col = px[..., :3].astype(float) * lam
                 if tint is not None: col = col * 0 + np.array(tint) * lam
                 e = emarr[tv, tu][..., :3].astype(float) if emarr is not None else np.zeros_like(col)
-                col = np.where(e.sum(-1, keepdims=True) > 0, e, col)
+                col = np.maximum(col, e)   # 光る所は暗くならない（照り返しは石の色に足す）
                 region = color[y0:y1 + 1, x0:x1 + 1]; region[ok] = col[ok]
                 gr = glow[y0:y1 + 1, x0:x1 + 1]; gr[ok] = e[ok]
                 zr = z[y0:y1 + 1, x0:x1 + 1]; zr[ok] = depth[ok]

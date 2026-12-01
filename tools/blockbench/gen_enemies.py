@@ -30,14 +30,23 @@ def nushi():
     head = G('head', (-2, 31, 1), [
         C('head', (-6, 30, -3), (2, 47, 5), 'stone'),
         C('head_moss', (-7, 36, -4), (3, 48, 6), 'moss'),
-        C('eye', (-1, 40, -5), (2, 43, -4), 'crystal'),
+        C('eye_socket', (-2, 39, -5), (3, 44, -4), 'socket'),
+        C('eye', (-1, 40, -6), (2, 43, -5), 'crystal'),
+        C('eye_shard', (0, 43, -6), (1, 45, -5), 'crystal', ('z', -22.5, (0.5, 43, -5.5))),
     ])
     body = G('body', (0, 13, 0), [
         C('body', (-9, 12, -5), (9, 31, 6), 'stone'),
         C('shoulder_moss', (1, 19, -6), (14, 32, 7), 'moss'),
-        C('chest_crystal', (-6, 17, -6), (0, 26, -5), 'crystal'),
-        C('back_shard_a', (-7, 26, 6), (-4, 32, 8), 'crystal'),
-        C('back_shard_b', (-3, 22, 6), (-1, 26, 7), 'crystal'),
+        # 胸の結晶の束：黒い台座から、高さのちがう柱が生えて左右へ傾く
+        C('chest_socket', (-6, 16, -6), (0, 25, -5), 'socket'),
+        C('chest_crystal', (-5, 17, -8), (-1, 26, -6), 'crystal'),
+        C('chest_shard_l', (-7, 17, -8), (-5, 23, -6), 'crystal', ('z', 22.5, (-6, 17, -7))),
+        C('chest_shard_r', (-1, 17, -8), (1, 22, -6), 'crystal', ('z', -22.5, (0, 17, -7))),
+        C('chest_shard_f', (-4, 16, -9), (-2, 19, -8), 'crystal'),
+        # 背中から突き出る結晶
+        C('back_shard_a', (-7, 26, 6), (-4, 34, 8), 'crystal', ('x', -22.5, (-5.5, 26, 7))),
+        C('back_shard_b', (-3, 24, 6), (-1, 29, 8), 'crystal', ('z', -22.5, (-2, 24, 7))),
+        C('back_shard_c', (-9, 27, 5), (-7, 31, 7), 'crystal', ('z', 22.5, (-8, 27, 6))),
         head, arm_l, arm_r,
     ])
     root = G('nushi', (0, 0, 0), [body, leg_l, leg_r])
@@ -94,6 +103,7 @@ def moss_tick():
     body = G('body', (0, 5, 0), [
         C('body', (-6, 3, -7), (6, 8, 7), 'stone'),
         C('back_moss', (-7, 4, -6), (7, 10, 8), 'moss'),
+        C('back_shard', (-1, 10, 0), (1, 14, 2), 'crystal', ('x', -22.5, (0, 10, 1))),
         head, *legs])
     root = G('moss_tick', (0, 0, 0), [body])
     walk_bones = {}
@@ -158,7 +168,9 @@ def lava_slug():
     body = G('body', (0, 0, 0), [
         C('body', (-5, 0, -8), (5, 7, 5), 'lavarock'),
         C('back_moss', (-6, 5, -7), (6, 9, 5), 'burnt'),
-        C('back_ember', (-2, 9, -3), (2, 11, 1), 'ember'),
+        C('back_ember', (-2, 9, -3), (1, 14, 0), 'ember'),
+        C('back_ember_r', (1, 9, -1), (3, 12, 1), 'ember', ('z', -22.5, (2, 9, 0))),
+        C('back_ember_l', (-4, 8, 1), (-2, 11, 3), 'ember', ('z', 22.5, (-3, 8, 2))),
         head, tail])
     root = G('lava_slug', (0, 0, 0), [body])
     crawl = {'name': 'crawl', 'length': 1.4, 'interp': 'catmullrom', 'bones': {
@@ -195,6 +207,8 @@ def nest_spider():
         C('abdomen', (-6, 4, 2), (6, 13, 14), 'stone'),
         C('abdomen_moss', (-7, 7, 1), (7, 14, 15), 'moss'),
         C('spinneret', (-1, 6, 14), (1, 8, 15), 'crystal'),
+        C('abd_shard_a', (-2, 13, 6), (0, 17, 8), 'crystal', ('z', 22.5, (-1, 13, 7))),
+        C('abd_shard_b', (1, 13, 9), (3, 16, 11), 'crystal', ('x', -22.5, (2, 13, 10))),
     ])
     root = G('nest_spider', (0, 0, 0), [G('body', (0, 6, 0), [head, abdomen, *legs])])
     wb = {}
@@ -219,20 +233,30 @@ def nest_spider():
 def crystal_guardian():
     arm_l = G('arm_l', (-13, 33, 0), [C('arm_l', (-16, 13, -3), (-11, 34, 3), 'stone'),
                                       C('fist_l', (-17, 7, -4), (-10, 14, 4), 'stone_light'),
-                                      C('shard_l', (-15, 33, -2), (-11, 40, 2), 'crystal')])
+                                      C('shard_l1', (-15, 34, -2), (-12, 43, 1), 'crystal'),
+                                      C('shard_l2', (-17, 34, -1), (-15, 40, 1), 'crystal', ('z', 22.5, (-16, 34, 0))),
+                                      C('shard_l3', (-12, 34, 0), (-10, 38, 2), 'crystal', ('z', -22.5, (-11, 34, 1)))])
     arm_r = G('arm_r', (13, 33, 0), [C('arm_r', (11, 13, -3), (16, 34, 3), 'stone'),
                                      C('fist_r', (10, 7, -4), (17, 14, 4), 'stone_light'),
-                                     C('shard_r', (11, 33, -2), (15, 40, 2), 'crystal')])
+                                     C('shard_r1', (12, 34, -2), (15, 43, 1), 'crystal'),
+                                     C('shard_r2', (15, 34, -1), (17, 40, 1), 'crystal', ('z', -22.5, (16, 34, 0))),
+                                     C('shard_r3', (10, 34, 0), (12, 38, 2), 'crystal', ('z', 22.5, (11, 34, 1)))])
     head = G('head', (0, 36, 0), [
         C('head', (-5, 36, -5), (5, 46, 5), 'stone'),
-        C('visor', (-4, 40, -6), (4, 42, -5), 'crystal'),
+        C('visor_socket', (-5, 39, -6), (5, 43, -5), 'socket'),
+        C('visor', (-4, 40, -7), (4, 42, -6), 'crystal'),
         C('head_moss', (-6, 43, -6), (6, 47, 6), 'moss'),
     ])
     body = G('body', (0, 16, 0), [
         C('waist', (-8, 14, -4), (8, 18, 5), 'stone_dark'),
         C('torso', (-11, 18, -6), (11, 36, 7), 'stone'),
-        C('core', (-5, 23, -7), (5, 33, -6), 'crystal'),
-        C('back_shard', (-4, 26, 7), (4, 34, 9), 'crystal'),
+        C('core_socket', (-5, 22, -7), (5, 32, -6), 'socket'),
+        C('core', (-3, 23, -9), (3, 33, -7), 'crystal'),
+        C('core_l', (-6, 23, -9), (-3, 30, -7), 'crystal', ('z', 22.5, (-4.5, 23, -8))),
+        C('core_r', (3, 23, -9), (6, 29, -7), 'crystal', ('z', -22.5, (4.5, 23, -8))),
+        C('core_f', (-1, 22, -10), (1, 26, -9), 'crystal'),
+        C('back_shard', (-3, 26, 7), (3, 36, 9), 'crystal', ('x', -22.5, (0, 26, 8))),
+        C('back_shard_l', (-6, 27, 7), (-4, 32, 9), 'crystal', ('z', 22.5, (-5, 27, 8))),
         head, arm_l, arm_r])
     leg_l = G('leg_l', (-5, 14, 0), [C('leg_l', (-8, 0, -4), (-2, 14, 4), 'stone_dark')])
     leg_r = G('leg_r', (5, 14, 0), [C('leg_r', (2, 0, -4), (8, 14, 4), 'stone_dark')])
