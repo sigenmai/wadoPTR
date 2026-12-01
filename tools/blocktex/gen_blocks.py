@@ -101,16 +101,23 @@ def t_grass_side(rng):
     return img
 
 def t_stone(rng, pal=None):
-    v = smooth_noise(rng, 4) * 0.5 + noise(rng) * 0.5
+    """石：ざらざらの点ではなく、2〜4 ドットのかたまり（面）とひび数本で見せる。"""
+    v = smooth_noise(rng, 4) * 0.62 + smooth_noise(rng, 8) * 0.30 + noise(rng) * 0.08
     idx = quant(v, 5)
     idx = np.clip(idx, 1, 3)
-    # ひび（斜めの暗い線）
-    for _ in range(3):
+    # 明るい面のかけら（2x1〜2x2、上側に光）
+    for _ in range(4):
         x, y = rng.integers(0, N, 2)
+        w, h = int(rng.integers(2, 4)), int(rng.integers(1, 3))
+        for dy in range(h):
+            for dx in range(w):
+                idx[(y + dy) % N, (x + dx) % N] = 4 if dy == 0 else 3
+        for dx in range(w): idx[(y + h) % N, (x + dx) % N] = 1     # 下に影
+    # ひび（斜めの暗い線、2 本）
+    for _ in range(2):
+        x, y = rng.integers(0, N, 2); sx = 1 if rng.random() < .5 else -1
         for k in range(int(rng.integers(3, 6))):
-            idx[(y + k) % N, (x + (k // 2) * (1 if rng.random() < .5 else -1)) % N] = 0
-    for _ in range(5):
-        x, y = rng.integers(0, N, 2); idx[y, x] = 4
+            idx[(y + k) % N, (x + (k // 2) * sx) % N] = 0
     return paint(idx, P_STONE if pal is None else pal)
 
 def t_cobble(rng):

@@ -339,8 +339,9 @@ namespace BlockWorld
             for (int i = 0; i < WORMS; i++) CarveWorm(b, rng, i);
             for (int i = 0; i < ROOMS; i++) CarveRoom(b, rng);
             count[0] = 0;
+            if (centers == null) centers = new int[MineDeco.CENTERS_LEN];
             MineDeco.PlaceStructures(b, rng, rank, props, count, placed, centers);
-            MineDeco.PlaceAtmosphere(b, rng, props, count);
+            MineDeco.PlaceAtmosphere(b, rng, props, count, centers);
             for (int i = 0; i < GRAVEL_BLOBS; i++) PlaceGravel(b, rng);
             for (int i = 0; i < VEINS; i++) PlaceVein(b, rng);
             CarveEntry(b);

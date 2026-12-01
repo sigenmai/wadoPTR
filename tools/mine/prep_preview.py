@@ -70,7 +70,7 @@ def main():
         if best is None: continue
         locs.append({'name': '%02d_st_%d' % (len(locs), st), 'title': raw['structureNames'][st], 'eye': list(best[1]), 'look': list(target), 'lamp': True})
     # 層ごとの景色：その層の見どころ（雰囲気の小物・溶岩）を狙って、生成物と同じ選び方でカメラを置く
-    feature = {0: ('stalactite', 'stalagmite'), 1: ('glow_mushroom_small', 'glow_moss'), 2: ('crystal_red',), 3: ('crystal_purple_big',)}
+    feature = {0: ('wall_lantern', 'mine_support', 'stalagmite'), 1: ('glow_mushroom_small', 'glow_moss'), 2: ('crystal_red',), 3: ('crystal_purple_big',)}
     for layer in range(4):
         ytop, ybot = Y - 1 - layer * 32, Y - 1 - (layer * 32 + 31)
         cands = [(pp[1], pp[2], pp[3]) for pp in raw['props'] if pp[0] in feature[layer] and ybot <= pp[2] <= ytop]

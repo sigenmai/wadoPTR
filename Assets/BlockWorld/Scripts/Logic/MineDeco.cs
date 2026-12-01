@@ -20,6 +20,7 @@ namespace BlockWorld
                          MODEL_CRATES = 20, MODEL_BARREL = 21, MODEL_MINECART = 22, MODEL_SACKS = 23;
         public const int MODELS = 24;
         public const int MAX_PROPS = 400;
+        public const int CENTERS_LEN = 161;   // PlaceStructures の centers の長さ（MAX_CENTERS×4 ＋ 数）
         public const int PROP_STRIDE = 5;
 
         public static string ModelName(int m)
@@ -104,6 +105,18 @@ namespace BlockWorld
                 if (MineGen.Inside(x, y, z) && !MineGen.IsBorder(x, y, z)) b[MineGen.Index(x, y, z)] = v;
         }
 
+        // 向き rot（0:+z, 1:+x, 2:-z, 3:-x）。データの rot_xz と同じ回り方
+        public static int DX(int d) { return d == 1 ? 1 : (d == 3 ? -1 : 0); }
+        public static int DZ(int d) { return d == 0 ? 1 : (d == 2 ? -1 : 0); }
+
+        /// <summary>足元の高さから 3 段が壁になっている向き（なければ -1）。壁掛けの物に使う。</summary>
+        static int WallDir(byte[] b, int x, int y, int z)
+        {
+            for (int d = 0; d < 4; d++)
+                if (Solid(b, x + DX(d), y, z + DZ(d)) && Solid(b, x + DX(d), y + 1, z + DZ(d)) && Solid(b, x + DX(d), y + 2, z + DZ(d))) return d;
+            return -1;
+        }
+
         static bool Solid(byte[] b, int x, int y, int z) { return !MineGen.Inside(x, y, z) || b[MineGen.Index(x, y, z)] != MineGen.AIR; }
 
         /// <summary>床（下がブロックで、その上が空気）を探す。見つかれば out3 に (x, y=空気の高さ, z) と true。</summary>
@@ -119,6 +132,29 @@ namespace BlockWorld
                 }
             }
             return false;
+        }
+
+        /// <summary>生成物の近く（横 7・縦 6 ブロック以内）か。centers は PlaceStructures が書いたもの（null なら近くなし）。</summary>
+        public static bool NearStructure(int[] centers, int x, int y, int z)
+        {
+            if (centers == null) return false;
+            int n = centers[MAX_CENTERS * 4];
+            for (int i = 0; i < n; i++)
+            {
+                int dx = x - centers[i * 4 + 1], dy = y - centers[i * 4 + 2], dz = z - centers[i * 4 + 3];
+                if (dx * dx + dz * dz <= 49 && dy >= -6 && dy <= 6) return true;
+            }
+            return false;
+        }
+
+        static bool FloorAway(byte[] b, int[] rng, int layer, int[] p, int[] centers)
+        {
+            return FindFloor(b, rng, layer, p) && !NearStructure(centers, p[0], p[1], p[2]);
+        }
+
+        static bool CeilingAway(byte[] b, int[] rng, int layer, int[] p, int[] centers)
+        {
+            return FindCeiling(b, rng, layer, p) && !NearStructure(centers, p[0], p[1], p[2]);
         }
 
         /// <summary>天井（上がブロックで、その下が空気）を探す。out3 の y は天井のブロックの下の面の高さ。</summary>
@@ -182,12 +218,13 @@ namespace BlockWorld
                 int cx = 10 + MineGen.Range(rng, MineGen.SX - 20), cz = 10 + MineGen.Range(rng, MineGen.SZ - 20), fy = YForLayer(rng, layer);
                 // 入口の部屋のまわりには置かない
                 if (Mathf.Abs(cx - MineGen.ENTRY_X) < 12 && Mathf.Abs(cz - MineGen.ENTRY_Z) < 12 && fy > MineGen.SY - 20) continue;
+                p3[0] = cx; p3[1] = fy; p3[2] = cz;                 // 場所を動かす生成物は p3 に本当の場所を書く
                 bool ok = Stamp(st, b, rng, cx, fy, cz, layer, props, count, p3);
                 if (!ok) continue;
                 each[st]++; outPlaced[st]++; budget -= cost;
                 if (centers != null && nCenters < MAX_CENTERS)
                 {
-                    centers[nCenters * 4] = st; centers[nCenters * 4 + 1] = cx; centers[nCenters * 4 + 2] = fy; centers[nCenters * 4 + 3] = cz;
+                    centers[nCenters * 4] = st; centers[nCenters * 4 + 1] = p3[0]; centers[nCenters * 4 + 2] = p3[1]; centers[nCenters * 4 + 3] = p3[2];
                     nCenters++; centers[MAX_CENTERS * 4] = nCenters;
                 }
                 if (med) medium++; else small++;
@@ -235,7 +272,7 @@ namespace BlockWorld
             {
                 int[] p = p3;
                 if (!FindFloor(b, rng, layer, p)) return false;
-                byte ore = MineGen.OreFor(MineGen.DepthOf(p[1]), MineGen.Range(rng, 100));
+                byte ore = MineGen.OreFor(MineGen.DepthOf(p[1]), 50 + MineGen.Range(rng, 50));   // 層の中で珍しい方に寄せる
                 for (int y = p[1]; y < p[1] + 9 && !Solid(b, p[0], y, p[2]); y++)
                     for (int dx = 0; dx <= 1; dx++) for (int dz = 0; dz <= 1; dz++)
                         if (MineGen.Inside(p[0] + dx, y, p[2] + dz) && !MineGen.IsBorder(p[0] + dx, y, p[2] + dz)) b[MineGen.Index(p[0] + dx, y, p[2] + dz)] = ore;
@@ -321,28 +358,47 @@ namespace BlockWorld
         }
 
         // ---- 層ごとの雰囲気 ----
-        public static void PlaceAtmosphere(byte[] b, int[] rng, int[] props, int[] count)
+        public static void PlaceAtmosphere(byte[] b, int[] rng, int[] props, int[] count, int[] centers)
         {
             int[] p = new int[3];
             // 浅い坑道：鍾乳石・石筍・クモの糸・ところどころの支え
-            for (int k = 0; k < 10; k++) if (FindCeiling(b, rng, 0, p)) AddProp(props, count, MODEL_STALACTITE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
-            for (int k = 0; k < 6; k++) if (FindFloor(b, rng, 0, p)) AddProp(props, count, MODEL_STALAGMITE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
-            for (int k = 0; k < 5; k++) if (FindFloor(b, rng, 0, p)) AddProp(props, count, MODEL_COBWEB, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 10; k++) if (CeilingAway(b, rng, 0, p, centers)) AddProp(props, count, MODEL_STALACTITE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 6; k++) if (FloorAway(b, rng, 0, p, centers)) AddProp(props, count, MODEL_STALAGMITE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 5; k++) if (FloorAway(b, rng, 0, p, centers)) AddProp(props, count, MODEL_COBWEB, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            // 浅い坑道：昔の坑夫の跡（細い道の支え・壁のランタン・置き去りの荷・青緑の結晶）
+            for (int k = 0; k < 14; k++)
+                if (FloorAway(b, rng, 0, p, centers))
+                {
+                    int x = p[0], y = p[1], z = p[2];
+                    if (Solid(b, x, y + 1, z) || Solid(b, x, y + 2, z)) continue;
+                    if (!(Solid(b, x, y + 3, z) || (!Solid(b, x, y + 3, z) && Solid(b, x, y + 4, z)))) continue;
+                    if (Solid(b, x - 1, y, z) && Solid(b, x + 1, y, z) && !Solid(b, x, y, z - 1) && !Solid(b, x, y, z + 1)) AddProp(props, count, MODEL_SUPPORT, x + 0.5f, y, z + 0.5f, 0);
+                    else if (Solid(b, x, y, z - 1) && Solid(b, x, y, z + 1) && !Solid(b, x - 1, y, z) && !Solid(b, x + 1, y, z)) AddProp(props, count, MODEL_SUPPORT, x + 0.5f, y, z + 0.5f, 1);
+                }
+            for (int k = 0; k < 10; k++)
+                if (FloorAway(b, rng, 0, p, centers))
+                {
+                    int d = WallDir(b, p[0], p[1], p[2]);
+                    if (d >= 0) AddProp(props, count, MODEL_WALL_LANTERN, p[0] + 0.5f + DX(d) * 0.5f, p[1], p[2] + 0.5f + DZ(d) * 0.5f, d);
+                }
+            for (int k = 0; k < 3; k++) if (FloorAway(b, rng, 0, p, centers) && WallDir(b, p[0], p[1], p[2]) >= 0) AddProp(props, count, MODEL_SACKS, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 3; k++) if (FloorAway(b, rng, 0, p, centers) && WallDir(b, p[0], p[1], p[2]) >= 0) AddProp(props, count, MODEL_CRATES, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 6; k++) if (FloorAway(b, rng, 0, p, centers)) AddProp(props, count, MODEL_CRYSTAL_TEAL, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
             // 地底湖：水たまり・光るキノコ・苔・鍾乳石
             for (int k = 0; k < 8; k++)
-                if (FindFloor(b, rng, 1, p))
+                if (FloorAway(b, rng, 1, p, centers))
                 {
                     int r = 1 + MineGen.Range(rng, 3);
                     for (int z = p[2] - r; z <= p[2] + r; z++) for (int x = p[0] - r; x <= p[0] + r; x++)
                         if ((x - p[0]) * (x - p[0]) + (z - p[2]) * (z - p[2]) <= r * r && MineGen.Inside(x, p[1] - 1, z) && !MineGen.IsBorder(x, p[1] - 1, z)
                             && MineGen.IsGround(b[MineGen.Index(x, p[1] - 1, z)]) && !Solid(b, x, p[1], z)) b[MineGen.Index(x, p[1] - 1, z)] = MineGen.WATER;
                 }
-            for (int k = 0; k < 10; k++) if (FindFloor(b, rng, 1, p)) AddProp(props, count, MODEL_MUSHROOM_SMALL, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
-            for (int k = 0; k < 8; k++) if (FindFloor(b, rng, 1, p)) AddProp(props, count, MODEL_GLOW_MOSS, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
-            for (int k = 0; k < 10; k++) if (FindCeiling(b, rng, 1, p)) AddProp(props, count, MODEL_STALACTITE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 10; k++) if (FloorAway(b, rng, 1, p, centers)) AddProp(props, count, MODEL_MUSHROOM_SMALL, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 8; k++) if (FloorAway(b, rng, 1, p, centers)) AddProp(props, count, MODEL_GLOW_MOSS, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 10; k++) if (CeilingAway(b, rng, 1, p, centers)) AddProp(props, count, MODEL_STALACTITE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
             // 熱の層：溶岩の池（まわりは光る岩）・赤い結晶
             for (int k = 0; k < 7; k++)
-                if (FindFloor(b, rng, 2, p))
+                if (FloorAway(b, rng, 2, p, centers))
                 {
                     int r = 1 + MineGen.Range(rng, 3);
                     for (int z = p[2] - r - 1; z <= p[2] + r + 1; z++) for (int x = p[0] - r - 1; x <= p[0] + r + 1; x++)
@@ -353,11 +409,11 @@ namespace BlockWorld
                         b[MineGen.Index(x, y, z)] = d2 <= r * r ? MineGen.LAVA : MineGen.MAGMA;
                     }
                 }
-            for (int k = 0; k < 10; k++) if (FindFloor(b, rng, 2, p)) AddProp(props, count, MODEL_CRYSTAL_RED, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 10; k++) if (FloorAway(b, rng, 2, p, centers)) AddProp(props, count, MODEL_CRYSTAL_RED, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
             // 深淵：紫の結晶の群れ（大小）
-            for (int k = 0; k < 6; k++) if (FindFloor(b, rng, 3, p)) AddProp(props, count, MODEL_CRYSTAL_PURPLE_BIG, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
-            for (int k = 0; k < 12; k++) if (FindFloor(b, rng, 3, p)) AddProp(props, count, MODEL_CRYSTAL_PURPLE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
-            for (int k = 0; k < 8; k++) if (FindCeiling(b, rng, 3, p)) AddProp(props, count, MODEL_STALACTITE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 6; k++) if (FloorAway(b, rng, 3, p, centers)) AddProp(props, count, MODEL_CRYSTAL_PURPLE_BIG, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 12; k++) if (FloorAway(b, rng, 3, p, centers)) AddProp(props, count, MODEL_CRYSTAL_PURPLE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 8; k++) if (CeilingAway(b, rng, 3, p, centers)) AddProp(props, count, MODEL_STALACTITE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
         }
     }
 }

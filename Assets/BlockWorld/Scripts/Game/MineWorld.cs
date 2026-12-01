@@ -32,7 +32,7 @@ namespace BlockWorld
 
         public const int PH_IDLE = 0, PH_LAYERS = 1, PH_WORMS = 2, PH_ROOMS = 3, PH_GRAVEL = 4, PH_VEINS = 5, PH_MESH = 6, PH_READY = 7,
                          PH_STRUCTURES = 8, PH_ATMOSPHERE = 9, PH_PROPS = 10;
-        int[] props, propCount, placed;
+        int[] props, propCount, placed, centers;
         int rank = 1;
         [System.NonSerialized] public int phase;
         int step;
@@ -49,7 +49,7 @@ namespace BlockWorld
             sv = new Vector3[MineMesher.MAX_QUADS * 4]; suv = new Vector2[MineMesher.MAX_QUADS * 4];
             scol = new Color[MineMesher.MAX_QUADS * 4]; stri = new int[MineMesher.MAX_QUADS * 6];
             affected = new int[7];
-            props = new int[MineDeco.MAX_PROPS * MineDeco.PROP_STRIDE]; propCount = new int[1]; placed = new int[MineDeco.STRUCTURES];
+            props = new int[MineDeco.MAX_PROPS * MineDeco.PROP_STRIDE]; propCount = new int[1]; placed = new int[MineDeco.STRUCTURES]; centers = new int[MineDeco.CENTERS_LEN];
             sw = new System.Diagnostics.Stopwatch();
             // 入口に近い区画から作る
             int n = MineGen.CX * MineGen.CY * MineGen.CZ;
@@ -108,8 +108,8 @@ namespace BlockWorld
             if (phase == PH_WORMS) { MineGen.CarveWorm(blocks, rng, step++); if (step >= MineGen.WORMS) { phase = PH_ROOMS; step = 0; } return; }
             if (phase == PH_ROOMS) { MineGen.CarveRoom(blocks, rng); if (++step >= MineGen.ROOMS) { phase = PH_STRUCTURES; step = 0; } return; }
             // 生成物と層の雰囲気（MineGen.GenerateAll と同じ順）
-            if (phase == PH_STRUCTURES) { propCount[0] = 0; MineDeco.PlaceStructures(blocks, rng, rank, props, propCount, placed); phase = PH_ATMOSPHERE; return; }
-            if (phase == PH_ATMOSPHERE) { MineDeco.PlaceAtmosphere(blocks, rng, props, propCount); phase = PH_GRAVEL; step = 0; return; }
+            if (phase == PH_STRUCTURES) { propCount[0] = 0; for (int i = 0; i < centers.Length; i++) centers[i] = 0; MineDeco.PlaceStructures(blocks, rng, rank, props, propCount, placed, centers); phase = PH_ATMOSPHERE; return; }
+            if (phase == PH_ATMOSPHERE) { MineDeco.PlaceAtmosphere(blocks, rng, props, propCount, centers); phase = PH_GRAVEL; step = 0; return; }
             if (phase == PH_GRAVEL) { MineGen.PlaceGravel(blocks, rng); if (++step >= MineGen.GRAVEL_BLOBS) { phase = PH_VEINS; step = 0; } return; }
             if (phase == PH_VEINS) { MineGen.PlaceVein(blocks, rng); if (++step >= MineGen.VEINS) { MineGen.CarveEntry(blocks); phase = PH_MESH; step = 0; } return; }
             if (phase == PH_MESH) { Rebuild(order[step++]); if (step >= order.Length) { phase = PH_PROPS; step = 0; } return; }
