@@ -251,11 +251,10 @@ namespace BlockWorld
                 {
                     if ((x - cx) * (x - cx) + (z - cz) * (z - cz) > r * r) continue;
                     if (!Solid(b, x, fy - 1, z)) continue;   // 床そのものが無い所はそのまま
-                    for (int y = fy - 2; y >= fy - 7 && y > 1; y--)
-                    {
-                        if (!MineGen.Inside(x, y, z) || MineGen.IsBorder(x, y, z) || b[MineGen.Index(x, y, z)] != MineGen.AIR) break;
-                        b[MineGen.Index(x, y, z)] = MineGen.STONE;
-                    }
+                    int ground = -1;                          // 下の空気が 6 段以内で終わる（地面がある）ときだけ埋める（下を通る坑道はふさがない）
+                    for (int y = fy - 2; y >= fy - 8 && y > 1; y--) if (Solid(b, x, y, z)) { ground = y; break; }
+                    if (ground < 0) continue;
+                    for (int y = fy - 2; y > ground; y--) if (MineGen.Inside(x, y, z) && !MineGen.IsBorder(x, y, z)) b[MineGen.Index(x, y, z)] = MineGen.STONE;
                 }
             }
         }

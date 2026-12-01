@@ -61,7 +61,9 @@ namespace BlockWorld
         MaterialPropertyBlock mpb;
         float[] stunUntil, noticeUntil;   // 持ち主：のけぞり・吼えている間は動かない
         float[] reactAt;            // 自分の手元で手ごたえを出した時刻（同期で同じ叩きにもう一度反応しない）
-        bool[] moving;              // 動いているか（同期の位置と表示の差。ヒステリシスつき）
+        bool[] moving;              // 動いているか（同期の位置が最近変わったか）
+        float[] movingUntil; Vector3[] lastSeenPos;
+        bool[] deadLatched;         // その回で一度倒れた（古い同期で生き返って、倒れる動きを 2 回流さない）
         int primedSeed = -1;        // その回の最初の同期を受けたか（受けたら、前の出来事を「今起きた」と思わない）
         // 持ち主だけ
         Vector3[] home, wanderTo;
@@ -97,6 +99,7 @@ namespace BlockWorld
             flashUntil = new float[EnemyMath.SLOTS]; hideAt = new float[EnemyMath.SLOTS]; lastState = new int[EnemyMath.SLOTS]; lastHp = new int[EnemyMath.SLOTS];
             stunUntil = new float[EnemyMath.SLOTS]; noticeUntil = new float[EnemyMath.SLOTS];
             fxFlash = new float[nb]; fxGlow = new float[nb]; reactAt = new float[EnemyMath.SLOTS]; moving = new bool[EnemyMath.SLOTS];
+            movingUntil = new float[EnemyMath.SLOTS]; lastSeenPos = new Vector3[EnemyMath.SLOTS]; deadLatched = new bool[EnemyMath.SLOTS];
             mpb = new MaterialPropertyBlock();
             for (int i = 0; i < EnemyMath.SLOTS; i++) curClip[i] = -1;
             downedId = new int[16]; downedAt = new float[16];
@@ -213,7 +216,7 @@ namespace BlockWorld
         {
             if (curClip == null) return;
             curClip[i] = -1; oneShotUntil[i] = 0f; hitstopUntil[i] = 0f; flashUntil[i] = 0f; hideAt[i] = 0f;
-            lastState[i] = -1; lastHp[i] = -1; reactAt[i] = -10f; moving[i] = false; if (stunUntil != null) { stunUntil[i] = 0f; noticeUntil[i] = 0f; }
+            lastState[i] = -1; lastHp[i] = -1; reactAt[i] = -10f; moving[i] = false; movingUntil[i] = 0f; deadLatched[i] = false; lastSeenPos[i] = pos[i]; if (stunUntil != null) { stunUntil[i] = 0f; noticeUntil[i] = 0f; }
         }
 
         Animator AnimOf(int i) { int v = view[i]; return v >= 0 && animators != null && v < animators.Length ? animators[v] : null; }
@@ -235,7 +238,7 @@ namespace BlockWorld
         /// <summary>叩かれたときの手ごたえ：白く光る・一瞬止まる・のけぞる。</summary>
         void HitReact(int i, bool stop)
         {
-            if (!stop && Time.time - reactAt[i] < 0.4f) return;   // 自分で叩いた分は、もう手元で反応している
+            if (!stop && Time.time - reactAt[i] < 1.0f) return;   // 自分で叩いた分は、もう手元で反応している
             if (stop) reactAt[i] = Time.time;
             flashUntil[i] = Time.time + 0.14f;
             if (stop) hitstopUntil[i] = Time.time + 0.07f;
@@ -252,6 +255,8 @@ namespace BlockWorld
                 int v = view[i];
                 if (v < 0 || info[i] < 0 || bodies[v] == null) continue;
                 int t = TypeOf(info[i]), st = StateOf(info[i]), hp = HpOf(info[i]);
+                if (st == EnemyMath.S_DEAD) deadLatched[i] = true;
+                else if (deadLatched[i]) st = EnemyMath.S_DEAD;   // 古い同期で生き返らない
                 Transform tr = bodies[v];
                 // 状態が変わった：倒れた・吼えた（ハンターが気づいた）
                 if (st != lastState[i])
@@ -282,9 +287,9 @@ namespace BlockWorld
                 tr.localPosition = shown[i];
                 tr.localRotation = Quaternion.Euler(0f, shownYaw[i], 0f);
                 // 速さ：同期の位置との差で「動いているか」を決め（入る 0.15・出る 0.05 ブロック）、動いている間は状態の決まった速さ
-                Vector3 gap = pos[i] - shown[i]; gap.y = 0f;
-                float g = gap.magnitude;
-                if (moving[i] ? g < 0.05f : g > 0.15f) moving[i] = !moving[i];
+                Vector3 dp = pos[i] - lastSeenPos[i]; dp.y = 0f;
+                if (dp.sqrMagnitude > 0.0004f) { movingUntil[i] = now + 0.45f; lastSeenPos[i] = pos[i]; }   // 同期の位置が変わった＝動いている
+                moving[i] = now < movingUntil[i];
                 float speed = !moving[i] ? 0f
                     : t == EnemyMath.NUSHI ? (st == EnemyMath.S_CHASE ? EnemyMath.NushiChaseSpeed(Rank(), run != null && run.FastNushi()) : EnemyMath.NushiWanderSpeed())
                     : (st == EnemyMath.S_CHASE ? EnemyMath.ChaseSpeed(t) : EnemyMath.WanderSpeed(t));

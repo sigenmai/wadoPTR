@@ -89,6 +89,7 @@ namespace BlockWorld.EditorTools
             mgr.bodies = bodies.ToArray(); mgr.animators = anims.ToArray();
             mgr.bodyRenderers = rends.ToArray(); mgr.rendererStart = rStart.ToArray(); mgr.rendererCount = rCount.ToArray();
             mgr.clipLength = clipLen; mgr.clipStride = clipStride;
+            AssetDatabase.SaveAssets();   // コントローラーの状態・引数・クリップを書き出す（しないと空のまま残ることがある）
             mgr.poolStart = starts; mgr.poolCount = counts;
         }
 
