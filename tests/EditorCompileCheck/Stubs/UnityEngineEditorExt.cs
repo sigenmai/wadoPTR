@@ -5,10 +5,8 @@ using System.Collections;
 
 namespace UnityEngine
 {
-    public struct Vector2
+    public partial struct Vector2   // x, y と作り方は UdonCompileCheck/Stubs/BlockWorldStubs.cs
     {
-        public float x, y;
-        public Vector2(float x, float y) { this.x = x; this.y = y; }
         public static Vector2 zero => new Vector2(0f, 0f);
         public static Vector2 one => new Vector2(1f, 1f);
     }
@@ -151,9 +149,8 @@ namespace UnityEngine
         public int direction { get; set; }
     }
 
-    public class MeshCollider : Collider
+    public partial class MeshCollider   // sharedMesh は BlockWorldStubs.cs
     {
-        public Mesh sharedMesh { get; set; }
         public bool convex { get; set; }
     }
 
@@ -162,23 +159,12 @@ namespace UnityEngine
         public bool useGravity { get; set; }
     }
 
-    public sealed class Mesh : Object
+    public partial class Mesh   // vertices・uv・triangles などは BlockWorldStubs.cs
     {
         public Mesh() { }
-        public Vector3[] vertices { get; set; }
         public Vector3[] normals { get; set; }
-        public Vector2[] uv { get; set; }
-        public int[] triangles { get; set; }
         public Bounds bounds { get; set; }
         public bool isReadable => true;
-        public void RecalculateBounds() { }
-        public void RecalculateNormals() { }
-    }
-
-    public sealed class MeshFilter : Component
-    {
-        public Mesh sharedMesh { get; set; }
-        public Mesh mesh { get; set; }
     }
 
     public partial class Renderer

@@ -1,0 +1,329 @@
+using UnityEngine;
+
+namespace BlockWorld
+{
+    /// <summary>
+    /// 鉱山のブロックを作る。Static only (UdonSharp-safe)：ジェネリクス・List・static フィールドを使わない。
+    ///
+    /// ブロックは byte[SX*SY*SZ]、添字 = x + z*SX + y*SX*SZ（y が一番外側なので、同じ高さの 1 枚が連続した範囲になる）。
+    /// y = SY-1 が一番上（入口）、y = 0 が一番深い。
+    ///
+    /// Udon は遅いので、全部のマスを 1 つずつ調べる処理を避ける：
+    ///   1. 層の石は高さの範囲ごとに Array.Copy を倍々にして一気に埋める（FillRange）
+    ///   2. 洞窟は「穴を掘る虫」（Worm）と部屋（Room）で、掘る所だけを触る
+    ///   3. 鉱石は鉱脈（Vein）ごとに数マスだけ置き換える
+    /// どれも 1 回の呼び出しが短い仕事なので、実行側（MinePerfTest）が 1 フレームの時間の予算内で少しずつ呼べる。
+    ///
+    /// 乱数は全員の手元で同じになるよう、自前の xorshift（状態は int[1]）。UnityEngine.Random は使わない。
+    /// </summary>
+    public class MineGen : UdonSharp.UdonSharpBehaviour
+    {
+        // ---- 大きさ ----
+        public const int SX = 64, SY = 128, SZ = 64;
+        public const int CS = 16;                       // 区画の 1 辺
+        public const int CX = SX / CS, CY = SY / CS, CZ = SZ / CS;   // 4 x 8 x 4 = 128 区画
+        public const int LAYER = SX * SZ;               // 高さ 1 枚分のマス数
+
+        // ---- ブロックの番号（0 = 空気）----
+        public const byte AIR = 0;
+        public const byte DIRT = 1;
+        public const byte STONE = 2;
+        public const byte GRAVEL = 3;
+        public const byte HARDSTONE = 4;   // 熱の層
+        public const byte BLACKROCK = 5;   // 深淵
+        public const byte COAL = 6;
+        public const byte COPPER = 7;
+        public const byte IRON = 8;
+        public const byte SILVER = 9;
+        public const byte TEAL = 10;       // 青緑の結晶
+        public const byte GOLD = 11;
+        public const byte RED = 12;        // 赤い結晶
+        public const byte DIAMOND = 13;
+        public const byte RAINBOW = 14;    // 虹色の宝石
+        public const byte PLANKS = 15;     // 古い坑道の板（足場・入口の床）
+        public const int BLOCK_TYPES = 16;
+
+        // ---- 層（深さ = SY-1-y）----
+        public const int DEPTH_LAKE = 32, DEPTH_HEAT = 64, DEPTH_ABYSS = 96;
+
+        // ---- 入口の部屋（一番上の中央）----
+        public const int ENTRY_X = SX / 2, ENTRY_Z = SZ / 2;
+        public const int ENTRY_FLOOR_Y = SY - 7;        // 床の上の空気の一番下
+        public const int ENTRY_HALF = 4, ENTRY_HEIGHT = 5;
+
+        // ---- 量（試作の目安。あとで遊んで調整）----
+        public const int WORMS = 36;            // 穴を掘る虫の数（1 本目は入口から下へ降りる本道）
+        public const int WORM_STEPS = 70;
+        public const int ROOMS = 10;
+        public const int VEINS = 260;
+
+        public static int Index(int x, int y, int z) { return x + z * SX + y * LAYER; }
+
+        public static bool Inside(int x, int y, int z)
+        {
+            return x >= 0 && x < SX && y >= 0 && y < SY && z >= 0 && z < SZ;
+        }
+
+        /// <summary>外枠（掘れない壁）。一番外の 1 マスと、一番深い床。</summary>
+        public static bool IsBorder(int x, int y, int z)
+        {
+            return x <= 0 || x >= SX - 1 || z <= 0 || z >= SZ - 1 || y <= 0 || y >= SY - 1;
+        }
+
+        public static int DepthOf(int y) { return SY - 1 - y; }
+
+        // ------------------------------------------------------------------
+        // 乱数（xorshift32、状態は rng[0]）
+        // ------------------------------------------------------------------
+
+        public static void Seed(int[] rng, int seed)
+        {
+            int s = seed ^ 0x5DEECE6;
+            if (s == 0) s = 0x2545F491;
+            rng[0] = s;
+            for (int i = 0; i < 4; i++) Next(rng);
+        }
+
+        public static int Next(int[] rng)
+        {
+            int x = rng[0];
+            x ^= x << 13;
+            x ^= (x >> 17) & 0x7FFF;   // 論理シフト（符号を引き継がない）
+            x ^= x << 5;
+            rng[0] = x;
+            return x & 0x7FFFFFFF;
+        }
+
+        /// <summary>0 以上 max 未満。</summary>
+        public static int Range(int[] rng, int max) { return max <= 0 ? 0 : Next(rng) % max; }
+
+        /// <summary>0 以上 1 未満。</summary>
+        public static float Value(int[] rng) { return (Next(rng) & 0xFFFFFF) / 16777216f; }
+
+        // ------------------------------------------------------------------
+        // 1. 層を埋める
+        // ------------------------------------------------------------------
+
+        /// <summary>b[start .. start+len) を v で埋める（Array.Copy を倍々に）。</summary>
+        public static void FillRange(byte[] b, int start, int len, byte v)
+        {
+            if (len <= 0) return;
+            b[start] = v;
+            int filled = 1;
+            while (filled < len)
+            {
+                int n = filled;
+                if (n > len - filled) n = len - filled;
+                System.Array.Copy(b, start, b, start + filled, n);
+                filled += n;
+            }
+        }
+
+        /// <summary>深さごとの地の石。</summary>
+        public static byte GroundAt(int depth)
+        {
+            if (depth < 3) return DIRT;
+            if (depth < DEPTH_HEAT) return STONE;
+            if (depth < DEPTH_ABYSS) return HARDSTONE;
+            return BLACKROCK;
+        }
+
+        /// <summary>鉱山全体を層の石で埋める（高さ 1 枚ずつの連続した範囲を Array.Copy で）。</summary>
+        public static void FillLayers(byte[] b)
+        {
+            int y = 0;
+            while (y < SY)
+            {
+                byte v = GroundAt(DepthOf(y));
+                int y1 = y + 1;
+                while (y1 < SY && GroundAt(DepthOf(y1)) == v) y1++;
+                FillRange(b, y * LAYER, (y1 - y) * LAYER, v);
+                y = y1;
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // 2. 洞窟を掘る
+        // ------------------------------------------------------------------
+
+        /// <summary>中心 (cx,cy,cz)、半径 r の球を空気にする（外枠は残す）。掘ったマスの数を返す。</summary>
+        public static int CarveSphere(byte[] b, float cx, float cy, float cz, float r)
+        {
+            int x0 = Mathf.FloorToInt(cx - r), x1 = Mathf.CeilToInt(cx + r);
+            int y0 = Mathf.FloorToInt(cy - r), y1 = Mathf.CeilToInt(cy + r);
+            int z0 = Mathf.FloorToInt(cz - r), z1 = Mathf.CeilToInt(cz + r);
+            if (x0 < 1) x0 = 1; if (x1 > SX - 2) x1 = SX - 2;
+            if (y0 < 1) y0 = 1; if (y1 > SY - 2) y1 = SY - 2;
+            if (z0 < 1) z0 = 1; if (z1 > SZ - 2) z1 = SZ - 2;
+            float rr = r * r;
+            int n = 0;
+            for (int y = y0; y <= y1; y++)
+            {
+                float dy = y + 0.5f - cy;
+                for (int z = z0; z <= z1; z++)
+                {
+                    float dz = z + 0.5f - cz;
+                    float dyz = dy * dy + dz * dz;
+                    if (dyz > rr) continue;
+                    int row = z * SX + y * LAYER;
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        float dx = x + 0.5f - cx;
+                        if (dx * dx + dyz > rr) continue;
+                        if (b[row + x] != AIR) { b[row + x] = AIR; n++; }
+                    }
+                }
+            }
+            return n;
+        }
+
+        /// <summary>入口の部屋：一番上の中央に床が板の部屋。</summary>
+        public static void CarveEntry(byte[] b)
+        {
+            for (int y = ENTRY_FLOOR_Y; y < ENTRY_FLOOR_Y + ENTRY_HEIGHT; y++)
+                for (int z = ENTRY_Z - ENTRY_HALF; z <= ENTRY_Z + ENTRY_HALF; z++)
+                    for (int x = ENTRY_X - ENTRY_HALF; x <= ENTRY_X + ENTRY_HALF; x++)
+                        b[Index(x, y, z)] = AIR;
+            for (int z = ENTRY_Z - ENTRY_HALF; z <= ENTRY_Z + ENTRY_HALF; z++)
+                for (int x = ENTRY_X - ENTRY_HALF; x <= ENTRY_X + ENTRY_HALF; x++)
+                    b[Index(x, ENTRY_FLOOR_Y - 1, z)] = PLANKS;
+        }
+
+        /// <summary>
+        /// 穴を掘る虫を 1 本。i = 0 は入口から下へ降りる本道（下向きに寄せ、長め）。
+        /// 向きを少しずつ曲げながら進み、通った所を球で掘る。掘ったマスの数を返す。
+        /// </summary>
+        public static int CarveWorm(byte[] b, int[] rng, int i)
+        {
+            float x, y, z, yaw, pitch;
+            int steps = WORM_STEPS;
+            if (i == 0)
+            {
+                x = ENTRY_X + 0.5f; y = ENTRY_FLOOR_Y + 1f; z = ENTRY_Z + ENTRY_HALF + 1.5f;
+                yaw = 0f; pitch = -0.55f;
+                steps = WORM_STEPS * 3;
+            }
+            else
+            {
+                x = 4 + Range(rng, SX - 8); y = 4 + Range(rng, SY - 12); z = 4 + Range(rng, SZ - 8);
+                yaw = Value(rng) * 6.2831853f; pitch = (Value(rng) - 0.5f) * 0.8f;
+            }
+            int n = 0;
+            for (int s = 0; s < steps; s++)
+            {
+                float r = 1.4f + Value(rng) * 1.3f;
+                if (Range(rng, 40) == 0) r += 1.5f;          // ときどき膨らむ
+                n += CarveSphere(b, x, y, z, r);
+                yaw += (Value(rng) - 0.5f) * 0.7f;
+                pitch += (Value(rng) - 0.5f) * 0.35f;
+                if (i == 0) { if (pitch > -0.35f) pitch = -0.35f; if (pitch < -0.8f) pitch = -0.8f; }
+                else { if (pitch > 0.6f) pitch = 0.6f; if (pitch < -0.6f) pitch = -0.6f; }
+                float cp = Mathf.Cos(pitch);
+                x += Mathf.Cos(yaw) * cp; z += Mathf.Sin(yaw) * cp; y += Mathf.Sin(pitch);
+                // 外へ出そうになったら向きを返す
+                if (x < 4 || x > SX - 5) { yaw = 3.1415927f - yaw; x = Mathf.Clamp(x, 4, SX - 5); }
+                if (z < 4 || z > SZ - 5) { yaw = -yaw; z = Mathf.Clamp(z, 4, SZ - 5); }
+                if (y < 4) { pitch = Mathf.Abs(pitch); y = 4; if (i == 0) break; }
+                if (y > SY - 9) { pitch = -Mathf.Abs(pitch); y = SY - 9; }
+            }
+            return n;
+        }
+
+        /// <summary>大きな空洞（つぶれた球）を 1 つ。</summary>
+        public static int CarveRoom(byte[] b, int[] rng)
+        {
+            float cx = 10 + Range(rng, SX - 20), cy = 8 + Range(rng, SY - 24), cz = 10 + Range(rng, SZ - 20);
+            float r = 4f + Value(rng) * 3.5f;
+            int n = 0;
+            // 横長に見せるため、少しずつずらした球を 3 つ重ねる
+            for (int k = 0; k < 3; k++)
+                n += CarveSphere(b, cx + (k - 1) * r * 0.6f, cy + (Value(rng) - 0.5f), cz + (Value(rng) - 0.5f) * r * 0.5f, r);
+            return n;
+        }
+
+        // ------------------------------------------------------------------
+        // 3. 鉱石
+        // ------------------------------------------------------------------
+
+        /// <summary>深さと乱数から鉱石の種類（設計書「2. 鉱山」の層の表）。</summary>
+        public static byte OreFor(int depth, int roll)
+        {
+            // roll は 0..99
+            if (depth < DEPTH_LAKE) return roll < 60 ? COAL : COPPER;
+            if (depth < DEPTH_HEAT) return roll < 45 ? IRON : roll < 80 ? SILVER : TEAL;
+            if (depth < DEPTH_ABYSS) return roll < 65 ? GOLD : RED;
+            return roll < 80 ? DIAMOND : RAINBOW;
+        }
+
+        /// <summary>鉱脈の長さ（珍しい鉱石ほど短い）。</summary>
+        public static int VeinLength(byte ore)
+        {
+            if (ore == COAL) return 7;
+            if (ore == COPPER || ore == IRON) return 6;
+            if (ore == SILVER || ore == TEAL || ore == GOLD) return 4;
+            if (ore == RED || ore == DIAMOND) return 3;
+            return 1;   // RAINBOW
+        }
+
+        /// <summary>地の石だけを置き換える（空気・板・ほかの鉱石は触らない）。</summary>
+        public static bool IsGround(byte v) { return v == DIRT || v == STONE || v == HARDSTONE || v == BLACKROCK || v == GRAVEL; }
+
+        /// <summary>鉱脈を 1 つ。置いた鉱石の数を返す。</summary>
+        public static int PlaceVein(byte[] b, int[] rng)
+        {
+            int x = 1 + Range(rng, SX - 2), y = 1 + Range(rng, SY - 6), z = 1 + Range(rng, SZ - 2);
+            byte ore = OreFor(DepthOf(y), Range(rng, 100));
+            int len = VeinLength(ore);
+            int n = 0;
+            for (int k = 0; k < len; k++)
+            {
+                if (!IsBorder(x, y, z))
+                {
+                    int i = Index(x, y, z);
+                    if (IsGround(b[i])) { b[i] = ore; n++; }
+                }
+                int d = Range(rng, 6);
+                if (d == 0) x++; else if (d == 1) x--; else if (d == 2) y++; else if (d == 3) y--; else if (d == 4) z++; else z--;
+            }
+            return n;
+        }
+
+        /// <summary>地の石の中に砂利のかたまり（地底湖の層の雰囲気）。</summary>
+        public static void PlaceGravel(byte[] b, int[] rng)
+        {
+            float cx = 2 + Range(rng, SX - 4), cy = SY - 1 - DEPTH_LAKE - Range(rng, DEPTH_HEAT - DEPTH_LAKE), cz = 2 + Range(rng, SZ - 4);
+            float r = 1.5f + Value(rng) * 1.5f;
+            int x0 = Mathf.FloorToInt(cx - r), x1 = Mathf.CeilToInt(cx + r);
+            int y0 = Mathf.FloorToInt(cy - r), y1 = Mathf.CeilToInt(cy + r);
+            int z0 = Mathf.FloorToInt(cz - r), z1 = Mathf.CeilToInt(cz + r);
+            for (int y = y0; y <= y1; y++)
+                for (int z = z0; z <= z1; z++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        if (!Inside(x, y, z) || IsBorder(x, y, z)) continue;
+                        float dx = x + 0.5f - cx, dy = y + 0.5f - cy, dz = z + 0.5f - cz;
+                        if (dx * dx + dy * dy + dz * dz > r * r) continue;
+                        int i = Index(x, y, z);
+                        if (b[i] == STONE) b[i] = GRAVEL;
+                    }
+        }
+
+        // ------------------------------------------------------------------
+        // まとめて（テストとエディタ用。Udon では MinePerfTest が少しずつ呼ぶ）
+        // ------------------------------------------------------------------
+
+        public const int GRAVEL_BLOBS = 40;
+
+        public static void GenerateAll(byte[] b, int seed)
+        {
+            int[] rng = new int[1];
+            Seed(rng, seed);
+            FillLayers(b);
+            CarveEntry(b);
+            for (int i = 0; i < WORMS; i++) CarveWorm(b, rng, i);
+            for (int i = 0; i < ROOMS; i++) CarveRoom(b, rng);
+            for (int i = 0; i < GRAVEL_BLOBS; i++) PlaceGravel(b, rng);
+            for (int i = 0; i < VEINS; i++) PlaceVein(b, rng);
+        }
+    }
+}

@@ -1,0 +1,44 @@
+// BlockWorld（鉱山の試作）が使う API のスタブ。既存のスタブ（partial）に足す。
+namespace UnityEngine
+{
+    public partial struct Vector2
+    {
+        public float x, y;
+        public Vector2(float x, float y) { this.x = x; this.y = y; }
+    }
+
+    public partial class Mesh : Object
+    {
+        public Vector3[] vertices { get; set; }
+        public Vector2[] uv { get; set; }
+        public Color[] colors { get; set; }
+        public int[] triangles { get; set; }
+        public void Clear() { }
+        public void RecalculateNormals() { }
+        public void RecalculateBounds() { }
+    }
+
+    public partial class MeshFilter : Component
+    {
+        public Mesh mesh { get; set; }
+        public Mesh sharedMesh { get; set; }
+    }
+
+    public partial class MeshCollider : Collider
+    {
+        public Mesh sharedMesh { get; set; }
+    }
+
+    public static partial class Time
+    {
+        public static float realtimeSinceStartup => 0f;
+    }
+}
+
+namespace UdonSharp
+{
+    public abstract partial class UdonSharpBehaviour
+    {
+        public virtual void PostLateUpdate() { }
+    }
+}

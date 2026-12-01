@@ -1,7 +1,7 @@
 {
  "tile": 16,
- "cols": 4,
- "rows": 4,
+ "cols": 8,
+ "rows": 8,
  "tiles": {
   "grass_top": [
    0,
@@ -20,51 +20,91 @@
    0
   ],
   "cobble": [
-   0,
-   1
+   4,
+   0
   ],
   "sand": [
-   1,
-   1
+   5,
+   0
   ],
   "log_side": [
-   2,
-   1
+   6,
+   0
   ],
   "log_top": [
-   3,
-   1
+   7,
+   0
   ],
   "planks": [
    0,
-   2
+   1
   ],
   "leaves": [
    1,
-   2
+   1
   ],
   "water": [
    2,
-   2
+   1
   ],
   "brick": [
    3,
-   2
+   1
   ],
   "snow": [
+   4,
+   1
+  ],
+  "gravel": [
+   5,
+   1
+  ],
+  "glass": [
+   6,
+   1
+  ],
+  "ore": [
+   7,
+   1
+  ],
+  "hardstone": [
+   0,
+   2
+  ],
+  "blackrock": [
+   1,
+   2
+  ],
+  "coal_ore": [
+   2,
+   2
+  ],
+  "copper_ore": [
+   3,
+   2
+  ],
+  "iron_ore": [
+   4,
+   2
+  ],
+  "silver_ore": [
+   5,
+   2
+  ],
+  "gold_ore": [
+   6,
+   2
+  ],
+  "red_ore": [
+   7,
+   2
+  ],
+  "diamond_ore": [
    0,
    3
   ],
-  "gravel": [
+  "rainbow_ore": [
    1,
-   3
-  ],
-  "glass": [
-   2,
-   3
-  ],
-  "ore": [
-   3,
    3
   ]
  },

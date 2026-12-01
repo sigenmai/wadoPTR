@@ -98,7 +98,7 @@ def t_grass_side(rng):
         img[d, x, :3] = P_GRASS[0]       # 帯の下に濃い一列
     return img
 
-def t_stone(rng):
+def t_stone(rng, pal=None):
     v = smooth_noise(rng, 4) * 0.5 + noise(rng) * 0.5
     idx = quant(v, 5)
     idx = np.clip(idx, 1, 3)
@@ -109,7 +109,7 @@ def t_stone(rng):
             idx[(y + k) % N, (x + (k // 2) * (1 if rng.random() < .5 else -1)) % N] = 0
     for _ in range(5):
         x, y = rng.integers(0, N, 2); idx[y, x] = 4
-    return paint(idx, P_STONE)
+    return paint(idx, P_STONE if pal is None else pal)
 
 def t_cobble(rng):
     # ボロノイで丸い石を並べる
@@ -281,11 +281,70 @@ def t_clay(rng):
         idx[y, :] = np.minimum(idx[y, :], 1)
     return paint(idx, P_CLAY)
 
+# ---- 鉱山用（鉱石と深い層の石）。鉱石は石の上に、鉱石ごとの形と色の粒を乗せる ----
+P_HARD  = ramp('#4a4d57', '#585b66', '#676a76', '#777a86', '#888b97')   # 熱の層の硬い石
+P_BLACK = ramp('#1f1d26', '#28252f', '#312e3a', '#3b3745', '#474253')   # 深淵の黒い岩
+P_COAL  = ramp('#1b1b1f', '#2a2a30', '#3d3d45')
+P_COPPER= ramp('#9a4f2a', '#c96f3c', '#eb9a62')
+P_IRON  = ramp('#8a6d5a', '#b8957e', '#dcc0ab')
+P_SILVER= ramp('#9aa3b0', '#c8d0db', '#f4f8ff')
+P_GOLD  = ramp('#b9851c', '#e6b42f', '#ffe27a')
+P_DIAM  = ramp('#3fb7d9', '#7fe0f5', '#e2fbff')
+P_RED   = ramp('#a3242e', '#e04a4a', '#ff9c8a')
+P_RAIN  = [ramp('#e0475b', '#ff8a8a', '#ffd0d0'), ramp('#e0b347', '#ffe08a', '#fff5cf'),
+           ramp('#47c26a', '#8af0a5', '#d6ffe0'), ramp('#4774e0', '#8ab0ff', '#d6e3ff'),
+           ramp('#9a47e0', '#c88aff', '#efd6ff')]
+
+def ore_on(base, rng, pal, style):
+    img = base.copy()
+    def put(x, y, c): img[y % N, x % N, :3] = c
+    if style == 'flecks':          # 石炭：角ばった黒いかけら
+        for _ in range(6):
+            x, y = rng.integers(1, 14, 2)
+            for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)): put(x + dx, y + dy, pal[0])
+            put(x, y, pal[2]); put(x + 2, y + 1, pal[1])
+    elif style == 'nugget':        # 銅・鉄・金：丸い粒（左上が光り、右下が影）
+        for _ in range(5):
+            x, y = rng.integers(1, 14, 2)
+            for dx, dy in ((1, 0), (0, 1), (1, 1), (2, 1), (1, 2)): put(x + dx, y + dy, pal[1])
+            put(x + 1, y + 1, pal[2]); put(x + 1, y, pal[2]); put(x + 2, y + 2, pal[0]); put(x + 1, y + 3, P_STONE[0])
+    elif style == 'vein':          # 銀：細い筋
+        for _ in range(3):
+            x, y = rng.integers(0, N, 2)
+            for k in range(5):
+                put(x + k, y + (k // 2), pal[1]); put(x + k, y + (k // 2) - 1, pal[2] if k % 2 else pal[1])
+                put(x + k, y + (k // 2) + 1, pal[0])
+    elif style == 'gem':           # ダイヤ・赤い結晶：ひし形の宝石
+        for _ in range(4):
+            x, y = rng.integers(2, 13, 2)
+            for dx, dy, c in ((0, -1, 2), (-1, 0, 1), (0, 0, 2), (1, 0, 1), (0, 1, 0)): put(x + dx, y + dy, pal[c])
+            put(x + 1, y + 1, P_STONE[0])
+    elif style == 'rainbow':       # 虹色の宝石：色ちがいのひし形
+        for i in range(5):
+            x, y = 2 + (i * 5) % 13, 2 + (i * 7) % 12
+            q = P_RAIN[i]
+            for dx, dy, c in ((0, -1, 2), (-1, 0, 1), (0, 0, 2), (1, 0, 1), (0, 1, 0)): put(x + dx, y + dy, q[c])
+    return img
+
+def t_hardstone(rng): return t_stone(rng, P_HARD)
+def t_blackrock(rng): return t_stone(rng, P_BLACK)
+def mk_ore(pal, style, base='stone'):
+    def f(rng):
+        b = t_stone(rng, {'stone': None, 'hard': P_HARD, 'black': P_BLACK}[base])
+        return ore_on(b, rng, pal, style)
+    return f
+
 BLOCKS = [
     ('grass_top', t_grass_top), ('grass_side', t_grass_side), ('dirt', t_dirt), ('stone', t_stone),
     ('cobble', t_cobble), ('sand', t_sand), ('log_side', t_log_side), ('log_top', t_log_top),
     ('planks', t_planks), ('leaves', t_leaves), ('water', t_water), ('brick', t_brick),
     ('snow', t_snow), ('gravel', t_gravel), ('glass', t_glass), ('ore', t_ore),
+    # ここから鉱山用（後ろに足すだけにして、上の 16 枚の絵と並びは変えない）
+    ('hardstone', t_hardstone), ('blackrock', t_blackrock),
+    ('coal_ore', mk_ore(P_COAL, 'flecks')), ('copper_ore', mk_ore(P_COPPER, 'nugget')),
+    ('iron_ore', mk_ore(P_IRON, 'nugget')), ('silver_ore', mk_ore(P_SILVER, 'vein')),
+    ('gold_ore', mk_ore(P_GOLD, 'nugget', 'hard')), ('red_ore', mk_ore(P_RED, 'gem', 'hard')),
+    ('diamond_ore', mk_ore(P_DIAM, 'gem', 'black')), ('rainbow_ore', mk_ore(None, 'rainbow', 'black')),
 ]
 # 1 つのブロックの面ごとの割り当て（top, side, bottom）
 FACES = {
@@ -303,7 +362,7 @@ def main():
         rng = np.random.default_rng(1000 + i * 17)
         tex[name] = fn(rng)
         Image.fromarray(tex[name], 'RGBA').save(os.path.join(out, name + '.png'))
-    cols = 4
+    cols = 8                                   # 8x8 = 64 枚まで入る 128x128 のアトラス（MineMesher.ATLAS_COLS と同じ）
     atlas = np.zeros((N * cols, N * cols, 4), np.uint8)
     layout = {}
     for i, (name, _) in enumerate(BLOCKS):
