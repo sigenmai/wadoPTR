@@ -41,7 +41,9 @@ namespace BlockWorld
             int st = world.StructureAt(pos3[0], pos3[1], pos3[2]);
             bool first = st >= 0 && (state.runChestIn & (1 << st)) == 0;
             if (st >= 0) state.runChestIn |= 1 << st;
-            LootMath.Roll(world.currentSeed, pos3[0], pos3[1], pos3[2], rank, st, first, roll);
+            int[] ev = new int[4];
+            int ne = RunRules.DrawEvents(world.currentSeed, rank, ev);
+            LootMath.Roll(world.currentSeed, pos3[0], pos3[1], pos3[2], rank, st, first, MineEvents.Mask(ev, ne), roll);
             opened = true;
             DisableInteractive = true;
             state.AddMoney(roll[0]);

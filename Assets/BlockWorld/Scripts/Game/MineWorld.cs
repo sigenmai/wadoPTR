@@ -31,7 +31,7 @@ namespace BlockWorld
         System.Diagnostics.Stopwatch sw;
 
         public const int PH_IDLE = 0, PH_LAYERS = 1, PH_WORMS = 2, PH_ROOMS = 3, PH_GRAVEL = 4, PH_VEINS = 5, PH_MESH = 6, PH_READY = 7,
-                         PH_STRUCTURES = 8, PH_ATMOSPHERE = 9, PH_PROPS = 10;
+                         PH_STRUCTURES = 8, PH_ATMOSPHERE = 9, PH_PROPS = 10, PH_EVENTS = 11;
         int[] props, propCount, placed, centers;
         int rank = 1;
         [System.NonSerialized] public int phase;
@@ -89,6 +89,7 @@ namespace BlockWorld
         {
             if (phase == PH_READY) return 1f;
             if (phase == PH_PROPS) return 0.99f;
+            if (phase == PH_EVENTS) return 0.2f;
             if (phase >= PH_STRUCTURES) return 0.12f;
             if (phase < PH_MESH) return 0.2f * phase / PH_MESH;
             return 0.2f + 0.8f * step / (float)order.Length;
@@ -111,7 +112,15 @@ namespace BlockWorld
             if (phase == PH_STRUCTURES) { propCount[0] = 0; for (int i = 0; i < centers.Length; i++) centers[i] = 0; MineDeco.PlaceStructures(blocks, rng, rank, props, propCount, placed, centers); phase = PH_ATMOSPHERE; return; }
             if (phase == PH_ATMOSPHERE) { MineDeco.PlaceAtmosphere(blocks, rng, props, propCount, centers); phase = PH_GRAVEL; step = 0; return; }
             if (phase == PH_GRAVEL) { MineGen.PlaceGravel(blocks, rng); if (++step >= MineGen.GRAVEL_BLOBS) { phase = PH_VEINS; step = 0; } return; }
-            if (phase == PH_VEINS) { MineGen.PlaceVein(blocks, rng); if (++step >= MineGen.VEINS) { MineGen.CarveEntry(blocks); phase = PH_MESH; step = 0; } return; }
+            if (phase == PH_VEINS) { MineGen.PlaceVein(blocks, rng); if (++step >= MineGen.VEINS) { phase = PH_EVENTS; step = 0; } return; }
+            if (phase == PH_EVENTS)
+            {
+                int[] ev = new int[4];
+                int ne = RunRules.DrawEvents(currentSeed, rank, ev);
+                MineEvents.Apply(blocks, rng, rank, ev, ne, MineEvents.BestOre(PlayerState.Today()), props, propCount, placed, centers);
+                MineGen.CarveEntry(blocks);
+                phase = PH_MESH; step = 0; return;
+            }
             if (phase == PH_MESH) { Rebuild(order[step++]); if (step >= order.Length) { phase = PH_PROPS; step = 0; } return; }
             if (phase == PH_PROPS) { ShowProps(); phase = PH_READY; }
         }

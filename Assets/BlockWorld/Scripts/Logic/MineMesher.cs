@@ -88,6 +88,7 @@ namespace BlockWorld
             if (block == MineGen.POLISHED) return 29;  // polished_stone
             if (block == MineGen.BONE) return 57;      // bone
             if (block == MineGen.SILK) return 58;      // silk
+            if (block == MineGen.STAR) return 59;      // star_iron
             return 3;
         }
 

@@ -361,10 +361,26 @@ def t_silk(rng):
             if 0 <= y2 < N and (t % 2 == 0): idx[y2, x2] = 2
     return paint(idx, pal)
 
-LOBBY_BLOCKS += [('bone', t_bone), ('silk', t_silk)]   # MineMesher.TileOf の 57・58
+def t_star_iron(rng):
+    """星の鉄（流れ星の穴）：黒い焦げた岩に、青白く光る金属の筋と星形のきらめき。"""
+    pal = ramp('#1c1a24', '#26232f', '#302c3a', '#3a3546')
+    img = paint(speck(rng, 0, 3, 0.7), pal)
+    met = ramp('#6a8ac8', '#9ac0ff', '#e0f0ff')
+    for _ in range(3):
+        y, x = int(rng.integers(0, N)), int(rng.integers(0, N))
+        for k in range(int(rng.integers(4, 8))):
+            img[(y + k // 3) % N, (x + k) % N, :3] = met[1]
+    for _ in range(3):
+        y, x = int(rng.integers(2, N - 2)), int(rng.integers(2, N - 2))
+        img[y, x, :3] = met[2]
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)): img[y + dy, x + dx, :3] = met[1]
+    return img
+
+LOBBY_BLOCKS += [('bone', t_bone), ('silk', t_silk), ('star_iron', t_star_iron)]   # MineMesher.TileOf の 57・58・59
 
 EMISSIVE = {
     'magma': lambda img: (img[..., 0].astype(int) > 180) & (img[..., 1].astype(int) > 80),
+    'star_iron': lambda img: img[..., 2].astype(int) > 180,
     'lava': lambda img: np.ones(img.shape[:2], bool),
     'furnace_front': _hot,
     'lantern': _hot,

@@ -20,7 +20,7 @@ namespace BlockWorld
             {
                 case MineGen.COAL: return 5; case MineGen.COPPER: return 10; case MineGen.IRON: return 20; case MineGen.SILVER: return 30;
                 case MineGen.TEAL: return 45; case MineGen.GOLD: return 80; case MineGen.RED: return 120; case MineGen.DIAMOND: return 250;
-                case MineGen.RAINBOW: return 400;
+                case MineGen.RAINBOW: return 400; case MineGen.STAR: return 600;
             }
             return 0;
         }
@@ -35,7 +35,7 @@ namespace BlockWorld
                 case MineGen.GOLD: return 0.5f;
                 case MineGen.TEAL: case MineGen.RED: return 0.7f;
                 case MineGen.DIAMOND: return 0.75f;
-                case MineGen.RAINBOW: return 0.9f;
+                case MineGen.RAINBOW: case MineGen.STAR: return 0.9f;
             }
             return 1f;
         }
@@ -49,7 +49,7 @@ namespace BlockWorld
                 case MineGen.GOLD: return 2.0f;
                 case MineGen.TEAL: case MineGen.RED: return 1.4f;
                 case MineGen.DIAMOND: return 1.5f;
-                case MineGen.RAINBOW: return 1.2f;
+                case MineGen.RAINBOW: case MineGen.STAR: return 1.2f;
             }
             return 1f;
         }

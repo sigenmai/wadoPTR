@@ -62,13 +62,17 @@ namespace BlockWorld
                          // 特大
                          ST_EMPIRE = 10, ST_TEMPLE = 11, ST_SPIDER_NEST = 12, ST_CATHEDRAL = 13, ST_SUNKEN = 14,
                          // 大
-                         ST_FORGE = 15, ST_LAVAFALL = 16, ST_BONES = 17, ST_CATACOMB = 18, ST_FORTRESS = 19, ST_CANYON = 20;
-        public const int STRUCTURES = 21;
+                         ST_FORGE = 15, ST_LAVAFALL = 16, ST_BONES = 17, ST_CATACOMB = 18, ST_FORTRESS = 19, ST_CANYON = 20,
+                         // イベントのときだけ（ランダムには出ない）
+                         ST_NUSHI_DEN = 21;
+        public const int STRUCTURES = 22;
+        public const int RANDOM_STRUCTURES = 21;   // ランダムに出る生成物の数（ST_NUSHI_DEN より前）
         public const int SIZE_SMALL = 0, SIZE_MEDIUM = 1, SIZE_LARGE = 2, SIZE_HUGE = 3;
 
         public static int SizeOf(int st)
         {
             if (st >= ST_EMPIRE && st <= ST_SUNKEN) return SIZE_HUGE;
+            if (st == ST_NUSHI_DEN) return SIZE_MEDIUM;
             if (st >= ST_FORGE) return SIZE_LARGE;
             return st == ST_CAMP || st == ST_VAULT || st == ST_SHAFT || st == ST_MUSHROOM || st == ST_GEODE || st == ST_ALTAR ? SIZE_MEDIUM : SIZE_SMALL;
         }
@@ -86,7 +90,7 @@ namespace BlockWorld
         {
             switch (st)
             {
-                case ST_EMPIRE: case ST_CATHEDRAL: return 4;
+                case ST_EMPIRE: case ST_CATHEDRAL: case ST_NUSHI_DEN: return 4;
                 case ST_TEMPLE: case ST_SPIDER_NEST: case ST_FORTRESS: return 3;
                 case ST_SUNKEN: case ST_FORGE: case ST_BONES: case ST_VAULT: return 2;
                 case ST_LAVAFALL: case ST_CATACOMB: case ST_CANYON: case ST_MUSHROOM: case ST_GEODE: case ST_ALTAR: case ST_SPRING: return 1;
@@ -101,7 +105,7 @@ namespace BlockWorld
             {
                 case ST_EMPIRE: return 17; case ST_TEMPLE: return 16; case ST_SPIDER_NEST: return 14; case ST_CATHEDRAL: return 13; case ST_SUNKEN: return 15;
                 case ST_FORGE: return 8; case ST_LAVAFALL: return 10; case ST_BONES: return 12; case ST_CATACOMB: return 10; case ST_FORTRESS: return 12; case ST_CANYON: return 13;
-                case ST_SHAFT: return 9; case ST_OLD_CART: return 5;
+                case ST_SHAFT: return 9; case ST_OLD_CART: return 5; case ST_NUSHI_DEN: return 8;
             }
             return IsMedium(st) ? 5 : 3;
         }
@@ -122,7 +126,7 @@ namespace BlockWorld
             {
                 case ST_MUSHROOM: case ST_SPRING: case ST_WEBS: case ST_GEODE: case ST_TEMPLE: case ST_SPIDER_NEST: case ST_SUNKEN: case ST_BONES: return 1;
                 case ST_ALTAR: case ST_EMPIRE: case ST_FORGE: case ST_LAVAFALL: case ST_FORTRESS: return 2;
-                case ST_CATHEDRAL: return 3;
+                case ST_CATHEDRAL: case ST_NUSHI_DEN: return 3;
             }
             return 0;
         }
@@ -144,7 +148,7 @@ namespace BlockWorld
                 case 5: return "光るキノコの森"; case 6: return "クモの巣だまり"; case 7: return "結晶の晶洞"; case 8: return "祭壇の間"; case 9: return "光る苔の泉";
                 case 10: return "地下帝国の都"; case 11: return "古代寺院"; case 12: return "巨大クモの巣窟"; case 13: return "結晶の大聖堂"; case 14: return "沈んだ地底村";
                 case 15: return "鍛冶場の跡"; case 16: return "溶岩の滝の大空洞"; case 17: return "巨大な骨の谷"; case 18: return "地下墓地"; case 19: return "地底の砦";
-                case 20: return "吊り橋の大峡谷";
+                case 20: return "吊り橋の大峡谷"; case 21: return "ヌシの寝床";
             }
             return "";
         }
@@ -165,7 +169,7 @@ namespace BlockWorld
         }
 
         // ---- ブロックの道具 ----
-        static int YForLayer(int[] rng, int layer)
+        public static int YForLayer(int[] rng, int layer)
         {
             int dTop = layer * 32 + 4, dBot = layer * 32 + 28;
             int depth = dTop + MineGen.Range(rng, dBot - dTop);
@@ -176,7 +180,7 @@ namespace BlockWorld
 
         static int LayerOfY(int y) { int d = MineGen.DepthOf(y) / 32; return d > 3 ? 3 : d; }
 
-        static void FillBox(byte[] b, int x0, int y0, int z0, int x1, int y1, int z1, byte v)
+        public static void FillBox(byte[] b, int x0, int y0, int z0, int x1, int y1, int z1, byte v)
         {
             for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++)
                 if (MineGen.Inside(x, y, z) && !MineGen.IsBorder(x, y, z)) b[MineGen.Index(x, y, z)] = v;
@@ -194,7 +198,7 @@ namespace BlockWorld
             return -1;
         }
 
-        static bool Solid(byte[] b, int x, int y, int z) { return !MineGen.Inside(x, y, z) || b[MineGen.Index(x, y, z)] != MineGen.AIR; }
+        public static bool Solid(byte[] b, int x, int y, int z) { return !MineGen.Inside(x, y, z) || b[MineGen.Index(x, y, z)] != MineGen.AIR; }
 
         /// <summary>床（下がブロックで、その上が空気）を探す。見つかれば out3 に (x, y=空気の高さ, z) と true。</summary>
         public static bool FindFloor(byte[] b, int[] rng, int layer, int[] out3)
@@ -309,9 +313,9 @@ namespace BlockWorld
         static int PickWeighted(int[] rng, int rank, int size)
         {
             int total = 0;
-            for (int st = 0; st < STRUCTURES; st++) if (SizeOf(st) == size) total += RunRules.RarityWeight(Rarity(st), rank);
+            for (int st = 0; st < RANDOM_STRUCTURES; st++) if (SizeOf(st) == size) total += RunRules.RarityWeight(Rarity(st), rank);
             int r = MineGen.Range(rng, total);
-            for (int st = 0; st < STRUCTURES; st++)
+            for (int st = 0; st < RANDOM_STRUCTURES; st++)
             {
                 if (SizeOf(st) != size) continue;
                 r -= RunRules.RarityWeight(Rarity(st), rank);
@@ -351,6 +355,14 @@ namespace BlockWorld
                 centers[MAX_CENTERS * 4] = n + 1;
             }
             return true;
+        }
+
+        /// <summary>イベントの生成物（ヌシの寝床など）を 1 つ置く。置けたら true。</summary>
+        public static bool PlaceSpecial(int st, byte[] b, int[] rng, int rank, int[] props, int[] count, int[] outPlaced, int[] centers)
+        {
+            int[] each = new int[STRUCTURES]; int[] st3 = new int[3]; st3[0] = 99; int[] p3 = new int[3];
+            for (int t = 0; t < 30; t++) if (TryPlace(st, b, rng, rank, props, count, outPlaced, centers, each, st3, p3)) return true;
+            return false;
         }
 
         /// <summary>もう置いた生成物と重なるか（横は半径の和、縦は高さの範囲）。</summary>
@@ -509,13 +521,13 @@ namespace BlockWorld
                 AddProp(props, count, MODEL_ALTAR, cx + 0.5f, fy, cz + 0.5f, rot);
                 return true;
             }
-            if (SizeOf(st) >= SIZE_LARGE) return StampBig(st, b, rng, cx, fy, cz, layer, props, count);
+            if (SizeOf(st) >= SIZE_LARGE || st == ST_NUSHI_DEN) return StampBig(st, b, rng, cx, fy, cz, layer, props, count);
             return false;
         }
 
         // ---- 層ごとの雰囲気 ----
         // ---- 大・特大の生成物 ----
-        static void Air(byte[] b, int x0, int y0, int z0, int x1, int y1, int z1) { FillBox(b, x0, y0, z0, x1, y1, z1, MineGen.AIR); }
+        public static void Air(byte[] b, int x0, int y0, int z0, int x1, int y1, int z1) { FillBox(b, x0, y0, z0, x1, y1, z1, MineGen.AIR); }
 
         /// <summary>中が空の箱（壁・床・天井が v）。</summary>
         static void Shell(byte[] b, int x0, int y0, int z0, int x1, int y1, int z1, byte v)
@@ -524,7 +536,7 @@ namespace BlockWorld
             Air(b, x0 + 1, y0 + 1, z0 + 1, x1 - 1, y1 - 1, z1 - 1);
         }
 
-        static void Set(byte[] b, int x, int y, int z, byte v)
+        public static void Set(byte[] b, int x, int y, int z, byte v)
         {
             if (MineGen.Inside(x, y, z) && !MineGen.IsBorder(x, y, z)) b[MineGen.Index(x, y, z)] = v;
         }
@@ -537,7 +549,7 @@ namespace BlockWorld
         }
 
         /// <summary>壁から外へ道を掘る（dir 0:+x 1:-x 2:+z 3:-z、len ブロック）。</summary>
-        static void Tunnel(byte[] b, int x, int fy, int z, int dir, int len)
+        public static void Tunnel(byte[] b, int x, int fy, int z, int dir, int len)
         {
             int dx = dir == 0 ? 1 : dir == 1 ? -1 : 0, dz = dir == 2 ? 1 : dir == 3 ? -1 : 0;
             for (int k = 0; k < len; k++) { MineGen.CarveSphere(b, x + 0.5f, fy + 1.2f, z + 0.5f, 1.5f); x += dx; z += dz; }
@@ -830,6 +842,26 @@ namespace BlockWorld
                 for (int k = 0; k < 4; k++) AddProp(props, count, layer >= 2 ? MODEL_CRYSTAL_RED : MODEL_GLOW_MOSS, cx - 10.5f + k * 7, fy - 14, cz + 0.5f, k);   // 底の光（深さが分かる）
                 Tunnel(b, cx, fy, cz - 7, 3, 12); Tunnel(b, cx, fy, cz + 7, 2, 12);
                 Tunnel(b, cx - 12, fy - 13, cz, 1, 10);                                              // 底から別の洞窟へ（落ちても出られる）
+                return true;
+            }
+            if (st == ST_NUSHI_DEN)
+            {
+                // ヌシの寝床：低い丸天井の巣。床に宝石の山（虹色・ダイヤ）と宝箱。ヌシがここで眠っている
+                for (int y = fy; y <= fy + 6; y++) for (int z = cz - 7; z <= cz + 7; z++) for (int x = cx - 7; x <= cx + 7; x++)
+                {
+                    float dx = (x - cx) / 7.5f, dz = (z - cz) / 7.5f, dy = (y - fy) / 6.5f;
+                    if (dx * dx + dz * dz + dy * dy <= 1f) Set(b, x, y, z, MineGen.AIR);
+                }
+                for (int k = 0; k < 16; k++)
+                {
+                    int x = cx - 5 + MineGen.Range(rng, 11), z = cz - 5 + MineGen.Range(rng, 11);
+                    if ((x - cx) * (x - cx) + (z - cz) * (z - cz) < 4) continue;   // 真ん中はヌシの寝る所
+                    Set(b, x, fy, z, MineGen.Range(rng, 3) == 0 ? MineGen.RAINBOW : MineGen.DIAMOND);
+                }
+                for (int k = 0; k < 10; k++) Set(b, cx - 6 + MineGen.Range(rng, 13), fy - 1, cz - 6 + MineGen.Range(rng, 13), MineGen.BONE);
+                AddProp(props, count, MODEL_LOOT_CHEST, cx + 3.5f, fy, cz + 0.5f, 3); AddProp(props, count, MODEL_LOOT_CHEST, cx - 2.5f, fy, cz + 2.5f, 1);
+                AddProp(props, count, MODEL_CRYSTAL_PURPLE_BIG, cx + 0.5f, fy, cz + 5.5f, 0); AddProp(props, count, MODEL_CRYSTAL_PURPLE_BIG, cx - 4.5f, fy, cz - 3.5f, 2);
+                Tunnel(b, cx + 7, fy, cz, 0, 12); Tunnel(b, cx - 7, fy, cz, 1, 12);
                 return true;
             }
             return false;

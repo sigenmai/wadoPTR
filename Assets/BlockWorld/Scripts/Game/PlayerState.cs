@@ -89,7 +89,7 @@ namespace BlockWorld
             PlayerData.SetInt(K_MONEY, money);
             PlayerData.SetInt(K_TIER, tier);
             PlayerData.SetInt(K_PACK, packLevel);
-            for (int o = MineGen.COAL; o <= MineGen.RAINBOW; o++) PlayerData.SetInt(K_STORE + o, storage[o]);
+            for (int o = 0; o < MineGen.BLOCK_TYPES; o++) if (MineGen.IsOreBlock(o)) PlayerData.SetInt(K_STORE + o, storage[o]);
             for (int a = 0; a < ArtifactMath.COUNT; a++) { PlayerData.SetInt(K_ART + a, artifacts[a]); PlayerData.SetInt(K_FRAG + a, fragments[a]); }
             for (int f = 0; f < RunRules.FACILITIES; f++) PlayerData.SetInt(K_FAC + f, facility[f]);
             PlayerData.SetInt(K_GAD, ownedGadgets); PlayerData.SetInt(K_MODS, ownedMods); PlayerData.SetInt(K_MODR, modR); PlayerData.SetInt(K_MODL, modL);
@@ -98,7 +98,20 @@ namespace BlockWorld
         public void SaveNow() { Save(); }
 
         // ---- バックパック ----
-        public bool HasModule(int m) { return m != BackpackMath.MOD_NONE && (modR == m || (BackpackMath.ModuleSlots(packLevel) >= 2 && modL == m)); }
+        [System.NonSerialized] public bool oneModule;   // 縛り「モジュールが 1 個しか使えない」（右だけ働く）
+        public bool HasModule(int m) { return m != BackpackMath.MOD_NONE && (modR == m || (!oneModule && BackpackMath.ModuleSlots(packLevel) >= 2 && modL == m)); }
+
+        /// <summary>縛り「バックパックが 1 列少ない」：一番下の列の空きマスをふさぐ（on=false で戻す）。</summary>
+        public void BlockLastRow(bool on)
+        {
+            Ensure();
+            for (int x = 0; x < gridW; x++)
+            {
+                int i = (gridH - 1) * gridW + x;
+                if (on && cells[i] == BackpackMath.EMPTY) cells[i] = -2;
+                if (!on && cells[i] == -2) cells[i] = BackpackMath.EMPTY;
+            }
+        }
 
         void ResizeBackpack()
         {
@@ -457,7 +470,7 @@ namespace BlockWorld
             {
                 case MineGen.COAL: return "石炭"; case MineGen.COPPER: return "銅"; case MineGen.IRON: return "鉄"; case MineGen.SILVER: return "銀";
                 case MineGen.TEAL: return "青緑の結晶"; case MineGen.GOLD: return "金"; case MineGen.RED: return "赤い結晶"; case MineGen.DIAMOND: return "ダイヤ";
-                case MineGen.RAINBOW: return "虹色の宝石";
+                case MineGen.RAINBOW: return "虹色の宝石"; case MineGen.STAR: return "星の鉄";
             }
             return "";
         }
@@ -473,6 +486,6 @@ namespace BlockWorld
             return "";
         }
 
-        public static bool IsOre(int b) { return b >= MineGen.COAL && b <= MineGen.RAINBOW; }
+        public static bool IsOre(int b) { return MineGen.IsOreBlock(b); }
     }
 }

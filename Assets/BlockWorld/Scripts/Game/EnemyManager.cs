@@ -205,7 +205,7 @@ namespace BlockWorld
                 }
             }
             // ヌシの前触れ
-            float warn = EnemyMath.WarnRadius(run.QuietNushi(), 1);
+            float warn = EnemyMath.WarnRadius(run.QuietNushi(), state != null ? state.FacilityLevel(RunRules.F_LOOKOUT) : 1);
             bool near = inMine && nushiDist < warn;
             if (nushiXray != null) nushiXray.enabled = near;
             if (hum != null)

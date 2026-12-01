@@ -45,7 +45,7 @@ namespace BlockWorld.Tests
             }
             TestContext.WriteLine(MINES + " 個の鉱山で："  + string.Join("、", Enumerable.Range(0, MineDeco.STRUCTURES).Select(st => MineDeco.StructureName(st) + " " + perType[st])));
             Assert.Greater(totalPlaced / (double)MINES, 8.0, "1 つの鉱山に生成物が少なすぎる");
-            Assert.IsTrue(perType.All(n => n > 0), "一度も出ない生成物がある");
+            Assert.IsTrue(perType.Take(MineDeco.RANDOM_STRUCTURES).All(n => n > 0), "一度も出ない生成物がある");
         }
 
         [Test]

@@ -12,7 +12,6 @@ namespace BlockWorld
         public PlayerState state;
         public RunController run;
         public Hud hud;
-        public int shopLevel = 1;   // 施設の強化はこれから（今は Lv1）
 
         public override void Interact()
         {
@@ -26,7 +25,7 @@ namespace BlockWorld
                 int n = state.DepositAll();
                 hud.Message(n > 0 ? "倉庫に " + n + " 個預けました（強化の材料）" : "預ける鉱石がありません", 3f);
             }
-            else if (mode == PICKAXE) hud.Message(state.TryUpgradePickaxe(shopLevel), 4f);
+            else if (mode == PICKAXE) hud.Message(state.TryUpgradePickaxe(state.FacilityLevel(RunRules.F_SHOP)), 4f);
             else if (mode == BACKPACK)
             {
                 int c = state.CraftArtifacts();   // 工房：かけらが 10 個たまった遺物は先に組み直す

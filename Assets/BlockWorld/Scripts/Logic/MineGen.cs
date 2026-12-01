@@ -50,7 +50,11 @@ namespace BlockWorld
         public const byte POLISHED = 22;   // 磨いた石（古代寺院の床・柱）
         public const byte BONE = 23;       // 大きな骨（骨の谷）
         public const byte SILK = 24;       // クモの糸のかたまり（巣窟。上を歩くと遅い）
-        public const int BLOCK_TYPES = 25;
+        public const byte STAR = 25;       // 星の鉄（イベント「流れ星の穴」。掘ると 2×2 の鉱石）
+        public const int BLOCK_TYPES = 26;
+
+        /// <summary>掘ると鉱石になるブロック（石炭〜虹色の宝石・星の鉄）。</summary>
+        public static bool IsOreBlock(int b) { return (b >= COAL && b <= RAINBOW) || b == STAR; }
 
         // ---- 層（深さ = SY-1-y）----
         public const int DEPTH_LAKE = 32, DEPTH_HEAT = 64, DEPTH_ABYSS = 96;
@@ -336,6 +340,12 @@ namespace BlockWorld
 
         public static void GenerateAll(byte[] b, int seed, int rank, int[] props, int[] count, int[] placed, int[] centers)
         {
+            GenerateAll(b, seed, rank, GOLD, props, count, placed, centers);
+        }
+
+        /// <summary>bestOre：その日いちばん相場の良い鉱石（イベント「相場の良い鉱石が多い」。MineEvents.BestOre）。</summary>
+        public static void GenerateAll(byte[] b, int seed, int rank, int bestOre, int[] props, int[] count, int[] placed, int[] centers)
+        {
             int[] rng = new int[1];
             Seed(rng, seed);
             FillLayers(b);
@@ -348,6 +358,9 @@ namespace BlockWorld
             MineDeco.PlaceAtmosphere(b, rng, props, count, centers);
             for (int i = 0; i < GRAVEL_BLOBS; i++) PlaceGravel(b, rng);
             for (int i = 0; i < VEINS; i++) PlaceVein(b, rng);
+            int[] ev = new int[4];
+            int ne = RunRules.DrawEvents(seed, rank, ev);
+            MineEvents.Apply(b, rng, rank, ev, ne, bestOre, props, count, placed, centers);
             CarveEntry(b);
         }
     }

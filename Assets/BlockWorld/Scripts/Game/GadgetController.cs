@@ -181,6 +181,8 @@ namespace BlockWorld
             if (selected < 0) { Cycle(); if (selected < 0) return; }
             int k = selected;
             RaycastHit hit;
+            if (k == BackpackMath.ITEM_FOOD && run.HasRestriction(RunRules.R_NO_FOOD)) { hud.Message("今回は弁当が食べられない（縛り）", 1.5f); return; }
+            if (k == BackpackMath.ITEM_TORCH && run.HasRestriction(RunRules.R_NO_TORCH)) { hud.Message("今回は松明が使えない（縛り）", 1.5f); return; }
             if (k == BackpackMath.ITEM_FOOD) { if (state.TakeItem(k)) { run.Heal(GadgetMath.FOOD_HEAL); hud.Message("弁当を食べた（体力 +" + (int)GadgetMath.FOOD_HEAL + "）", 1.5f); } return; }
             if (k == BackpackMath.ITEM_WHISTLE)
             {

@@ -140,6 +140,10 @@ namespace BlockWorld.EditorTools
             {
                 var t = Text(p, n, Vector3.zero, size); t.transform.position = wp; return t;
             });
+            WorkshopBuilder.BuildBoards(lobby.transform, game.transform, d, state, hud, (p, n, wp, size) =>
+            {
+                var t = Text(p, n, Vector3.zero, size); t.transform.position = wp; return t;
+            });
             foreach (var lc in chests)
             {
                 lc.world = world; lc.state = state; lc.hud = hud; lc.train = train;
@@ -148,6 +152,7 @@ namespace BlockWorld.EditorTools
             if (train != null)
             {
                 train.onArrive = run; train.onArriveEvent = "OnTrainArrived"; train.arrival = null;   // 鉱山の入口へは RunController が送る
+                train.player = state;
                 UdonSharpEditorUtility.CopyProxyToUdon(train); EditorUtility.SetDirty(train);
             }
 

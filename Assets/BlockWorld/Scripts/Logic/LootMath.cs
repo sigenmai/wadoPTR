@@ -16,6 +16,7 @@ namespace BlockWorld
         public static int SpecialArtifact(int st)
         {
             for (int a = 0; a < ArtifactMath.COUNT; a++) if (ArtifactMath.NeedsStructure(a) == st) return a;
+            if (st == MineDeco.ST_NUSHI_DEN) return ArtifactMath.NUSHI_TEAR;
             return ArtifactMath.NONE;
         }
 
@@ -40,10 +41,13 @@ namespace BlockWorld
             return l < 0 ? 0 : l > 3 ? 3 : l;
         }
 
-        public static void Roll(int seed, int x, int y, int z, int rank, int[] out4) { Roll(seed, x, y, z, rank, -1, false, out4); }
+        public static void Roll(int seed, int x, int y, int z, int rank, int[] out4) { Roll(seed, x, y, z, rank, -1, false, 0, out4); }
 
-        /// <summary>structure：箱のある生成物（MineDeco.StructureAt、無ければ -1）。firstInStructure：その生成物で最初に開けた箱か。</summary>
-        public static void Roll(int seed, int x, int y, int z, int rank, int structure, bool firstInStructure, int[] out4)
+        /// <summary>
+        /// structure：箱のある生成物（MineDeco.StructureAt、無ければ -1）。firstInStructure：その生成物で最初に開けた箱か。
+        /// eventsMask：その回のイベント（ビット）。イベントの遺物（星の鉄の欠片・虹の羽根・ヌシの涙）は、そのイベントの回の箱からも出る。
+        /// </summary>
+        public static void Roll(int seed, int x, int y, int z, int rank, int structure, bool firstInStructure, int eventsMask, int[] out4)
         {
             int[] rng = new int[1];
             MineGen.Seed(rng, Hash(seed, x, y, z));
@@ -55,7 +59,9 @@ namespace BlockWorld
             out4[3] = ArtifactMath.NONE;
             for (int a = 0; a < ArtifactMath.COUNT; a++)
             {
-                if (ArtifactMath.Layer(a) != layer || ArtifactMath.NeedsEvent(a) != -1 || ArtifactMath.NeedsStructure(a) != -1) continue;
+                int ne = ArtifactMath.NeedsEvent(a);
+                if (ArtifactMath.Layer(a) != layer || ArtifactMath.NeedsStructure(a) != -1) continue;
+                if (ne != -1 && (eventsMask & (1 << ne)) == 0) continue;
                 float c = ArtifactMath.DropChance(a, rank) * CHEST_ARTIFACT_MUL;
                 if (MineGen.Range(rng, 10000) < (int)(c * 10000f)) { out4[3] = a; break; }
             }

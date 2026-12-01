@@ -66,6 +66,7 @@ namespace BlockWorld
         /// <summary>鉱石の大きさの種類（虹色の宝石と赤い結晶は 2×1 の大きな結晶）。</summary>
         public static int OreItemKind(int ore)
         {
+            if (ore == MineGen.STAR) return ITEM_STAR_IRON;
             if (ore == MineGen.RAINBOW || ore == MineGen.RED) return ITEM_BIG_CRYSTAL;
             return ITEM_ORE;
         }

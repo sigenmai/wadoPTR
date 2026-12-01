@@ -122,8 +122,12 @@ namespace BlockWorld
             MineGen.Seed(rng, seed * 31 + 7);
             int[] p = new int[3];
             int n = 0;
+            // ヌシの巣のイベント：寝床で眠っている
+            int ncs = centers != null ? centers[MineDeco.MAX_CENTERS * 4] : 0;
+            for (int i = 0; i < ncs; i++)
+                if (centers[i * 4] == MineDeco.ST_NUSHI_DEN) { p[0] = centers[i * 4 + 1]; p[1] = centers[i * 4 + 2]; p[2] = centers[i * 4 + 3]; n = Put(outPlan, n, NUSHI, p); break; }
             // ヌシ：入口から横に 20 ブロック以上、地底湖より深い所
-            for (int t = 0; t < 60; t++)
+            for (int t = 0; t < 60 && n == 0; t++)
             {
                 if (!MineDeco.FindFloor(b, rng, 1 + MineGen.Range(rng, 3), p)) continue;
                 int dx = p[0] - MineGen.ENTRY_X, dz = p[2] - MineGen.ENTRY_Z;

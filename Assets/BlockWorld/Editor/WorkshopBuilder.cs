@@ -225,6 +225,56 @@ namespace BlockWorld.EditorTools
             return wear;
         }
 
+        // ---- 施設の強化の掲示板（依頼の掲示板）・相場の掲示板 ----
+        public static void BuildBoards(Transform lobbyRoot, Transform game, LobbyBuilder.LData d, PlayerState state, Hud hud,
+                                       System.Func<Transform, string, Vector3, float, TMPro.TextMeshPro> text)
+        {
+            var root = new GameObject("Boards"); root.transform.SetParent(game, false);
+            var back = Mat("Assets/BlockWorld/Materials/Gadgets/BoardBack.mat", "Sprites/Default", new Color(0.05f, 0.04f, 0.03f, 0.82f));
+            foreach (var pi in d.propInstances)
+            {
+                if (pi.model != "quest_board" && pi.model != "price_board") continue;
+                // 前（モデルの -Z）を rot 回だけ (x, z) → (z, −x) で回す
+                float fx = 0f, fz = -1f;
+                for (int k = 0; k < pi.rot % 4; k++) { float t = fx; fx = fz; fz = -t; }
+                Vector3 data = new Vector3(pi.pos[0], pi.pos[1], pi.pos[2]);
+                Vector3 frontW = lobbyRoot.TransformDirection(new Vector3(fx, 0f, fz)).normalized;
+                Quaternion face = Quaternion.LookRotation(-frontW);   // 文字は前から読める
+                if (pi.model == "quest_board")
+                {
+                    Vector3 c = lobbyRoot.TransformPoint(data + new Vector3(fx, 0f, fz) * 0.12f + Vector3.up * 1.62f);
+                    var bq = Primitive(root.transform, PrimitiveType.Quad, "FacilityBack", back); bq.position = c - frontW * 0.01f; bq.rotation = face; bq.localScale = new Vector3(2.8f, 1.7f, 1f);
+                    var fbGo = new GameObject("FacilityBoard"); fbGo.transform.SetParent(root.transform, false);
+                    var fb = UdonSharpUndo.AddComponent<FacilityBoard>(fbGo);
+                    fb.state = state; fb.hud = hud;
+                    fb.text = text(root.transform, "FacilityText", c + Vector3.up * 0.25f + frontW * 0.02f, 0.9f);
+                    fb.text.transform.rotation = face; fb.text.rectTransform.sizeDelta = new Vector2(2.7f, 1.1f); fb.text.alignment = TMPro.TextAlignmentOptions.TopLeft;
+                    fb.artifactText = text(root.transform, "ArtifactText", c - Vector3.up * 0.58f + frontW * 0.02f, 0.7f);
+                    fb.artifactText.transform.rotation = face; fb.artifactText.rectTransform.sizeDelta = new Vector2(2.7f, 0.5f); fb.artifactText.alignment = TMPro.TextAlignmentOptions.TopLeft;
+                    // 行ごとの見えないボタン（文字の行の高さ 0.135）
+                    for (int f = 0; f < RunRules.FACILITIES; f++)
+                    {
+                        var bgo = new GameObject("Upgrade_" + f); bgo.transform.SetParent(root.transform, false);
+                        bgo.transform.position = c + Vector3.up * (0.25f + 0.55f - 0.135f * (f + 1.5f)) + frontW * 0.05f; bgo.transform.rotation = face;
+                        bgo.AddComponent<BoxCollider>().size = new Vector3(2.6f, 0.12f, 0.05f);
+                        var btn = UdonSharpUndo.AddComponent<FacilityButton>(bgo); btn.board = fb; btn.facility = f;
+                        SetInteract(btn, PlayerState.FacilityName(f) + "を強化する");
+                    }
+                    UdonSharpEditorUtility.CopyProxyToUdon(fb); EditorUtility.SetDirty(fb);
+                }
+                else
+                {
+                    Vector3 c = lobbyRoot.TransformPoint(data + new Vector3(fx, 0f, fz) * 0.12f + Vector3.up * 2.1f);
+                    var bq = Primitive(root.transform, PrimitiveType.Quad, "PriceBack", back); bq.position = c - frontW * 0.01f; bq.rotation = face; bq.localScale = new Vector3(3.1f, 1.8f, 1f);
+                    var pgo = new GameObject("PriceBoard"); pgo.transform.SetParent(root.transform, false);
+                    var pb = UdonSharpUndo.AddComponent<PriceBoard>(pgo);
+                    pb.text = text(root.transform, "PriceText", c + frontW * 0.02f, 1.0f);
+                    pb.text.transform.rotation = face; pb.text.rectTransform.sizeDelta = new Vector2(3.0f, 1.7f);
+                    UdonSharpEditorUtility.CopyProxyToUdon(pb); EditorUtility.SetDirty(pb);
+                }
+            }
+        }
+
         static void SetInteract(UdonSharpBehaviour b, string text)
         {
             UdonSharpEditorUtility.CopyProxyToUdon(b);

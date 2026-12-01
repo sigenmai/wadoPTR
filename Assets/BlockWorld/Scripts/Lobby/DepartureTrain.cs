@@ -39,6 +39,9 @@ namespace BlockWorld
 
         [Header("表示")]
         public TMPro.TextMeshPro board;         // 乗り場の行き先の板（人数・ランク・秒読み）
+        public PlayerState player;              // 隊長の拠点レベルと許可証（選べる一番上のランク）
+        int[] evBuf = new int[4], rBuf = new int[8];
+        int infoSeed = -1, infoRank = -1; string infoText = "";
 
         [UdonSynced] public int state;
         [UdonSynced] public int departMs;       // 秒読みを始めたサーバー時刻（ミリ秒）
@@ -111,8 +114,13 @@ namespace BlockWorld
         public void PullLever()
         {
             if (state != TrainMath.STATE_BOARDING || !IsLocalLeader()) return;
-            int baseLevel = 0;   // TODO 保存（PlayerData）から拠点レベルを読む。今は ★1 だけ
-            if (!TrainMath.CanDepart(TrainMath.RiderCount(riders), baseLevel, rank)) rank = 1;
+            int maxRank = player != null ? player.MaxRank() : 1;
+            if (rank > maxRank)
+            {
+                rank = maxRank;
+                if (player != null && player.hud != null) player.hud.Message("隊長の拠点レベル・許可証では ★" + maxRank + " までです", 3f);
+            }
+            if (TrainMath.RiderCount(riders) <= 0) return;
             Networking.SetOwner(Networking.LocalPlayer, gameObject);
             state = TrainMath.STATE_COUNTDOWN;
             departMs = Networking.GetServerTimeInMilliseconds();
@@ -217,9 +225,25 @@ namespace BlockWorld
             int n = TrainMath.RiderCount(riders);
             string stars = "";
             for (int i = 0; i < rank; i++) stars += "★";
-            if (st == TrainMath.STATE_BOARDING) board.text = "出動トロッコ  " + stars + "\n乗っている人 " + n + " / " + TrainMath.SEATS + "\n隊長がレバーを引くと出発";
-            else if (st == TrainMath.STATE_COUNTDOWN) board.text = "出発まで " + TrainMath.CountdownLeft(since) + "\n" + stars;
-            else board.text = "出動中 " + stars;
+            if (st == TrainMath.STATE_BOARDING)
+            {
+                int my = player != null ? player.MaxRank() : 1;
+                board.text = "出動トロッコ  " + stars + "\n乗っている人 " + n + " / " + TrainMath.SEATS + "\n隊長がレバーを引くと出発\n<size=70%>あなたが隊長なら ★" + my + " まで（拠点レベル " + (player != null ? player.BaseLevel() : 0) + "）</size>";
+                return;
+            }
+            // 出発したら、その回のイベントと縛り（種とランクで全員同じ）
+            if (seed != infoSeed || rank != infoRank)
+            {
+                infoSeed = seed; infoRank = rank;
+                int ne = RunRules.DrawEvents(seed, rank, evBuf), nr = RunRules.DrawRestrictions(seed, rank, rBuf);
+                string ev = "", rs = "";
+                for (int i = 0; i < ne; i++) ev += (i > 0 ? "・" : "") + MineEvents.Name(evBuf[i]);
+                for (int i = 0; i < nr; i++) rs += (i > 0 ? "・" : "") + RunController.RestrictionName(rBuf[i]);
+                infoText = "\n<size=75%><color=#ffd24a>" + ev + "</color>" + (rs.Length > 0 ? "\n<color=#ff8a7a>縛り：" + rs + "</color>" : "") + "</size>";
+            }
+            string info = infoText;
+            if (st == TrainMath.STATE_COUNTDOWN) board.text = "出発まで " + TrainMath.CountdownLeft(since) + "  " + stars + info;
+            else board.text = "出動中 " + stars + info;
         }
     }
 }

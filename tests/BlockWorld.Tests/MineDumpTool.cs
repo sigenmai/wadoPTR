@@ -14,7 +14,7 @@ namespace BlockWorld.Tests
     public class MineDumpTool
     {
         static readonly string[] NAMES = { "air", "dirt", "stone", "gravel", "hardstone", "blackrock", "coal_ore", "copper_ore", "iron_ore", "silver_ore",
-            "teal_ore", "gold_ore", "red_ore", "diamond_ore", "rainbow_ore", "planks_light", "water", "lava", "stone_bricks", "moss_stone", "magma", "stone_bricks_dark", "polished_stone", "bone", "silk" };
+            "teal_ore", "gold_ore", "red_ore", "diamond_ore", "rainbow_ore", "planks_light", "water", "lava", "stone_bricks", "moss_stone", "magma", "stone_bricks_dark", "polished_stone", "bone", "silk", "star_iron" };
 
         [Test]
         public void Dump()

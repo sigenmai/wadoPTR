@@ -33,6 +33,8 @@ namespace BlockWorld
         // その回の縛り（RunRules.DrawRestrictions。出発の種とランクで全員同じ）
         int[] restr = new int[8];
         int restrCount;
+        int[] evs = new int[4];
+        int evCount, evMask;
         // 倒れた（仲間が起こせる）
         bool downed;
         float downedUntil, lampDimUntil;
@@ -44,6 +46,25 @@ namespace BlockWorld
         public bool MoreEnemies() { return HasRestriction(RunRules.R_MORE_ENEMIES); }
         public bool FastNushi() { return HasRestriction(RunRules.R_FAST_NUSHI); }
         public bool QuietNushi() { return HasRestriction(RunRules.R_QUIET_NUSHI); }
+        public static string RestrictionName(int r)
+        {
+            switch (r)
+            {
+                case RunRules.R_TIMER: return "時間 −20%"; case RunRules.R_LAMP_HALF: return "ランプの電池が半分"; case RunRules.R_PACK_SMALL: return "バックパックが 1 列少ない";
+                case RunRules.R_NO_FOOD: return "弁当なし"; case RunRules.R_MORE_ENEMIES: return "敵が 1.5 倍"; case RunRules.R_NO_TORCH: return "松明なし";
+                case RunRules.R_NO_MAP: return "地図が見えない"; case RunRules.R_NO_WHISTLE: return "帰還の笛なし"; case RunRules.R_ONE_MODULE: return "モジュールは 1 個だけ";
+                case RunRules.R_NO_REVIVE: return "倒れたら復活なし"; case RunRules.R_FAST_NUSHI: return "ヌシが速い";
+            }
+            return "ヌシの前触れが小さい";
+        }
+
+        public string RestrictionsText()
+        {
+            string s = "";
+            for (int i = 0; i < restrCount; i++) s += (i > 0 ? "・" : "") + RestrictionName(restr[i]);
+            return s;
+        }
+
         public void Heal(float v) { hp = Mathf.Min(SurvivalMath.MAX_HP, hp + v); }
         public void DimLamp(float seconds) { lampDimUntil = Time.time + seconds; if (hud != null) hud.Message("灯り食いにランプの光を吸われた！", 1.5f); }
 
@@ -63,6 +84,8 @@ namespace BlockWorld
             world.BeginGenerate(train.seed, train.rank);
             if (gadgets != null) gadgets.HideAll();
             restrCount = RunRules.DrawRestrictions(train.seed, train.rank, restr);
+            evCount = RunRules.DrawEvents(train.seed, train.rank, evs);
+            evMask = MineEvents.Mask(evs, evCount);
         }
 
         /// <summary>トロッコが着いた（席にいた人の手元だけ）。</summary>
@@ -70,16 +93,21 @@ namespace BlockWorld
         {
             inMine = true;
             arriveMs = Networking.GetServerTimeInMilliseconds();
-            total = RunRules.TotalSeconds(HasRestriction(RunRules.R_TIMER), 1);
+            total = RunRules.TotalSeconds(HasRestriction(RunRules.R_TIMER), state.FacilityLevel(RunRules.F_ELEVATOR));
             downed = false;
             lastPhase = RunRules.PHASE_NORMAL;
             hp = SurvivalMath.MAX_HP; lastHurt = -100f;
             VRCPlayerApi lp0 = Networking.LocalPlayer;
             MineGen.Seed(rngRock, train.seed ^ (lp0 != null ? lp0.playerId * 7919 : 1));
             state.BeginRun();
+            state.oneModule = HasRestriction(RunRules.R_ONE_MODULE);
+            state.BlockLastRow(HasRestriction(RunRules.R_PACK_SMALL));
             VRCPlayerApi lp = Networking.LocalPlayer;
             if (lp != null) lp.TeleportTo(world.EntryPosition(), world.EntryRotation());
-            hud.Message(world.IsReady() ? "掘れ！ 時間内に帰りのトロッコへ" : "鉱山を作っています…", 3f);
+            string ev = "";
+            for (int i = 0; i < evCount; i++) ev += (i > 0 ? "・" : "") + MineEvents.Name(evs[i]);
+            string rs = RestrictionsText();
+            hud.Message((world.IsReady() ? "掘れ！ 時間内に帰りのトロッコへ" : "鉱山を作っています…") + "\n<color=#ffd24a>" + ev + "</color>" + (rs.Length > 0 ? "\n<color=#ff8a7a>縛り：" + rs + "</color>" : ""), 5f);
         }
 
         /// <summary>帰りのトロッコ（ReturnCart から）。</summary>
@@ -90,7 +118,8 @@ namespace BlockWorld
             int[] c = new int[MineGen.BLOCK_TYPES]; state.CountOres(c);
             int n = 0; for (int i = 0; i < c.Length; i++) n += c[i];
             Teleport(lobbySpawn);
-            string art = state.EndRun(true, train != null ? train.rank : 1, 0);
+            state.BlockLastRow(false); state.oneModule = false;
+            string art = state.EndRun(true, train != null ? train.rank : 1, evMask);
             hud.Message("生還！ 鉱石 " + n + " 個。買い取り所で売るか、倉庫に預けよう" + art, 5f);
         }
 
@@ -98,7 +127,7 @@ namespace BlockWorld
         public void Down(string why)
         {
             if (!inMine || downed) return;
-            float rs = RunRules.ReviveSeconds(1, HasRestriction(RunRules.R_NO_REVIVE));
+            float rs = RunRules.ReviveSeconds(state.FacilityLevel(RunRules.F_INFIRMARY), HasRestriction(RunRules.R_NO_REVIVE));
             if (rs <= 0f || VRCPlayerApi.GetPlayerCount() < 2) { Die(why); return; }
             downed = true; hp = 0f;
             downedUntil = Time.time + rs;
@@ -119,8 +148,9 @@ namespace BlockWorld
             if (downed && enemies != null) enemies.ReportStoodUp();
             downed = false;
             inMine = false;
+            state.BlockLastRow(false); state.oneModule = false;
             state.LoseBackpack();
-            state.EndRun(false, train != null ? train.rank : 1, 0);
+            state.EndRun(false, train != null ? train.rank : 1, evMask);
             Teleport(lobbySpawn);
             hud.Message(why + "\nバックパックの中身を失った…", 4f);
         }
