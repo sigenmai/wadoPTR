@@ -291,3 +291,20 @@ def build(cubes, seed):
             rgb[y0:y0 + fh, x0:x0 + fw] = img
             if e is not None: em[y0:y0 + fh, x0:x0 + fw] = e
     return np.clip(rgb, 0, 255).astype(np.uint8), np.dstack([np.clip(em, 0, 255).astype(np.uint8), np.full((H, W), 255, np.uint8)])
+
+
+def flame(core='#fff2b0', mid='#ffb43a', edge='#e8501a'):
+    """炎の形に切り抜いた絵（光る）。交差した板に貼る。"""
+    C, M, E = hx(core), hx(mid), hx(edge)
+    def f(w, h, rng, face):
+        img = np.zeros((h, w, 4)); em = np.zeros((h, w, 3))
+        for x in range(w):
+            t = abs(x - (w - 1) / 2) / max(1, (w - 1) / 2)
+            top = int(h * (0.15 + 0.55 * t + 0.15 * rng.random()))
+            for y in range(top, h):
+                k = (y - top) / max(1, h - top)
+                d = max(t, 1 - k * 1.4)
+                col = C if d < 0.35 else M if d < 0.7 else E
+                img[y, x, :3] = col; img[y, x, 3] = 255; em[y, x] = col
+        return img, em
+    return f

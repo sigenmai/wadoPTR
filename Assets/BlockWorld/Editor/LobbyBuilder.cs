@@ -34,9 +34,12 @@ namespace BlockWorld.EditorTools
         [Serializable] public class LBlock { public string name; public int shape; public bool cutout; public int top, side, bottom; public bool topRot; public int boxStart, boxCount; }
         [Serializable] public class LBox { public float[] min; public float[] max; public int top, side, bottom; }
         [Serializable] public class LLight { public float[] pos; public float[] color; public float range, intensity; }
+        [Serializable] public class LPropModel { public string name, texture, emission; public float[] v, n, uv; public int[] t; }
+        [Serializable] public class LPropInstance { public string model; public float[] pos; public int rot; }
         [Serializable]
         public class LData
         {
+            public LPropModel[] propModels; public LPropInstance[] propInstances;
             public int sizeX, sizeY, sizeZ, atlasCols;
             public LBlock[] blocks; public LBox[] boxes; public int[] rle; public LLight[] lights; public float[] spawn;
             public float skyX, skyZ;
@@ -108,6 +111,7 @@ namespace BlockWorld.EditorTools
             }
             finally { EditorUtility.ClearProgressBar(); }
 
+            Props(d, root.transform);
             Lights(d, root.transform);
             Environment(d);
             var spawn = new GameObject("Spawn");
@@ -260,6 +264,78 @@ namespace BlockWorld.EditorTools
             mr.shadowCastingMode = ShadowCastingMode.On;
             if (collider) go.AddComponent<MeshCollider>().sharedMesh = m;
             GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.ContributeGI | StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
+        }
+
+        const string PROPS_DIR = "Assets/BlockWorld/Models/Props";
+
+        /// <summary>
+        /// 専用モデル（tools/props）：モデルごとにメッシュと材質（そのモデル専用のテクスチャ）を 1 つ作り、置き場所に GameObject を並べる。
+        /// 向きは配置データの rot（+Y まわりに 90° × rot。根が z を −1 倍にしているので、ローカルの Euler(0, 90·rot, 0) でデータと同じ回り方）。
+        /// </summary>
+        static void Props(LData d, Transform root)
+        {
+            if (d.propModels == null || d.propInstances == null) return;
+            var meshes = new Dictionary<string, Mesh>();
+            var mats = new Dictionary<string, Material>();
+            var shader = Shader.Find("BlockWorld/BlockLitCutout");
+            foreach (var pm in d.propModels)
+            {
+                int nv = pm.v.Length / 3;
+                var v = new List<Vector3>(nv); var n = new List<Vector3>(nv); var uv = new List<Vector2>(nv); var c = new List<Color>(nv);
+                for (int i = 0; i < nv; i++)
+                {
+                    v.Add(new Vector3(pm.v[i * 3], pm.v[i * 3 + 1], pm.v[i * 3 + 2]));
+                    var nn = new Vector3(pm.n[i * 3], pm.n[i * 3 + 1], pm.n[i * 3 + 2]);
+                    n.Add(nn);
+                    uv.Add(new Vector2(pm.uv[i * 2], pm.uv[i * 2 + 1]));
+                    float k = Mathf.Max(nn.y, 0f) + Mathf.Max(-nn.y, 0f) * 0.62f + Mathf.Abs(nn.x) * 0.86f + Mathf.Abs(nn.z) * 0.76f;
+                    c.Add(new Color(k, k, k, 1f));
+                }
+                var m = new Mesh();
+                m.name = "Prop_" + pm.name;
+                m.indexFormat = nv > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16;
+                m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetColors(c); m.SetTriangles(new List<int>(pm.t), 0);
+                m.RecalculateBounds();
+                Unwrapping.GenerateSecondaryUVSet(m);
+                AssetDatabase.CreateAsset(m, OUT_DIR + "/Prop_" + pm.name + ".asset");
+                meshes[pm.name] = m;
+
+                string texPath = PROPS_DIR + "/" + pm.texture, emPath = PROPS_DIR + "/" + pm.emission;
+                foreach (string p in new[] { texPath, emPath })
+                {
+                    var ti = AssetImporter.GetAtPath(p) as TextureImporter;
+                    if (ti == null) continue;
+                    ti.textureType = TextureImporterType.Default; ti.filterMode = FilterMode.Point; ti.mipmapEnabled = false;
+                    ti.textureCompression = TextureImporterCompression.Uncompressed; ti.wrapMode = TextureWrapMode.Clamp;
+                    ti.alphaIsTransparency = p == texPath; ti.sRGBTexture = true; ti.SaveAndReimport();
+                }
+                string matPath = MAT_DIR + "/Props/" + pm.name + ".mat";
+                Directory.CreateDirectory(MAT_DIR + "/Props");
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                if (mat == null) { mat = new Material(shader != null ? shader : Shader.Find("Standard")); AssetDatabase.CreateAsset(mat, matPath); }
+                mat.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+                mat.SetTexture("_EmissionMap", AssetDatabase.LoadAssetAtPath<Texture2D>(emPath));
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.BakedEmissive;
+                EditorUtility.SetDirty(mat);
+                mats[pm.name] = mat;
+            }
+            var parent = new GameObject("Props");
+            parent.transform.SetParent(root, false);
+            int idx = 0;
+            foreach (var pi in d.propInstances)
+            {
+                Mesh mesh; if (!meshes.TryGetValue(pi.model, out mesh)) continue;
+                var go = new GameObject(pi.model + "_" + (idx++));
+                go.transform.SetParent(parent.transform, false);
+                go.transform.localPosition = new Vector3(pi.pos[0], pi.pos[1], pi.pos[2]);
+                go.transform.localRotation = Quaternion.Euler(0f, 90f * pi.rot, 0f);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = mats[pi.model];
+                bool flat = pi.model.StartsWith("rug") || pi.model.StartsWith("banner");
+                if (!flat) go.AddComponent<MeshCollider>().sharedMesh = mesh;   // 床に敷く物・吊る物は当たらない
+                GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.ContributeGI | StaticEditorFlags.BatchingStatic);
+            }
         }
 
         static void Lights(LData d, Transform root)

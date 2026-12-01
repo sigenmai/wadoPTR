@@ -29,6 +29,12 @@ class Buf:
         self.count += 4
 
 
+def rot_xz(x, z, rot):
+    for _ in range(rot % 4):
+        x, z = z, -x
+    return x, z
+
+
 def main():
     lob = json.load(open(sys.argv[1])); atl = json.load(open(sys.argv[2])); out = sys.argv[3]
     os.makedirs(out, exist_ok=True)
@@ -120,11 +126,26 @@ def main():
                     uvs.append([tu0 + uu * (tu1 - tu0), tv0 + vv * (tv1 - tv0)])
                 buf.quad(pts, [dx, dy, dz], uvs, [[SHADE[d]] * 3] * 4)
 
+    # ---- 専用モデル（tools/props）：置いた向きに回して、モデルごとの組にまとめる ----
+    props_dir = os.path.join(os.path.dirname(sys.argv[1]), '..', 'Models', 'Props')
+    pdata = json.load(open(os.path.join(props_dir, 'props.json')))
+    pbufs = {}
+    for (model, px, py, pz, rot) in lob.get('props', []):
+        buf = pbufs.setdefault(model, Buf())
+        for q in pdata[model]['quads']:
+            pts = []
+            for (x, y, z) in q['p']:
+                rx, rz = rot_xz(x, z, rot); pts.append([px + rx, py + y, pz + rz])
+            nx, nz = rot_xz(q['n'][0], q['n'][2], rot); ny = q['n'][1]
+            k = max(ny, 0) * 1.0 + max(-ny, 0) * 0.62 + abs(nx) * 0.86 + abs(nz) * 0.76
+            buf.quad(pts, [nx, ny, nz], q['uv'], [[k] * 3] * 4)
+
     meta = {'groups': []}
     with open(os.path.join(out, 'mesh.bin'), 'wb') as f:
         off = 0
-        for name, buf in (('opaque', opq), ('cutout', cut)):
+        for name, buf in [('opaque', opq), ('cutout', cut)] + [('prop:' + m, pb) for m, pb in sorted(pbufs.items())]:
             g = {'name': name}
+            if name.startswith('prop:'): g['texture'] = pdata[name[5:]]['texture']; g['emission'] = pdata[name[5:]]['emission']
             for key, arr, typ in (('position', buf.p, 'f'), ('normal', buf.n, 'f'), ('uv', buf.uv, 'f'),
                                   ('color', buf.c, 'f'), ('index', buf.i, 'I')):
                 data = np.array(arr, np.float32 if typ == 'f' else np.uint32).reshape(-1)
@@ -133,7 +154,7 @@ def main():
             meta['groups'].append(g)
     meta['lights'] = lob['lights']; meta['locations'] = lob['locations']; meta['size'] = lob['size']
     json.dump(meta, open(os.path.join(out, 'mesh.json'), 'w'), ensure_ascii=False)
-    print('quads opaque', opq.count // 4, 'cutout', cut.count // 4)
+    print('quads opaque', opq.count // 4, 'cutout', cut.count // 4, 'props', sum(b.count for b in pbufs.values()) // 4)
 
 
 if __name__ == '__main__':

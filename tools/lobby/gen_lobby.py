@@ -26,6 +26,7 @@ class World:
         self.idof = {n: i for i, n in enumerate(self.names)}
         self.a = np.zeros((X, Y, Z), np.uint8)
         self.lights = []      # (x, y, z, r, g, b, range, intensity)
+        self.props = []       # [モデル名, x, y, z, 向き 0..3]（tools/props/models.py の専用モデル）
         self.labels = []
 
     def set(self, x, y, z, n):
@@ -43,8 +44,25 @@ class World:
         if xa > xb or ya > yb or za > zb: return
         self.a[xa:xb + 1, ya:yb + 1, za:zb + 1] = self.idof[n]
 
+    def prop(self, model, x, y, z, rot=0, light=None):
+        """専用モデルを置く。rot：前（モデルの -Z）が向く方向。0 = -Z、1 = -X、2 = +Z、3 = +X。
+        light：(dx, dy, dz, 色, 届く距離, 強さ) モデルの中の光る物の位置（置いた向きで回す）。"""
+        self.props.append([model, x, y, z, rot])
+        if light:
+            for (dx, dy, dz, col, rng, inten) in light:
+                rx, rz = rot_xz(dx, dz, rot)
+                self.light(x + rx, y + dy, z + rz, col, rng, inten)
+
     def light(self, x, y, z, col, rng, inten):
         self.lights.append([round(x, 2), round(y, 2), round(z, 2), *col, rng, inten])
+
+
+def rot_xz(x, z, rot):
+    """+Y まわりに rot × 90°。(x, z) → (z, −x) を rot 回。前 (0,-1) → rot 1 で (-1,0)、2 で (0,1)、3 で (1,0)。
+    mesh_lobby.py・export_unity.py（Unity）も同じ回し方。"""
+    for _ in range(rot % 4):
+        x, z = z, -x
+    return x, z
 
 
 WARM = (1.0, 0.72, 0.42); LAVA = (1.0, 0.45, 0.12); PURPLE = (0.78, 0.3, 1.0); SKY = (0.75, 0.85, 1.0)
@@ -277,17 +295,11 @@ def bottom_level(w):
         w.set(gx0 - 1, y, 6, 'stone_trim'); w.set(gx1 + 1, y, 6, 'stone_trim')
     for z in range(0, 30):                     # 2 本のレール
         w.set(39, F0, z, 'rail_z'); w.set(43, F0, z, 'rail_z')
-    w.set(39, F0, 9, 'minecart_copper'); w.set(43, F0, 12, 'minecart')
     w.set(39, F0, 29, 'crate'); w.set(43, F0, 29, 'crate')        # 車止め
-    for x in range(gx0 + 1, gx1):              # 出動ランクと縛りの掲示板（坑道の上）
-        w.set(x, F0 + 8, 7, 'market_board')
     w.set(gx0 - 1, F0 + 3, 7, 'lantern'); w.set(gx1 + 1, F0 + 3, 7, 'lantern')
     w.set(gx0 - 2, F0, 7, 'crystal_lamp'); w.set(gx1 + 2, F0, 7, 'crystal_lamp')
     w.light(41, F0 + 4, 8, WARM, 12, 1.6)
     w.light(41, F0 + 3, 2, PURPLE, 8, 1.0)
-    # 道具棚（鍛冶場の売り物）
-    for z in range(16, 44, 4):
-        w.set(24, F0, z, 'chest'); w.set(24, F0 + 1, z, 'iron_block' if z % 8 else 'copper_block')
     # 練習場：左の壁の洞穴
     for x in range(0, 9):
         for z in range(18, 32):
@@ -314,56 +326,7 @@ def bottom_level(w):
 # ---------------------------------------------------------------------------
 # 中の段
 # ---------------------------------------------------------------------------
-def statue(w, cx, cz, hs=1):
-    """番人の石像：金槌を持ったひげの坑夫（前 = -Z を向く）。足元 y = F1、高さ 11。"""
-    y = F1
-    w.fill(cx - 3, y, cz - 2, cx + 3, y, cz + 2, 'stone_trim')                     # 台座
-    w.fill(cx - 2, y + 1, cz - 1, cx - 1, y + 2, cz + 1, 'stone_bricks')            # 脚（太く短い）
-    w.fill(cx + 1, y + 1, cz - 1, cx + 2, y + 2, cz + 1, 'stone_bricks')
-    w.fill(cx - 3, y + 3, cz - 1, cx + 3, y + 6, cz + 1, 'polished_stone')          # 胴（樽のように太い）
-    w.fill(cx - 3, y + 4, cz - 1, cx + 3, y + 4, cz + 1, 'gold_block')              # 金の帯
-    w.fill(cx - 4, y + 4, cz, cx - 4, y + 6, cz, 'polished_stone')                  # 腕
-    w.fill(cx + 4, y + 4, cz, cx + 4, y + 6, cz, 'polished_stone')
-    w.set(cx - 4, y + 3, cz, 'iron_block'); w.set(cx + 4, y + 3, cz, 'iron_block')   # こぶし
-    w.fill(cx - 2, y + 7, cz - 1, cx + 2, y + 9, cz + 1, 'polished_stone')          # 頭
-    w.fill(cx - 2, y + 4, cz - 2, cx + 2, y + 8, cz - 2, 'cloth_orange')            # ひげ（胸まで）
-    w.fill(cx - 1, y + 3, cz - 2, cx + 1, y + 3, cz - 2, 'cloth_orange')
-    w.set(cx - 1, y + 9, cz - 2, 'crystal_lamp'); w.set(cx + 1, y + 9, cz - 2, 'crystal_lamp')   # 光る目
-    w.set(cx, y + 9, cz - 2, 'polished_stone')
-    w.fill(cx - 3, y + 10, cz - 2, cx + 3, y + 10, cz + 2, 'iron_block')            # 兜のつば
-    w.set(cx, y + 10, cz - 2, 'gold_block')                                        # 兜の前の飾り（上の段の床に当たらない高さ）
-    for yy in range(y + 1, y + 9): w.set(cx + 5 * hs, yy, cz - 1, 'log_dark')       # 金槌の柄（外側の手）
-    w.fill(cx + 5 * hs, y + 8, cz - 2, cx + 6 * hs, y + 10, cz, 'iron_block')       # 金槌の頭
-    w.light(cx, y + 9, cz - 3, PURPLE, 6, 0.8)
-
-
 def middle_level(w):
-    # 工房（左）：作業台・バックパックの台・棚
-    for z in (18, 22, 26):
-        w.set(14, F1, z, 'table'); w.set(15, F1, z, 'table')
-        w.set(12, F1, z, 'chest')
-    for z in range(16, 30):                     # 壁の棚
-        for y in (F1, F1 + 1, F1 + 2):
-            n = ['barrel', 'crate', 'barrel', 'copper_block', 'crate', 'iron_block'][(z + y) % 6]
-            w.set(7, y, z, n if (z + y) % 3 else 'planks_dark')
-        w.set(7, F1 + 3, z, 'log_dark')
-    w.set(18, F1, 20, 'anvil')
-    for (x, z) in ((11, 17), (11, 27)): w.set(x, F1, z, 'post'); w.set(x, F1 + 1, z, 'lantern')
-    w.light(13, F1 + 3, 22, WARM, 10, 1.3)
-    # 救護所（右手前）：寝台と薬棚、赤い布の天幕
-    for z in (16, 19, 22, 25):
-        w.set(70, F1, z, 'bed'); w.set(71, F1, z, 'bed')
-    for z in range(15, 28):
-        w.set(73, F1, z, 'barrel' if z % 2 else 'chest'); w.set(73, F1 + 1, z, 'crate' if z % 3 == 0 else 'planks_dark')
-        w.set(69, F1 + 4, z, 'cloth_red'); w.set(70, F1 + 4, z, 'cloth_red'); w.set(71, F1 + 4, z, 'cloth_red')
-    for z in (15, 27):
-        for y in range(F1, F1 + 4): w.set(68, y, z, 'post')
-    w.set(66, F1, 21, 'lantern'); w.light(70, F1 + 2.5, 21, WARM, 9, 1.2)
-    # 依頼の掲示板（右奥の壁）
-    for z in range(33, 41):
-        for y in range(F1 + 1, F1 + 4): w.set(74, y, z, 'notice_board')
-        w.set(74, F1 + 4, z, 'log_dark'); w.set(74, F1, z, 'log_dark')
-    w.set(72, F1, 32, 'lantern'); w.set(72, F1, 41, 'lantern'); w.light(71, F1 + 2, 36.5, WARM, 9, 1.2)
     # 見張り台（手前の真ん中から吹き抜けへ張り出す）
     for x in range(38, 46):
         for z in range(AZ0, AZ0 + 5):
@@ -376,7 +339,6 @@ def middle_level(w):
         for x in (38, 45): w.set(x, y, AZ0 + 4, 'log_dark')
     w.light(41.5, F1 + 2, AZ0 + 3, WARM, 9, 1.1)
     # 番人の石像（奥の回廊、門の両わき）と奥の門
-    statue(w, 34, 51, -1); statue(w, 48, 51, 1)
     for x in range(38, 45):
         for y in range(F1, F1 + 8): w.set(x, y, 58, 'stone_bricks_dark')
     for x in range(39, 44):
@@ -388,48 +350,9 @@ def middle_level(w):
 # ---------------------------------------------------------------------------
 # 上の段
 # ---------------------------------------------------------------------------
-def ore_pile(w, cx, cz, n, h):
-    for y in range(h):
-        r = h - 1 - y
-        for x in range(cx - r, cx + r + 1):
-            for z in range(cz - r, cz + r + 1):
-                if hashf(x, y, z, 7) < 0.85 or y == 0: w.set(x, F2 + y, z, n)
-
-
 def top_level(w):
     # レール（奥の段の手前のふち沿い）とトロッコ
     for x in range(8, 74): w.set(x, F2, 47, 'rail_x')
-    for (x, n) in ((14, 'minecart_gold'), (22, 'minecart_copper'), (58, 'minecart'), (66, 'minecart_gold')):
-        w.set(x, F2, 47, n)
-    # 売り場：カウンターと鉱石の山
-    for x in range(30, 53):
-        w.set(x, F2, 51, 'polished_stone'); w.set(x, F2 + 1, 51, 'slab_planks')
-    for x in range(30, 53, 5): w.set(x, F2 + 1, 51, 'lantern')
-    ore_pile(w, 33, 55, 'gold_block', 3); ore_pile(w, 40, 56, 'copper_block', 2); ore_pile(w, 46, 55, 'iron_block', 3)
-    w.set(36, F2, 54, 'crate'); w.set(36, F2 + 1, 54, 'gold_block'); w.set(50, F2, 54, 'barrel')
-    # 相場の掲示板（奥の壁）と稼ぎのランキング
-    for x in range(34, 47):
-        for y in range(F2 + 3, F2 + 7): w.set(x, y, 59, 'market_board')
-        w.set(x, F2 + 7, 59, 'stone_trim'); w.set(x, F2 + 2, 59, 'stone_trim')
-    for x in range(52, 58):
-        for y in range(F2, F2 + 6):
-            w.set(x, y, 59, 'gold_block' if x in (52, 57) or y in (F2, F2 + 5) else 'polished_stone')
-    w.light(40, F2 + 4, 56, WARM, 14, 1.8)
-    for x in (31, 51): w.set(x, F2, 58, 'lantern')
-    # 倉庫（左）：木箱・樽・宝箱の山
-    for z in range(22, 45):
-        for x in range(7, 20):
-            if (x + z) % 5 == 0 or x in (10, 15): continue
-            h = int(hashf(x, 0, z, 11) * 4)
-            for y in range(h):
-                n = ['crate', 'barrel', 'crate', 'chest'][int(hashf(x, y, z, 12) * 4)]
-                w.set(x, F2 + y, z, n)
-    w.set(12, F2, 24, 'lantern'); w.light(12, F2 + 3, 32, WARM, 12, 1.2)
-    # 右奥の上：倉庫の続き
-    for z in range(32, 45):
-        for x in range(66, 74):
-            if (x * 3 + z) % 4 == 0: continue
-            for y in range(int(hashf(x, 1, z, 13) * 3)): w.set(x, F2 + y, z, 'crate' if (x + y + z) % 2 else 'barrel')
 
 
 def chains(w):
@@ -446,6 +369,94 @@ def chains(w):
         w.light(x + 0.5, y + 0.4, z + 0.5, WARM, 11, 1.4)
 
 
+G = (1.0, 0.75, 0.45)
+
+
+def place_props(w):
+    """場所ごとに「主役 ＋ まわりの小物」の場面（モデルは tools/props/models.py）。
+    施設の後ろは木の仕切り壁（施設の色の帯）で囲み、床には敷物、まわりに小物を寄せて置く。"""
+    def wall(model, x, y, z0, z1, rot, step=3.1):
+        z = z0
+        while z <= z1 + 0.01:
+            w.prop(model, x, y, z, rot); z += step
+
+    def wall_x(model, z, y, x0, x1, rot, step=3.1):
+        x = x0
+        while x <= x1 + 0.01:
+            w.prop(model, x, y, z, rot); x += step
+
+    # ---- 上の段（奥）：買い取り所・相場の掲示板・ランキング ----
+    w.prop('market_stall', 41, F2, 50.6, 0, light=[(-2.6, 2.3, -0.3, WARM, 9, 1.4), (0, 1.6, 0.6, WARM, 7, 0.9)])
+    w.prop('rug_red', 41, F2, 48.6, 0)
+    w.prop('price_board', 33.2, F2, 55.5, 0, light=[(0, 1.4, -0.4, WARM, 6, 0.6)])
+    w.prop('ranking_podium', 50.6, F2, 55, 0, light=[(0, 2.2, -0.6, (1.0, 0.82, 0.4), 7, 1.0)])
+    wall_x('partition_purple', 57.8, F2, 30.5, 54.5, 0)
+    w.prop('minecart_gold', 16.5, F2, 47.5, 1); w.prop('minecart_copper', 64.5, F2, 47.5, 1)
+    w.prop('lamp_post', 29.5, F2, 49.5, 0, light=[(0.5, 2.4, 0, WARM, 9, 1.2)])
+    w.prop('lamp_post', 56.5, F2, 49.5, 0, light=[(0.5, 2.4, 0, WARM, 9, 1.2)])
+    w.prop('plant', 46.8, F2, 51.4); w.prop('crate_stack', 36.2, F2, 51.6); w.prop('sack_pile', 47.6, F2, 53.6)
+    w.prop('sack_pile', 30.5, F2, 52.5); w.prop('barrel', 54.5, F2, 52.5); w.prop('stool', 44.5, F2, 49.2)
+    w.prop('banner_gold', 38.5, F2 - 1.13, 45.95, 0); w.prop('banner_gold', 44.5, F2 - 1.13, 45.95, 0)
+    w.prop('banner_purple', 51.5, F2 - 1.13, 45.95, 0)
+    # ---- 上の段（左）：倉庫 ----
+    wall('partition_purple', 7.2, F2, 25.5, 41, 3)
+    w.prop('warehouse_stall', 11, F2, 33, 3, light=[(1.3, 1.3, -0.8, WARM, 8, 1.0)])
+    w.prop('rug_green', 15, F2, 33, 3)
+    w.prop('crate_stack', 17.5, F2, 26.5, 3); w.prop('crate_stack', 9, F2, 41.5, 3); w.prop('sack_pile', 16.5, F2, 39.5)
+    w.prop('barrel', 18.5, F2, 41.5); w.prop('barrel', 9, F2, 24); w.prop('plant', 19.5, F2, 28.5); w.prop('stool', 16, F2, 30.5)
+    w.prop('lamp_post', 19.5, F2, 37, 3, light=[(0, 2.4, -0.5, WARM, 9, 1.1)])
+    w.prop('banner_purple', 21.95, F2 - 1.13, 31, 3)
+    # ---- 中の段（左）：工房 ----
+    wall('partition_blue', 7.2, F1, 16, 28.5, 3)
+    w.prop('workshop_bench', 9.4, F1, 21, 3, light=[(1.3, 1.3, -0.5, (0.6, 0.8, 1.0), 6, 0.9)])
+    w.prop('rug_blue', 14.5, F1, 21.5, 3)
+    w.prop('backpack_stand', 14.2, F1, 26.6, 3, light=[(0.6, 1.7, 0, (0.4, 0.7, 1.0), 4, 0.6)])
+    w.prop('tool_rack', 8.6, F1, 26.6, 3); w.prop('bookshelf', 8.6, F1, 16.6, 3, light=[(0.1, 2.8, 0, WARM, 4, 0.4)])
+    w.prop('npc_engineer', 12.6, F1, 19.2, 3); w.prop('stool', 12.2, F1, 23.4)
+    w.prop('crate_stack', 9.2, F1, 29.4, 3); w.prop('sack_pile', 18.8, F1, 28.6); w.prop('barrel', 17.6, F1, 15.6)
+    w.prop('plant', 19.8, F1, 15.4)
+    w.prop('lamp_post', 20.2, F1, 24.5, 3, light=[(0, 2.4, -0.5, WARM, 9, 1.2)])
+    w.prop('banner_blue', 21.95, F2 - 1.13, 23, 3)
+    # ---- 中の段（右）：救護所 ----
+    wall('partition_red', 73.9, F1, 15.5, 28, 1)
+    w.prop('bed', 71.6, F1, 16.6, 1); w.prop('bed', 71.6, F1, 20.6, 1)
+    w.prop('medicine_cabinet', 72.9, F1, 25.6, 1, light=[(0, 1.4, 0, (1.0, 0.5, 0.6), 4, 0.6)])
+    w.prop('rug_red', 67.5, F1, 21.5, 1)
+    w.prop('first_aid_table', 66.6, F1, 17.6, 1, light=[(0.3, 1.2, 0, WARM, 5, 0.7)])
+    w.prop('npc_nurse', 68.6, F1, 23.4, 1); w.prop('potion_crate', 66.2, F1, 26.4, 1); w.prop('stool', 65.6, F1, 20.6)
+    w.prop('plant', 63, F1, 14.6); w.prop('plant', 70.2, F1, 28.6); w.prop('sack_pile', 73, F1, 28.9)
+    w.prop('lamp_post', 62.6, F1, 27.6, 1, light=[(0, 2.4, 0.5, WARM, 9, 1.2)])
+    # ---- 中の段（右奥）：依頼の掲示板 ----
+    wall('partition_green', 73.9, F1, 32, 43, 1)
+    w.prop('quest_board', 70.6, F1, 37, 1, light=[(-0.3, 2.8, 1.6, WARM, 7, 0.9), (-0.3, 2.8, -1.6, WARM, 7, 0.9), (-1.2, 1.0, 0.6, WARM, 4, 0.6)])
+    w.prop('rug_green', 66, F1, 37, 1)
+    w.prop('banner_green', 61.05, F2 - 1.13, 37, 1)
+    w.prop('crate_stack', 72.2, F1, 32.4, 1); w.prop('barrel', 72.6, F1, 42.6); w.prop('bookshelf', 72.9, F1, 41.2, 1)
+    w.prop('stool', 64.6, F1, 35.2); w.prop('stool', 64.4, F1, 38.8); w.prop('sack_pile', 68.4, F1, 42.4)
+    # ---- 中の段（奥）：番人の石像とたまり場 ----
+    w.prop('guardian_statue', 34, F1, 52, 0, light=[(0, 6.1, -1.1, PURPLE, 6, 0.9)])
+    w.prop('guardian_statue', 48, F1, 52, 0, light=[(0, 6.1, -1.1, PURPLE, 6, 0.9)])
+    w.prop('campfire_set', 17, F1, 52, 0, light=[(0, 0.7, 0, (1.0, 0.55, 0.2), 12, 2.4)])
+    w.prop('rug_red', 25.5, F1, 52.5, 3)
+    w.prop('tavern_table', 25.5, F1, 52.5, 3, light=[(0.2, 1.1, 0.75, WARM, 5, 0.6)])
+    wall_x('partition_orange', 57.6, F1, 9.5, 27, 0)
+    w.prop('bookshelf', 22, F1, 56.4, 0); w.prop('barrel', 8.6, F1, 55.6); w.prop('barrel', 9.6, F1, 54.2)
+    w.prop('lamp_post', 11, F1, 48.5, 0, light=[(0.5, 2.4, 0, WARM, 9, 1.1)])
+    w.prop('plant', 29.5, F1, 56.5); w.prop('crate_stack', 54.5, F1, 56.5); w.prop('sack_pile', 13, F1, 56)
+    # ---- 下の段：鍛冶屋・出動口・練習場 ----
+    wall('partition_orange', 7.6, F0, 33.5, 43, 3)
+    w.prop('smith_stall', 12.8, F0, 38, 3, light=[(1.2, 1.3, -0.3, WARM, 8, 1.1), (-2.6, 2.3, -0.3, WARM, 7, 0.8)])
+    w.prop('tool_rack', 18.6, F0, 43.6, 3); w.prop('sack_pile', 19.2, F0, 32.2); w.prop('barrel', 20.5, F0, 34.4)
+    w.prop('crate_stack', 19.4, F0, 45.2, 3); w.prop('stool', 17.4, F0, 40.2)
+    w.prop('lamp_post', 21, F0, 37, 3, light=[(0, 2.4, -0.5, WARM, 9, 1.2)])
+    w.prop('gate_sign', 41, F0 + 7.6, 7.15, 2, light=[(-2.9, -0.1, 0.2, WARM, 6, 0.8), (2.9, -0.1, 0.2, WARM, 6, 0.8)])
+    w.prop('departure_console', 49.8, F0, 9.5, 2, light=[(0, 1.3, 0, PURPLE, 6, 1.0)])
+    w.prop('minecart_copper', 39.5, F0, 9.5, 0); w.prop('minecart_gold', 43.5, F0, 12.5, 0)
+    w.prop('lamp_post', 34.5, F0, 9.5, 2, light=[(-0.5, 2.4, 0, WARM, 9, 1.2)])
+    w.prop('crate_stack', 33.5, F0, 13.5); w.prop('barrel', 52.5, F0, 13.5); w.prop('sack_pile', 35.5, F0, 15.5)
+    w.prop('training_dummy', 3.5, F0, 25, 3)
+
+
 def build():
     w = World()
     carve_cave(w)
@@ -457,6 +468,7 @@ def build():
     middle_level(w)
     top_level(w)
     chains(w)
+    place_props(w)
     # 上からの光（穴の中）
     w.light(SKY_X + 0.5, 50, SKY_Z + 0.5, SKY, 40, 2.0)
     return w
@@ -465,17 +477,18 @@ def build():
 LOCATIONS = [
     # name, 日本語, 目の位置, 見る点
     ('00_overview', '全景（手前の上から吹き抜けを見下ろす）', (43.5, 37, 10), (42, 4, 42)),
-    ('01_top_market', '上の段：売り場と相場の掲示板', (43, F2 + 1.8, 48.5), (40, F2 + 2.5, 59)),
-    ('02_top_ranking_rail', '上の段：レールとランキング', (68, F2 + 1.6, 49), (40, F2 + 1, 50)),
-    ('03_top_warehouse', '上の段：倉庫', (14, F2 + 2.2, 52), (12, F2 + 0.5, 26)),
-    ('04_mid_workshop', '中の段：工房', (20, F1 + 1.8, 28), (9, F1 + 0.5, 19)),
-    ('05_mid_infirmary', '中の段：救護所と依頼の掲示板', (61, F1 + 1.6, 12), (72, F1 + 1, 32)),
-    ('06_mid_lookout', '中の段：見張り台から鍛冶場を見下ろす', (41.5, F1 + 2.4, AZ0 + 4.7), (41.5, F0, 34)),
-    ('07_mid_statues', '中の段：番人の石像と奥の門', (41.5, F1 + 4, 31), (41.5, F1 + 5, 58)),
-    ('08_bottom_forge', '下の段：鍛冶場（溶岩の炉）', (41, F0 + 1.6, 30), (51, F0 + 1, 22)),
-    ('09_bottom_gate', '下の段：出動口（トロッコの坑道）', (41, F0 + 2.2, 26), (41, F0 + 3, 0)),
-    ('10_practice', '脇の洞穴：練習用の採掘場', (12, F0 + 1.6, 25), (0, F0 + 2, 25)),
-    ('11_up_skylight', '下の段から天井の穴を見上げる', (44, F0 + 1.6, 30), (44, 60, 38)),
+    ('01_top_market', '上の段：買い取り所', (41, F2 + 2.0, 46.0), (41, F2 + 1.3, 53)),
+    ('02_top_board', '上の段：相場の掲示板', (33.4, F2 + 1.9, 50.4), (33.2, F2 + 2.2, 56)),
+    ('02b_top_ranking', '上の段：稼ぎのランキング', (50.8, F2 + 1.9, 50.4), (50.6, F2 + 1.6, 56)),
+    ('03_top_warehouse', '上の段：倉庫', (16.8, F2 + 1.9, 34), (9.5, F2 + 1.3, 33)),
+    ('04_mid_workshop', '中の段：工房', (18.4, F1 + 1.9, 24.4), (10, F1 + 1.0, 21.6)),
+    ('05_mid_infirmary', '中の段：救護所', (62.4, F1 + 1.9, 23.2), (71, F1 + 0.9, 21)),
+    ('06_mid_quest', '中の段：依頼の掲示板', (63.6, F1 + 2.0, 37.4), (71, F1 + 1.9, 37)),
+    ('07_mid_statues', '中の段：番人の石像', (41.5, F1 + 3.6, 37), (41.5, F1 + 4, 56)),
+    ('08_mid_campfire', '中の段：たき火のたまり場', (21.2, F1 + 2.2, 47.8), (17, F1 + 0.6, 53)),
+    ('09_bottom_smith', '下の段：鍛冶屋', (19.2, F0 + 1.9, 39.6), (12, F0 + 1.5, 38)),
+    ('10_bottom_gate', '下の段：出動口', (45.5, F0 + 2.2, 19), (43, F0 + 2.6, 5)),
+    ('11_mid_lookout', '中の段：見張り台から鍛冶場を見下ろす', (41.5, F1 + 2.4, AZ0 + 4.7), (41.5, F0, 34)),
 ]
 
 
@@ -491,7 +504,7 @@ def export(w, path):
     data = {
         'size': [X, Y, Z], 'floors': [F0, F1, F2], 'names': w.names,
         'blocks': {k: v for k, v in BLOCKS.items()},
-        'rle': rle, 'lights': w.lights,
+        'rle': rle, 'lights': w.lights, 'props': w.props,
         'spawn': [41.5, F0, 30.5],
         'locations': [{'name': a, 'title': b, 'eye': list(c), 'look': list(d)} for a, b, c, d in LOCATIONS],
     }

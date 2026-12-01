@@ -38,8 +38,11 @@ window.ready = (async () => {
     geo.setAttribute('uv', f('uv', 2));
     geo.setAttribute('color', f('color', 3));
     geo.setIndex(new THREE.BufferAttribute(new Uint32Array(bin, g.index[0], g.index[1]), 1));
-    const mat = new THREE.MeshLambertMaterial({ map: atlas, emissiveMap: emis, emissive: 0xffffff, emissiveIntensity: 1.6,
-      vertexColors: true, alphaTest: g.name === 'cutout' ? 0.5 : 0, side: g.name === 'cutout' ? THREE.DoubleSide : THREE.FrontSide });
+    const isProp = g.name.startsWith('prop:');
+    const map = isProp ? await tex('props/' + g.texture) : atlas;
+    const em = isProp ? await tex('props/' + g.emission) : emis;
+    const mat = new THREE.MeshLambertMaterial({ map, emissiveMap: em, emissive: 0xffffff, emissiveIntensity: isProp ? 1.4 : 1.6,
+      vertexColors: true, alphaTest: (g.name === 'cutout' || isProp) ? 0.5 : 0, side: (g.name === 'cutout' || isProp) ? THREE.DoubleSide : THREE.FrontSide });
     const m = new THREE.Mesh(geo, mat);
     m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
@@ -70,7 +73,7 @@ window.renderLocation = (i) => {
   const L = window.meta.locations[i];
   camera.position.set(...L.eye);
   camera.lookAt(...L.look);
-  camera.fov = L.name.startsWith('00') ? 78 : 72;
+  camera.fov = L.name.startsWith('00') ? 78 : L.name.startsWith('11') ? 72 : 52;
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
   return L.name;

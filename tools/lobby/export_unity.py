@@ -1,7 +1,7 @@
 """lobby.json を Unity の JsonUtility で読める形（lobby_unity.json）にする。
 python3 tools/lobby/export_unity.py <lobby.json> <atlas.json> <lobby_unity.json>
 ブロックの面はアトラスのタイル番号（行 × 列数 + 列）にしておく。"""
-import json, sys
+import json, os, sys
 
 def main():
     lob = json.load(open(sys.argv[1])); atl = json.load(open(sys.argv[2]))
@@ -27,7 +27,23 @@ def main():
         else:
             d.update(shape=2, top=tile(b['tex']), side=tile(b['tex']), bottom=tile(b['tex']))
         blocks.append(d)
-    out = {'sizeX': lob['size'][0], 'sizeY': lob['size'][1], 'sizeZ': lob['size'][2], 'atlasCols': cols,
+    # 専用モデル（tools/props/build_props.py の props.json）：使うモデルの形と、置き場所
+    pdir = os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), '..', 'Models', 'Props')
+    pdata = json.load(open(os.path.join(pdir, 'props.json')))
+    used = sorted({p[0] for p in lob.get('props', [])})
+    models = []
+    for m in used:
+        v, n, uv, t = [], [], [], []
+        for q in pdata[m]['quads']:
+            b0 = len(v) // 3
+            for pt in q['p']: v += pt
+            for _ in range(4): n += q['n']
+            for c in q['uv']: uv += c
+            t += [b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3]
+        models.append({'name': m, 'texture': pdata[m]['texture'], 'emission': pdata[m]['emission'], 'v': v, 'n': n, 'uv': uv, 't': t})
+    instances = [{'model': p[0], 'pos': p[1:4], 'rot': p[4]} for p in lob.get('props', [])]
+    out = {'propModels': models, 'propInstances': instances,
+           'sizeX': lob['size'][0], 'sizeY': lob['size'][1], 'sizeZ': lob['size'][2], 'atlasCols': cols,
            'blocks': blocks, 'boxes': boxes, 'rle': lob['rle'],
            'lights': [{'pos': l[0:3], 'color': l[3:6], 'range': l[6], 'intensity': l[7]} for l in lob['lights']],
            'spawn': lob['spawn'], 'skyX': 44.5, 'skyZ': 38.5}
