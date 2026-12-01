@@ -19,9 +19,10 @@ namespace BlockWorld
     public class MineGen : UdonSharp.UdonSharpBehaviour
     {
         // ---- 大きさ ----
-        public const int SX = 64, SY = 128, SZ = 64;
+        public const int SX = 128, SY = 128, SZ = 128;  // 横は 128 × 128（迷うくらい広い）、深さ 128
         public const int CS = 16;                       // 区画の 1 辺
-        public const int CX = SX / CS, CY = SY / CS, CZ = SZ / CS;   // 4 x 8 x 4 = 128 区画
+        public const int CX = SX / CS, CY = SY / CS, CZ = SZ / CS;   // 8 x 8 x 8 = 512 区画
+        public const int AREA = (SX * SZ) / (64 * 64);  // 64×64 のときを 1 とした広さ（洞窟・部屋・鉱脈・生成物・小物の数に掛ける）
         public const int LAYER = SX * SZ;               // 高さ 1 枚分のマス数
 
         // ---- ブロックの番号（0 = 空気）----
@@ -65,10 +66,10 @@ namespace BlockWorld
         public const int ENTRY_HALF = 4, ENTRY_HEIGHT = 5;
 
         // ---- 量（試作の目安。あとで遊んで調整）----
-        public const int WORMS = 36;            // 穴を掘る虫の数（1 本目は入口から下へ降りる本道）
+        public const int WORMS = 36 * AREA;     // 穴を掘る虫の数（1 本目は入口から下へ降りる本道）
         public const int WORM_STEPS = 70;
-        public const int ROOMS = 10;
-        public const int VEINS = 260;
+        public const int ROOMS = 10 * AREA;
+        public const int VEINS = 260 * AREA;
 
         public static int Index(int x, int y, int z) { return x + z * SX + y * LAYER; }
 

@@ -21,8 +21,8 @@ namespace BlockWorld
                          MODEL_STATUE = 24, MODEL_BRAZIER = 25, MODEL_BANNER = 26, MODEL_THRONE = 27, MODEL_COCOON = 28,
                          MODEL_ANVIL = 29, MODEL_COFFIN = 30, MODEL_ROPE_POST = 31;
         public const int MODELS = 32;
-        public const int MAX_PROPS = 600;
-        public const int CENTERS_LEN = 161;   // PlaceStructures の centers の長さ（MAX_CENTERS×4 ＋ 数）
+        public const int MAX_PROPS = 600 * MineGen.AREA;
+        public const int CENTERS_LEN = MAX_CENTERS * 4 + 1;   // PlaceStructures の centers の長さ（MAX_CENTERS×4 ＋ 数）
         public const int PROP_STRIDE = 5;
 
         public static string ModelName(int m)
@@ -46,15 +46,15 @@ namespace BlockWorld
         {
             switch (m)
             {
-                case MODEL_SUPPORT: return 40; case MODEL_WALL_LANTERN: return 30; case MODEL_RAIL: return 40;
-                case MODEL_STALACTITE: case MODEL_STALAGMITE: return 40; case MODEL_COBWEB: return 30;
-                case MODEL_MUSHROOM_SMALL: case MODEL_GLOW_MOSS: return 30;
-                case MODEL_CRYSTAL_TEAL: case MODEL_CRYSTAL_RED: case MODEL_CRYSTAL_PURPLE: return 30;
-                case MODEL_BRAZIER: return 16; case MODEL_COFFIN: return 12; case MODEL_COCOON: return 10; case MODEL_STATUE: return 8;
-                case MODEL_BANNER: return 8; case MODEL_ROPE_POST: return 6; case MODEL_ANVIL: return 4; case MODEL_THRONE: return 2;
-                case MODEL_LOOT_CHEST: return 24;
+                case MODEL_SUPPORT: return 120; case MODEL_WALL_LANTERN: return 90; case MODEL_RAIL: return 120;
+                case MODEL_STALACTITE: case MODEL_STALAGMITE: return 120; case MODEL_COBWEB: return 90;
+                case MODEL_MUSHROOM_SMALL: case MODEL_GLOW_MOSS: return 90;
+                case MODEL_CRYSTAL_TEAL: case MODEL_CRYSTAL_RED: case MODEL_CRYSTAL_PURPLE: return 90;
+                case MODEL_BRAZIER: return 48; case MODEL_COFFIN: return 36; case MODEL_COCOON: return 30; case MODEL_STATUE: return 24;
+                case MODEL_BANNER: return 24; case MODEL_ROPE_POST: return 18; case MODEL_ANVIL: return 12; case MODEL_THRONE: return 6;
+                case MODEL_LOOT_CHEST: return 72;
             }
-            return 12;
+            return 36;
         }
 
         // ---- 生成物（小 S・中 M）----
@@ -79,9 +79,9 @@ namespace BlockWorld
         public static bool IsMedium(int st) { return SizeOf(st) == SIZE_MEDIUM; }
         /// <summary>置くときの「枠」（小 1・中 2・大 4・特大 8）。</summary>
         public static int Cost(int st) { int z = SizeOf(st); return z == SIZE_HUGE ? 8 : z == SIZE_LARGE ? 4 : z == SIZE_MEDIUM ? 2 : 1; }
-        public static int MaxEach(int st) { int z = SizeOf(st); return z == SIZE_HUGE ? 1 : z == SIZE_LARGE ? 2 : z == SIZE_MEDIUM ? 3 : 6; }
-        public const int MAX_SMALL = 25, MAX_MEDIUM = 10, MAX_LARGE = 4, MAX_HUGE = 1;
-        public static int Budget(int rank) { return 30 + 5 * (rank - 1); }
+        public static int MaxEach(int st) { int z = SizeOf(st); return z == SIZE_HUGE ? 1 : z == SIZE_LARGE ? 1 + MineGen.AREA : z == SIZE_MEDIUM ? 3 * MineGen.AREA : 6 * MineGen.AREA; }
+        public const int MAX_SMALL = 25 * MineGen.AREA, MAX_MEDIUM = 10 * MineGen.AREA, MAX_LARGE = 3 * MineGen.AREA, MAX_HUGE = 2;
+        public static int Budget(int rank) { return (30 + 5 * (rank - 1)) * MineGen.AREA; }
         /// <summary>特大が出る確率（%）。★1 で 25%、ランクごとに +15%。</summary>
         public static int HugeChance(int rank) { return 25 + 15 * (rank - 1); }
 
@@ -271,7 +271,7 @@ namespace BlockWorld
         }
 
         // ---- 生成物 ----
-        public const int MAX_CENTERS = 40;
+        public const int MAX_CENTERS = 40 * MineGen.AREA;
 
         /// <summary>
         /// 生成物を置く。outPlaced[st] に種類ごとの数、centers（任意）に置いた場所 (種類, x, 床の y, z) を 4 つずつ（最大 MAX_CENTERS 個、centers[0..] の後に数は count[1]）。
@@ -291,18 +291,20 @@ namespace BlockWorld
             int[] p3 = new int[3];
             for (int i = 0; i < STRUCTURES; i++) outPlaced[i] = 0;
             // 特大 → 大 → 中と小 の順に、空いている所にだけ置く
-            if (MineGen.Range(rng, 100) < HugeChance(rank))
+            // 特大：広い鉱山なので 2 回まで（2 つ目は半分の確率、同じ種類は出ない）
+            for (int h = 0; h < MAX_HUGE; h++)
             {
+                if (MineGen.Range(rng, 100) >= HugeChance(rank) / (h + 1)) continue;
                 int st = PickWeighted(rng, rank, SIZE_HUGE);
                 for (int t = 0; t < 14; t++) if (TryPlace(st, b, rng, rank, props, count, outPlaced, centers, each, st3, p3)) break;
             }
-            int large = 1 + MineGen.Range(rng, 2) + (rank >= 3 ? 1 : 0), largePlaced = 0;
+            int large = (1 + MineGen.Range(rng, 2) + (rank >= 3 ? 1 : 0)) * MineGen.AREA, largePlaced = 0;
             for (int k = 0; k < large * 3 && largePlaced < large && largePlaced < MAX_LARGE; k++)
             {
                 int st = PickWeighted(rng, rank, SIZE_LARGE);
                 for (int t = 0; t < 8; t++) if (TryPlace(st, b, rng, rank, props, count, outPlaced, centers, each, st3, p3)) { largePlaced++; break; }
             }
-            for (int guard = 0; guard < 90 && st3[0] > 0; guard++)
+            for (int guard = 0; guard < 90 * MineGen.AREA && st3[0] > 0; guard++)
             {
                 int st = MineGen.Range(rng, ST_SPRING + 1);
                 TryPlace(st, b, rng, rank, props, count, outPlaced, centers, each, st3, p3);
@@ -877,11 +879,11 @@ namespace BlockWorld
         {
             int[] p = new int[3];
             // 浅い坑道：鍾乳石・石筍・クモの糸・ところどころの支え
-            for (int k = 0; k < 10; k++) if (CeilingAway(b, rng, 0, p, centers)) AddProp(props, count, MODEL_STALACTITE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
-            for (int k = 0; k < 6; k++) if (FloorAway(b, rng, 0, p, centers)) AddProp(props, count, MODEL_STALAGMITE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
-            for (int k = 0; k < 5; k++) if (FloorAway(b, rng, 0, p, centers)) AddProp(props, count, MODEL_COBWEB, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 10 * MineGen.AREA; k++) if (CeilingAway(b, rng, 0, p, centers)) AddProp(props, count, MODEL_STALACTITE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 6 * MineGen.AREA; k++) if (FloorAway(b, rng, 0, p, centers)) AddProp(props, count, MODEL_STALAGMITE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 5 * MineGen.AREA; k++) if (FloorAway(b, rng, 0, p, centers)) AddProp(props, count, MODEL_COBWEB, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
             // 浅い坑道：昔の坑夫の跡（細い道の支え・壁のランタン・置き去りの荷・青緑の結晶）
-            for (int k = 0; k < 14; k++)
+            for (int k = 0; k < 14 * MineGen.AREA; k++)
                 if (FloorAway(b, rng, 0, p, centers))
                 {
                     int x = p[0], y = p[1], z = p[2];
@@ -890,17 +892,17 @@ namespace BlockWorld
                     if (Solid(b, x - 1, y, z) && Solid(b, x + 1, y, z) && !Solid(b, x, y, z - 1) && !Solid(b, x, y, z + 1)) AddProp(props, count, MODEL_SUPPORT, x + 0.5f, y, z + 0.5f, 0);
                     else if (Solid(b, x, y, z - 1) && Solid(b, x, y, z + 1) && !Solid(b, x - 1, y, z) && !Solid(b, x + 1, y, z)) AddProp(props, count, MODEL_SUPPORT, x + 0.5f, y, z + 0.5f, 1);
                 }
-            for (int k = 0; k < 10; k++)
+            for (int k = 0; k < 10 * MineGen.AREA; k++)
                 if (FloorAway(b, rng, 0, p, centers))
                 {
                     int d = WallDir(b, p[0], p[1], p[2]);
                     if (d >= 0) AddProp(props, count, MODEL_WALL_LANTERN, p[0] + 0.5f + DX(d) * 0.5f, p[1], p[2] + 0.5f + DZ(d) * 0.5f, d);
                 }
-            for (int k = 0; k < 3; k++) if (FloorAway(b, rng, 0, p, centers) && WallDir(b, p[0], p[1], p[2]) >= 0) AddProp(props, count, MODEL_SACKS, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
-            for (int k = 0; k < 3; k++) if (FloorAway(b, rng, 0, p, centers) && WallDir(b, p[0], p[1], p[2]) >= 0) AddProp(props, count, MODEL_CRATES, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
-            for (int k = 0; k < 6; k++) if (FloorAway(b, rng, 0, p, centers)) AddProp(props, count, MODEL_CRYSTAL_TEAL, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 3 * MineGen.AREA; k++) if (FloorAway(b, rng, 0, p, centers) && WallDir(b, p[0], p[1], p[2]) >= 0) AddProp(props, count, MODEL_SACKS, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 3 * MineGen.AREA; k++) if (FloorAway(b, rng, 0, p, centers) && WallDir(b, p[0], p[1], p[2]) >= 0) AddProp(props, count, MODEL_CRATES, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 6 * MineGen.AREA; k++) if (FloorAway(b, rng, 0, p, centers)) AddProp(props, count, MODEL_CRYSTAL_TEAL, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
             // 地底湖：水たまり・光るキノコ・苔・鍾乳石
-            for (int k = 0; k < 8; k++)
+            for (int k = 0; k < 8 * MineGen.AREA; k++)
                 if (FloorAway(b, rng, 1, p, centers))
                 {
                     int r = 1 + MineGen.Range(rng, 3);
@@ -908,11 +910,11 @@ namespace BlockWorld
                         if ((x - p[0]) * (x - p[0]) + (z - p[2]) * (z - p[2]) <= r * r && MineGen.Inside(x, p[1] - 1, z) && !MineGen.IsBorder(x, p[1] - 1, z)
                             && MineGen.IsGround(b[MineGen.Index(x, p[1] - 1, z)]) && !Solid(b, x, p[1], z)) b[MineGen.Index(x, p[1] - 1, z)] = MineGen.WATER;
                 }
-            for (int k = 0; k < 10; k++) if (FloorAway(b, rng, 1, p, centers)) AddProp(props, count, MODEL_MUSHROOM_SMALL, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
-            for (int k = 0; k < 8; k++) if (FloorAway(b, rng, 1, p, centers)) AddProp(props, count, MODEL_GLOW_MOSS, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
-            for (int k = 0; k < 10; k++) if (CeilingAway(b, rng, 1, p, centers)) AddProp(props, count, MODEL_STALACTITE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 10 * MineGen.AREA; k++) if (FloorAway(b, rng, 1, p, centers)) AddProp(props, count, MODEL_MUSHROOM_SMALL, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 8 * MineGen.AREA; k++) if (FloorAway(b, rng, 1, p, centers)) AddProp(props, count, MODEL_GLOW_MOSS, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 10 * MineGen.AREA; k++) if (CeilingAway(b, rng, 1, p, centers)) AddProp(props, count, MODEL_STALACTITE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
             // 熱の層：溶岩の池（まわりは光る岩）・赤い結晶
-            for (int k = 0; k < 7; k++)
+            for (int k = 0; k < 7 * MineGen.AREA; k++)
                 if (FloorAway(b, rng, 2, p, centers))
                 {
                     int r = 1 + MineGen.Range(rng, 3);
@@ -924,11 +926,11 @@ namespace BlockWorld
                         b[MineGen.Index(x, y, z)] = d2 <= r * r ? MineGen.LAVA : MineGen.MAGMA;
                     }
                 }
-            for (int k = 0; k < 10; k++) if (FloorAway(b, rng, 2, p, centers)) AddProp(props, count, MODEL_CRYSTAL_RED, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 10 * MineGen.AREA; k++) if (FloorAway(b, rng, 2, p, centers)) AddProp(props, count, MODEL_CRYSTAL_RED, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
             // 深淵：紫の結晶の群れ（大小）
-            for (int k = 0; k < 6; k++) if (FloorAway(b, rng, 3, p, centers)) AddProp(props, count, MODEL_CRYSTAL_PURPLE_BIG, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
-            for (int k = 0; k < 12; k++) if (FloorAway(b, rng, 3, p, centers)) AddProp(props, count, MODEL_CRYSTAL_PURPLE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
-            for (int k = 0; k < 8; k++) if (CeilingAway(b, rng, 3, p, centers)) AddProp(props, count, MODEL_STALACTITE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 6 * MineGen.AREA; k++) if (FloorAway(b, rng, 3, p, centers)) AddProp(props, count, MODEL_CRYSTAL_PURPLE_BIG, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 12 * MineGen.AREA; k++) if (FloorAway(b, rng, 3, p, centers)) AddProp(props, count, MODEL_CRYSTAL_PURPLE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
+            for (int k = 0; k < 8 * MineGen.AREA; k++) if (CeilingAway(b, rng, 3, p, centers)) AddProp(props, count, MODEL_STALACTITE, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
         }
     }
 }

@@ -52,12 +52,12 @@ namespace BlockWorld
         static void ApplyOne(byte[] b, int[] rng, int rank, int ev, int bestOre, int[] props, int[] count, int[] placed, int[] centers)
         {
             int[] p = new int[3];
-            if (ev == GOLD_RUSH) { for (int k = 0; k < 14; k++) Vein(b, rng, 1 + MineGen.Range(rng, 3), MineGen.GOLD, 5); return; }
-            if (ev == GOOD_PRICE) { for (int k = 0; k < 12; k++) Vein(b, rng, LayerFor(bestOre), (byte)bestOre, 5); return; }
-            if (ev == RAINBOW_VEIN) { for (int k = 0; k < 6; k++) Vein(b, rng, 2 + MineGen.Range(rng, 2), MineGen.RAINBOW, 4); return; }
+            if (ev == GOLD_RUSH) { for (int k = 0; k < 14 * MineGen.AREA; k++) Vein(b, rng, 1 + MineGen.Range(rng, 3), MineGen.GOLD, 5); return; }
+            if (ev == GOOD_PRICE) { for (int k = 0; k < 12 * MineGen.AREA; k++) Vein(b, rng, LayerFor(bestOre), (byte)bestOre, 5); return; }
+            if (ev == RAINBOW_VEIN) { for (int k = 0; k < 6 * MineGen.AREA; k++) Vein(b, rng, 2 + MineGen.Range(rng, 2), MineGen.RAINBOW, 4); return; }
             if (ev == COAL_SEAM)
             {
-                for (int k = 0; k < 3; k++)
+                for (int k = 0; k < 3 * MineGen.AREA; k++)
                 {
                     int x = 8 + MineGen.Range(rng, MineGen.SX - 16), z = 8 + MineGen.Range(rng, MineGen.SZ - 16), y = MineDeco.YForLayer(rng, 0);
                     Blob(b, x, y, z, 3.5f, MineGen.COAL);
@@ -66,13 +66,13 @@ namespace BlockWorld
             }
             if (ev == FLOOD)
             {
-                for (int k = 0; k < 24; k++)
+                for (int k = 0; k < 24 * MineGen.AREA; k++)
                     if (MineDeco.FindFloor(b, rng, MineGen.Range(rng, 3), p) && !MineDeco.NearStructure(centers, p[0], p[1], p[2])) Pool(b, p[0], p[1], p[2], 2 + MineGen.Range(rng, 3), MineGen.WATER);
                 return;
             }
             if (ev == CHESTS)
             {
-                for (int k = 0; k < 10; k++)
+                for (int k = 0; k < 10 * MineGen.AREA; k++)
                     if (MineDeco.FindFloor(b, rng, MineGen.Range(rng, 3), p)) MineDeco.AddProp(props, count, MineDeco.MODEL_LOOT_CHEST, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
                 return;
             }

@@ -12,7 +12,7 @@ namespace BlockWorld
     {
         public const int NUSHI = 0, GUARDIAN = 1, SPIDER = 2, SLUG = 3, TICK = 4, LAMP = 5;
         public const int TYPES = 6;
-        public const int MAX_NORMAL = 8;
+        public const int MAX_NORMAL = 16;   // 鉱山が広くなったので 16 体まで
         public const int SLOTS = MAX_NORMAL + 1;        // 0 番はヌシ
 
         // 状態
@@ -91,10 +91,10 @@ namespace BlockWorld
         }
 
         // ---- 出る場所 ----
-        /// <summary>普通の敵の数（★1 で 5、ランクごとに +1。縛り「敵が 1.5 倍」）。同時に MAX_NORMAL まで。</summary>
+        /// <summary>普通の敵の数（★1 で 10、ランクごとに +2。縛り「敵が 1.5 倍」）。同時に MAX_NORMAL まで。</summary>
         public static int NormalCount(int rank, bool more)
         {
-            int n = 4 + rank;
+            int n = (4 + rank) * 2;   // 広い鉱山：★1 で 10 体、★3 で 14 体
             if (more) n = n * 3 / 2;
             return n > MAX_NORMAL ? MAX_NORMAL : n;
         }

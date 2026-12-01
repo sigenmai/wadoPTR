@@ -17,7 +17,7 @@ namespace BlockWorld.EditorTools
     public static class GameSceneBuilder
     {
         public const string SCENE_PATH = "Assets/Scenes/BlockWorld_Game.unity";
-        static readonly Vector3 MINE_ORIGIN = new Vector3(-32f, -260f, -32f);   // 鉱山のブロック (0,0,0) の角（拠点のずっと下）
+        static readonly Vector3 MINE_ORIGIN = new Vector3(-MineGen.SX / 2f, -260f, -MineGen.SZ / 2f);   // 鉱山のブロック (0,0,0) の角（拠点のずっと下）
 
         [MenuItem("BlockWorld/ゲームのシーンを作る（最初に遊べる版）")]
         public static void Build()

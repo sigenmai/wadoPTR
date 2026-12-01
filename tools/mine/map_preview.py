@@ -12,7 +12,7 @@ LAYER = ['浅い坑道', '地底湖', '熱の層', '深淵']
 BASE = [(168, 150, 120), (120, 160, 185), (200, 130, 90), (150, 110, 200)]
 ORE = {'coal_ore': (40, 40, 40), 'copper_ore': (220, 120, 60), 'iron_ore': (220, 200, 180), 'silver_ore': (230, 230, 240), 'teal_ore': (80, 220, 200),
        'gold_ore': (255, 210, 60), 'red_ore': (255, 70, 60), 'diamond_ore': (120, 240, 255), 'rainbow_ore': (255, 120, 255), 'star_iron': (150, 190, 255)}
-P = 8
+P = 5
 def layer_map(k):
     y1 = Y - 1 - 32 * k; y0 = max(0, y1 - 31)
     band = a[y0:y1 + 1]                        # [dy, z, x]
@@ -56,7 +56,7 @@ for y in range(Y):
     side[y] = np.where(v[:, None] > 0, base * (0.3 + 0.7 * v[:, None]), side[y])
 for nm, col in (('lava', (255, 110, 20)), ('water', (60, 120, 230))):
     hit = (a == N[nm]).any(axis=1); side[hit] = col
-SP = 6
+SP = 5
 sideimg = Image.fromarray(side[::-1][::-1].astype(np.uint8)).resize((X * SP, Y * SP), Image.NEAREST)
 # y は上が大きい：画像は上 = 地表になるよう反転
 sideimg = Image.fromarray(np.flipud(side).astype(np.uint8)).resize((X * SP, Y * SP), Image.NEAREST)
@@ -69,7 +69,7 @@ for st, cx, fy, cz in raw['centers']:
     n = raw['structureNames'][st]; tw = d.textlength(n, font=F)
     d.rectangle([xx - tw / 2 - 3, yy - 22, xx + tw / 2 + 3, yy - 3], fill=(0, 0, 0)); d.text((xx - tw / 2, yy - 21), n, font=F, fill=(255, 240, 200))
 side_c = Image.new('RGB', (X * SP, Y * SP + 34), (12, 12, 16)); side_c.paste(sideimg, (0, 34))
-ImageDraw.Draw(side_c).text((10, 5), '横から見た断面（64 × 深さ 128）', font=FB, fill=(240, 240, 240))
+ImageDraw.Draw(side_c).text((10, 5), '横から見た断面（%d × 深さ %d）' % (X, Y), font=FB, fill=(240, 240, 240))
 W = X * P
 sheet = Image.new('RGB', (W * 2 + side_c.width + 30, max(maps[0].height * 2 + 10, side_c.height)), (12, 12, 16))
 for i, m in enumerate(maps): sheet.paste(m, ((i % 2) * (W + 10), (i // 2) * (m.height + 10)))
