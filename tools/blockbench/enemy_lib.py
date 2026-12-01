@@ -1,0 +1,364 @@
+"""ブロック調の敵モデルを Python で組み、Blockbench の .bbmodel・テクスチャ・確認画像を書き出す道具。
+
+単位は Blockbench と同じ（16 = 1 ブロック = Unity で 1m）。前は北（-Z）。
+テクスチャは box UV（Blockbench の Minecraft 方式の展開）で、立方体ごとの領域を詰めて 1 枚に並べ、
+材質（石・苔・結晶など）ごとにドット絵を描く。結晶など光る所は別の発光マップ（*_emission.png）にも描く。
+"""
+import base64, io, json, math, uuid
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+NS = uuid.UUID('6b1e5f2a-7f0c-4c55-9a51-0d6c3b9e2a10')
+
+def uid(*parts):
+    return str(uuid.uuid5(NS, '/'.join(str(p) for p in parts)))
+
+def hexc(h):
+    h = h.lstrip('#'); return np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)], np.float64)
+
+# ---- 共通の 3 色（暗い石の灰色 ＋ 黄緑の苔 ＋ 紫の光）----
+STONE = [hexc(c) for c in ('#2b2f3b', '#3a3f4d', '#4a5060', '#5c6273', '#717889', '#888fa0')]
+MOSS = [hexc(c) for c in ('#2d4f35', '#3b6a3a', '#4f8a35', '#6aa832', '#86c23a', '#a6da4e')]
+CRYSTAL = [hexc(c) for c in ('#1a0a22', '#5a1a78', '#9b2fc9', '#c858e8', '#f0a6ff', '#ffffff')]
+EMBER = [hexc(c) for c in ('#2a0d05', '#7a2a08', '#d4561a', '#ff8a1f', '#ffc14a', '#fff2b0')]
+BURNT = [hexc(c) for c in ('#2a1410', '#4a1f15', '#6b2f1f', '#8f4027', '#b5562d', '#d0743a')]
+LAVAROCK = [hexc(c) for c in ('#1e1a1d', '#2a2428', '#383035', '#463c42', '#574b52', '#6a5c64')]
+
+
+class Cube:
+    def __init__(self, name, frm, to, mat='stone', rot=None, faces_moss=None):
+        """mat: stone / stone_dark / stone_light / moss（垂れる苔、下は透ける）/ crystal / ember / burnt / lavarock / wing
+        rot: (axis 'x'|'y'|'z', 角度, origin) — Blockbench の 1 軸回転（22.5 の倍数）"""
+        self.name, self.frm, self.to, self.mat, self.rot = name, list(frm), list(to), mat, rot
+        self.size = [int(round(self.to[i] - self.frm[i])) for i in range(3)]
+        self.uv = None
+
+
+class Group:
+    def __init__(self, name, origin, children):
+        self.name, self.origin, self.children = name, list(origin), children
+
+
+def all_cubes(node):
+    if isinstance(node, Cube):
+        yield node
+    else:
+        for c in node.children:
+            yield from all_cubes(c)
+
+
+def all_groups(node):
+    if isinstance(node, Group):
+        yield node
+        for c in node.children:
+            yield from all_groups(c)
+
+
+# ---------------------------------------------------------------------------
+# box UV
+# ---------------------------------------------------------------------------
+
+def box_faces(u, v, w, h, d):
+    """Blockbench の box UV と同じ面ごとの UV [u0, v0, u1, v1]。"""
+    return {
+        'east': [u, v + d, u + d, v + d + h],
+        'north': [u + d, v + d, u + d + w, v + d + h],
+        'west': [u + d + w, v + d, u + 2 * d + w, v + d + h],
+        'south': [u + 2 * d + w, v + d, u + 2 * d + 2 * w, v + d + h],
+        'up': [u + d + w, v + d, u + d, v],
+        'down': [u + d + 2 * w, v, u + d + w, v + d],
+    }
+
+
+def pack(cubes):
+    """立方体ごとの展開（幅 2d+2w、高さ d+h）を棚詰めで並べる。テクスチャの大きさ（2 の累乗）を返す。"""
+    items = sorted(cubes, key=lambda c: -(c.size[2] + c.size[1]))
+    for W in (32, 64, 128, 256):
+        x = y = row = 0
+        ok = True
+        for c in items:
+            w, h, d = c.size[0], c.size[1], c.size[2]
+            bw, bh = max(1, 2 * d + 2 * w), max(1, d + h)
+            if bw > W: ok = False; break
+            if x + bw > W: x = 0; y += row; row = 0
+            c.uv = (x, y); x += bw; row = max(row, bh)
+        H = y + row
+        if ok and H <= W:
+            Hp = 16
+            while Hp < H: Hp *= 2
+            return W, max(Hp, W // 2 if H <= W // 2 else W)
+    raise ValueError('テクスチャに入りきらない')
+
+
+# ---------------------------------------------------------------------------
+# 描く
+# ---------------------------------------------------------------------------
+
+def shade_noise(rng, w, h, levels, lo=0, hi=None, blob=0.55):
+    hi = levels - 1 if hi is None else hi
+    base = rng.random((h, w))
+    # まとまった斑（2x2 のかたまり）を混ぜる
+    coarse = rng.random(((h + 1) // 2 + 1, (w + 1) // 2 + 1))
+    coarse = np.kron(coarse, np.ones((2, 2)))[:h, :w]
+    v = base * (1 - blob) + coarse * blob
+    idx = lo + np.floor(v * (hi - lo + 1)).astype(int)
+    return np.clip(idx, lo, hi)
+
+
+def paint_cube(c, rgb, alpha, emis, rng):
+    w, h, d = c.size
+    u, v = c.uv
+    faces = box_faces(u, v, w, h, d)
+    def region(f):
+        a, b, cc, dd = faces[f]
+        x0, x1 = sorted((a, cc)); y0, y1 = sorted((b, dd))
+        return x0, y0, x1 - x0, y1 - y0
+    for f in ('east', 'north', 'west', 'south', 'up', 'down'):
+        x0, y0, fw, fh = region(f)
+        if fw <= 0 or fh <= 0: continue
+        side = f not in ('up', 'down')
+        m = c.mat
+        if m.startswith('stone') or m in ('lavarock', 'wing'):
+            pal = LAVAROCK if m == 'lavarock' else STONE
+            lo, hi = {'stone': (1, 4), 'stone_dark': (0, 3), 'stone_light': (2, 5), 'lavarock': (0, 4), 'wing': (2, 5)}[m]
+            idx = shade_noise(rng, fw, fh, 6, lo, hi)
+            if side and fh >= 3:            # 上は少し明るく、下は暗く（形が読める）
+                idx[0, :] = np.minimum(idx[0, :] + 1, 5)
+                idx[-1, :] = np.maximum(idx[-1, :] - 1, 0)
+            for _ in range(max(1, fw * fh // 24)):   # 明るい欠け
+                yy, xx = rng.integers(0, fh), rng.integers(0, fw); idx[yy, xx] = min(hi + 1, 5)
+            rgb[y0:y0 + fh, x0:x0 + fw] = np.array(pal)[idx]
+            alpha[y0:y0 + fh, x0:x0 + fw] = 255
+            if m == 'lavarock':             # 溶岩のひび（光る）
+                for _ in range(max(1, fw * fh // 30)):
+                    yy, xx = rng.integers(0, fh), rng.integers(0, fw)
+                    for k in range(int(rng.integers(2, 5))):
+                        py, px = yy + (k if rng.random() < .5 else 0), xx + k // 2
+                        if py < fh and px < fw:
+                            col = EMBER[3 if k else 4]
+                            rgb[y0 + py, x0 + px] = col; emis[y0 + py, x0 + px] = col
+            if m == 'wing':                 # 羽の紫の点
+                for _ in range(max(1, fw * fh // 40)):
+                    yy, xx = rng.integers(0, fh), rng.integers(0, fw)
+                    rgb[y0 + yy, x0 + xx] = CRYSTAL[3]; emis[y0 + yy, x0 + xx] = CRYSTAL[3]
+        elif m in ('moss', 'burnt'):
+            pal = MOSS if m == 'moss' else BURNT
+            if not side:
+                idx = shade_noise(rng, fw, fh, 6, 2, 5)
+                rgb[y0:y0 + fh, x0:x0 + fw] = np.array(pal)[idx]
+                alpha[y0:y0 + fh, x0:x0 + fw] = 255 if f == 'up' else 0
+            else:
+                # 垂れる苔：列ごとに長さがちがう。下ほど暗い緑。垂れの下は透ける
+                lens = np.clip((fh * (0.3 + 0.7 * rng.random(fw) ** 0.6)).astype(int), 1, fh)   # 長めに垂らす
+                # となりと似た長さにして、房に見せる
+                for i in range(1, fw):
+                    if rng.random() < 0.55: lens[i] = max(1, min(fh, lens[i - 1] + int(rng.integers(-1, 2))))
+                for xx in range(fw):
+                    L = lens[xx]
+                    for yy in range(L):
+                        t = yy / max(1, fh - 1)
+                        k = int(round(5 - t * 4.2 + rng.uniform(-0.7, 0.7)))
+                        k = int(np.clip(k, 0, 5))
+                        if yy == L - 1 and L > 1: k = max(0, k - 1)
+                        rgb[y0 + yy, x0 + xx] = pal[k]; alpha[y0 + yy, x0 + xx] = 255
+        elif m in ('crystal', 'ember'):
+            pal = CRYSTAL if m == 'crystal' else EMBER
+            cy, cx = (fh - 1) / 2, (fw - 1) / 2
+            for yy in range(fh):
+                for xx in range(fw):
+                    if (yy == 0 or xx == 0 or yy == fh - 1 or xx == fw - 1) and fw > 2 and fh > 2:
+                        k = 0                                       # 黒いふち
+                    else:
+                        r = max(abs(xx - cx) / max(cx, 0.5), abs(yy - cy) / max(cy, 0.5))
+                        k = int(np.clip(4 - r * 2.6 + rng.uniform(-0.4, 0.4), 1, 4))
+                        if fw <= 2 or fh <= 2: k = 3   # 小さい目は白飛びしないよう紫のまま
+                    rgb[y0 + yy, x0 + xx] = pal[k]; alpha[y0 + yy, x0 + xx] = 255
+                    if k > 0: emis[y0 + yy, x0 + xx] = pal[k]
+            if fw > 2 and fh > 2:                                  # 左上の光の点
+                rgb[y0 + 1, x0 + 1] = pal[5]; emis[y0 + 1, x0 + 1] = pal[5]
+
+
+def build_texture(cubes, seed):
+    W, H = pack(cubes)
+    rgb = np.zeros((H, W, 3)); alpha = np.zeros((H, W), np.uint8); emis = np.zeros((H, W, 3))
+    rng = np.random.default_rng(seed)
+    for c in cubes:
+        paint_cube(c, rgb, alpha, emis, rng)
+    img = np.dstack([np.clip(rgb, 0, 255).astype(np.uint8), alpha])
+    em = np.dstack([np.clip(emis, 0, 255).astype(np.uint8), np.full((H, W), 255, np.uint8)])
+    return img, em
+
+
+# ---------------------------------------------------------------------------
+# .bbmodel
+# ---------------------------------------------------------------------------
+
+def png_b64(arr):
+    buf = io.BytesIO(); Image.fromarray(arr, 'RGBA').save(buf, 'PNG')
+    return 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()
+
+
+def write_bbmodel(path, name, root, tex, animations):
+    cubes = list(all_cubes(root))
+    H, W = tex.shape[:2]
+    elements = []
+    for c in cubes:
+        w, h, d = c.size
+        rot = [0, 0, 0]; origin = [(c.frm[i] + c.to[i]) / 2 for i in range(3)]
+        if c.rot:
+            ax, ang, org = c.rot
+            rot['xyz'.index(ax)] = ang; origin = list(org)
+        faces = {f: {'uv': uvr, 'texture': 0} for f, uvr in box_faces(c.uv[0], c.uv[1], w, h, d).items()}
+        elements.append({
+            'name': c.name, 'box_uv': True, 'rescale': False, 'locked': False, 'render_order': 'default',
+            'allow_mirror_modeling': True, 'from': c.frm, 'to': c.to, 'autouv': 0, 'color': 0,
+            'origin': origin, 'rotation': rot, 'uv_offset': list(c.uv), 'faces': faces,
+            'type': 'cube', 'uuid': uid(name, 'cube', c.name)})
+
+    def outline(node):
+        return {'name': node.name, 'origin': node.origin, 'color': 0, 'uuid': uid(name, 'group', node.name),
+                'export': True, 'mirror_uv': False, 'isOpen': True, 'locked': False, 'visibility': True, 'autouv': 0,
+                'children': [outline(ch) if isinstance(ch, Group) else uid(name, 'cube', ch.name) for ch in node.children]}
+
+    anims = []
+    for a in animations:
+        animators = {}
+        for gname, chans in a['bones'].items():
+            kfs = []
+            for channel, keys in chans.items():
+                for t, (x, y, z) in keys:
+                    kfs.append({'channel': channel, 'data_points': [{'x': x, 'y': y, 'z': z}],
+                                'uuid': uid(name, a['name'], gname, channel, t), 'time': t, 'color': -1,
+                                'interpolation': a.get('interp', 'linear')})
+            animators[uid(name, 'group', gname)] = {'name': gname, 'type': 'bone', 'keyframes': kfs}
+        anims.append({'uuid': uid(name, 'anim', a['name']), 'name': a['name'], 'loop': a.get('loop', 'loop'),
+                      'override': False, 'length': a['length'], 'snapping': 24, 'selected': False,
+                      'anim_time_update': '', 'blend_weight': '', 'start_delay': '', 'loop_delay': '',
+                      'animators': animators})
+
+    model = {
+        'meta': {'format_version': '4.10', 'model_format': 'free', 'box_uv': True},
+        'name': name, 'model_identifier': '', 'visible_box': [1, 1, 0], 'variable_placeholders': '',
+        'variable_placeholder_buttons': [], 'timeline_setups': [], 'unhandled_root_fields': {},
+        'resolution': {'width': W, 'height': H},
+        'elements': elements,
+        'outliner': [outline(root)],
+        'textures': [{'path': '', 'name': name + '.png', 'folder': '', 'namespace': '', 'id': '0', 'width': W,
+                      'height': H, 'uv_width': W, 'uv_height': H, 'particle': False, 'use_as_default': False,
+                      'layers_enabled': False, 'sync_to_project': '', 'render_mode': 'default',
+                      'render_sides': 'auto', 'frame_time': 1, 'frame_order_type': 'loop', 'frame_order': '',
+                      'frame_interpolate': False, 'visible': True, 'internal': True, 'saved': True,
+                      'uuid': uid(name, 'tex'), 'source': png_b64(tex)}],
+        'animations': anims,
+    }
+    with open(path, 'w') as f:
+        json.dump(model, f, ensure_ascii=False, indent=1)
+
+
+# ---------------------------------------------------------------------------
+# 確認画像（正射影・Z バッファのソフト描画）
+# ---------------------------------------------------------------------------
+
+def rot_matrix(ax, deg):
+    r = math.radians(deg); c, s = math.cos(r), math.sin(r)
+    if ax == 'x': return np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+    if ax == 'y': return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+    return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+
+
+def face_geo(c):
+    f, T = np.array(c.frm, float), np.array(c.to, float)
+    w, h, d = T - f
+    g = {
+        'north': ((T[0], T[1], f[2]), (-w, 0, 0), (0, -h, 0), (0, 0, -1)),
+        'south': ((f[0], T[1], T[2]), (w, 0, 0), (0, -h, 0), (0, 0, 1)),
+        'east': ((T[0], T[1], T[2]), (0, 0, -d), (0, -h, 0), (1, 0, 0)),
+        'west': ((f[0], T[1], f[2]), (0, 0, d), (0, -h, 0), (-1, 0, 0)),
+        'up': ((f[0], T[1], f[2]), (w, 0, 0), (0, 0, d), (0, 1, 0)),
+        'down': ((f[0], f[1], T[2]), (w, 0, 0), (0, 0, -d), (0, -1, 0)),
+    }
+    out = {}
+    for k, (p0, U, V, n) in g.items():
+        p0, U, V, n = map(lambda a: np.array(a, float), (p0, U, V, n))
+        if c.rot:
+            ax, ang, org = c.rot
+            R = rot_matrix(ax, ang); org = np.array(org, float)
+            p0 = R @ (p0 - org) + org; U = R @ U; V = R @ V; n = R @ n
+        out[k] = (p0, U, V, n)
+    return out
+
+
+def render(cubes, tex, emis, yaw=35, pitch=25, scale=6, size=(520, 560), ref_human=True, bg=(24, 26, 34)):
+    """yaw：正面（-Z）から右回りの角度。"""
+    W, H = size
+    fwd = np.array([math.sin(math.radians(yaw)) * math.cos(math.radians(pitch)) * -1,
+                    -math.sin(math.radians(pitch)),
+                    math.cos(math.radians(yaw)) * math.cos(math.radians(pitch))])
+    # カメラは前（-Z）寄りから原点を見る：fwd は +Z 向き寄り
+    fwd = fwd / np.linalg.norm(fwd)
+    right = np.cross(fwd, [0, 1, 0]); right /= np.linalg.norm(right)
+    up = np.cross(right, fwd)
+    L = np.array([-0.45, 0.85, -0.55]); L /= np.linalg.norm(L)
+    # 全体の大きさから中心を決める
+    pts = []
+    for c in cubes:
+        for (p0, U, V, n) in face_geo(c).values():
+            for q in (p0, p0 + U, p0 + V, p0 + U + V): pts.append(q)
+    pts = np.array(pts)
+    sx, sy = pts @ right, pts @ up
+    cxs, cys = (sx.min() + sx.max()) / 2, (sy.min() + sy.max()) / 2
+    ox, oy = W / 2 - cxs * scale, H / 2 + cys * scale + 10
+    color = np.zeros((H, W, 3)); color[:] = bg
+    # 背景：下にいくほど少し明るい洞窟の床
+    for yy in range(H): color[yy] = np.array(bg) * (0.85 + 0.3 * yy / H)
+    glow = np.zeros((H, W, 3)); z = np.full((H, W), np.inf)
+    ys, xs = np.mgrid[0:H, 0:W]
+    def draw(cs, texarr, emarr, uvfn, tint=None):
+        th, tw = texarr.shape[:2]
+        for c in cs:
+            for fname, (p0, U, V, n) in face_geo(c).items():
+                if np.dot(n, fwd) >= 0: continue
+                P = np.array([ox + p0 @ right * scale, oy - p0 @ up * scale])
+                Us = np.array([U @ right * scale, -(U @ up) * scale])
+                Vs = np.array([V @ right * scale, -(V @ up) * scale])
+                M = np.array([[Us[0], Vs[0]], [Us[1], Vs[1]]])
+                if abs(np.linalg.det(M)) < 1e-6: continue
+                Mi = np.linalg.inv(M)
+                corners = np.array([P, P + Us, P + Vs, P + Us + Vs])
+                x0, x1 = int(max(0, corners[:, 0].min() - 1)), int(min(W - 1, corners[:, 0].max() + 1))
+                y0, y1 = int(max(0, corners[:, 1].min() - 1)), int(min(H - 1, corners[:, 1].max() + 1))
+                if x1 <= x0 or y1 <= y0: continue
+                gx, gy = xs[y0:y1 + 1, x0:x1 + 1] + 0.5 - P[0], ys[y0:y1 + 1, x0:x1 + 1] + 0.5 - P[1]
+                s = Mi[0, 0] * gx + Mi[0, 1] * gy; t = Mi[1, 0] * gx + Mi[1, 1] * gy
+                inside = (s >= 0) & (s < 1) & (t >= 0) & (t < 1)
+                if not inside.any(): continue
+                depth = (p0 @ fwd) + s * (U @ fwd) + t * (V @ fwd)
+                u0, v0, u1, v1 = uvfn(c, fname)
+                tu = np.clip(np.floor(u0 + s * (u1 - u0) - (1e-6 if u1 < u0 else 0)).astype(int), 0, tw - 1)
+                tv = np.clip(np.floor(v0 + t * (v1 - v0) - (1e-6 if v1 < v0 else 0)).astype(int), 0, th - 1)
+                px = texarr[tv, tu]
+                ok = inside & (px[..., 3] > 127) & (depth < z[y0:y1 + 1, x0:x1 + 1])
+                if not ok.any(): continue
+                lam = 0.42 + 0.58 * max(0.0, float(np.dot(n, L)))
+                col = px[..., :3].astype(float) * lam
+                if tint is not None: col = col * 0 + np.array(tint) * lam
+                e = emarr[tv, tu][..., :3].astype(float) if emarr is not None else np.zeros_like(col)
+                col = np.where(e.sum(-1, keepdims=True) > 0, e, col)
+                region = color[y0:y1 + 1, x0:x1 + 1]; region[ok] = col[ok]
+                gr = glow[y0:y1 + 1, x0:x1 + 1]; gr[ok] = e[ok]
+                zr = z[y0:y1 + 1, x0:x1 + 1]; zr[ok] = depth[ok]
+    draw(cubes, tex, emis, lambda c, f: box_faces(c.uv[0], c.uv[1], *c.size)[f])
+    if ref_human:   # 大きさの目安：身長 1.8m（29）の人の影
+        xsurf = pts @ right
+        off = (xsurf.max() + 10)
+        base = right * off
+        hum = [Cube('h_leg', (-4, 0, -2), (4, 12, 2)), Cube('h_body', (-4, 12, -2), (4, 22, 2)),
+               Cube('h_head', (-3.5, 22, -3.5), (3.5, 29, 3.5))]
+        for hc in hum:
+            hc.frm = list(np.array(hc.frm) + base); hc.to = list(np.array(hc.to) + base)
+        white = np.full((1, 1, 4), 255, np.uint8)
+        draw(hum, white, None, lambda c, f: (0, 0, 1, 1), tint=(70, 76, 92))
+    # 光のにじみ
+    gimg = Image.fromarray(np.clip(glow, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(6))
+    out = np.clip(color + np.array(gimg, float) * 0.6, 0, 255).astype(np.uint8)
+    return Image.fromarray(out)

@@ -426,5 +426,5 @@ Unity での確認はオーナーの手元でしかできないので、測る�
 - 出動をエレベーターにするかトロッコにするか（「7. ロビー」）
 - ゲームの正式な名前
 - 鉱石のテクスチャ（16x16 を足す）
-- 敵のモデル：Blockbench で開ける .bbmodel をこちらで書き、テクスチャも描く。オーナーが Blockbench で仕上げる
+- 敵のモデル：6 種の初版を `Assets/BlockWorld/Models/Enemies/*.bbmodel`（テクスチャ・発光マップ・アニメーション入り、`tools/blockbench/gen_enemies.py` で作る）。オーナーが Blockbench で仕上げる。Unity へは Blockbench から glTF／FBX で書き出す
 - 競馬ワールドと同じリポジトリに置くか、分けるか（今は `Assets/BlockWorld/` として同じリポジトリ）
