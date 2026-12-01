@@ -41,7 +41,7 @@ def layer_map(k):
         d.rectangle([x - tw / 2 - 3, z + 8, x + tw / 2 + 3, z + 27], fill=(0, 0, 0, 180))
         d.text((x - tw / 2, z + 9), n, font=F, fill=(255, 240, 200))
     if k == 0:
-        x, z = 32 * P, 32 * P
+        x, z = (X // 2) * P, (Z // 2) * P   # 入口は鉱山の真ん中（MineGen.ENTRY_X, ENTRY_Z）
         d.rectangle([x - 18, z - 18, x + 18, z + 18], outline=(120, 255, 120), width=3); d.text((x + 22, z - 10), '入口', font=F, fill=(120, 255, 120))
     canvas = Image.new('RGB', (X * P, Z * P + 34), (12, 12, 16)); canvas.paste(big, (0, 34))
     ImageDraw.Draw(canvas).text((10, 5), '層 %d：%s（深さ %d〜%d）' % (k + 1, LAYER[k], 32 * k, 32 * k + 31), font=FB, fill=(240, 240, 240))
