@@ -201,6 +201,56 @@ namespace BlockWorld
             for (int z = ENTRY_Z - ENTRY_HALF; z <= ENTRY_Z + ENTRY_HALF; z++)
                 for (int x = ENTRY_X - ENTRY_HALF; x <= ENTRY_X + ENTRY_HALF; x++)
                     b[Index(x, ENTRY_FLOOR_Y - 1, z)] = PLANKS;
+            CarveStairs(b);
+        }
+
+        // 入口から下りる大階段：部屋の出口（+z）から、四角いらせんで下りる（1 辺 STAIR_LEG マス、2 マスで 1 段、幅 3、天井 4）。
+        // 途中の洞窟には板の床を張って渡る。最後に作り直すので、生成物や洞窟に削られても、入口へ歩いて戻れる道が必ず残る
+        public const int STAIR_LEG = 20, STAIR_LEGS = 7;
+        public const int STAIR_X0 = ENTRY_X - 2, STAIR_X1 = ENTRY_X + STAIR_LEG + 2, STAIR_Z0 = ENTRY_Z + ENTRY_HALF - 1, STAIR_Z1 = ENTRY_Z + ENTRY_HALF + STAIR_LEG + 2;
+
+        /// <summary>大階段の一番下（本道の虫が始まる所）：out3 = (x, 床の上の空気の y, z)。</summary>
+        public static void StairBottom(int[] out3)
+        {
+            int x = ENTRY_X, z = ENTRY_Z + ENTRY_HALF + 1, y = ENTRY_FLOOR_Y - 1, s = 0;
+            for (int leg = 0; leg < STAIR_LEGS; leg++)
+            {
+                int dx = StairDX(leg), dz = StairDZ(leg);
+                for (int k = 0; k < STAIR_LEG; k++) { if (leg > 0 || k > 0) { x += dx; z += dz; } s++; if ((s & 1) == 0) y--; }
+            }
+            out3[0] = x; out3[1] = y + 1; out3[2] = z;
+        }
+
+        static int StairDX(int leg) { int d = leg & 3; return d == 1 ? 1 : d == 3 ? -1 : 0; }
+        static int StairDZ(int leg) { int d = leg & 3; return d == 0 ? 1 : d == 2 ? -1 : 0; }
+
+        static void StairCell(byte[] b, int x, int fy, int z, int dx, int dz, bool landing)
+        {
+            for (int a = -1; a <= 1; a++) for (int c = landing ? -1 : 0; c <= (landing ? 1 : 0); c++)
+            {
+                int xx = x + (dz != 0 ? a : 0) + (landing ? c * (dx != 0 ? 1 : 0) : 0);
+                int zz = z + (dx != 0 ? a : 0) + (landing ? c * (dz != 0 ? 1 : 0) : 0);
+                if (landing) { xx = x + a; zz = z + c; }
+                if (!Inside(xx, fy, zz) || IsBorder(xx, fy, zz)) continue;
+                int i = Index(xx, fy, zz);
+                if (b[i] == AIR || b[i] == LAVA || b[i] == WATER || b[i] == MAGMA) b[i] = PLANKS;
+                for (int y = fy + 1; y <= fy + 4; y++) if (Inside(xx, y, zz) && !IsBorder(xx, y, zz)) b[Index(xx, y, zz)] = AIR;
+            }
+        }
+
+        static void CarveStairs(byte[] b)
+        {
+            int x = ENTRY_X, z = ENTRY_Z + ENTRY_HALF + 1, fy = ENTRY_FLOOR_Y - 1, s = 0;
+            for (int leg = 0; leg < STAIR_LEGS; leg++)
+            {
+                int dx = StairDX(leg), dz = StairDZ(leg);
+                for (int k = 0; k < STAIR_LEG; k++)
+                {
+                    if (leg > 0 || k > 0) { x += dx; z += dz; }
+                    StairCell(b, x, fy, z, dx, dz, k == 0 && leg > 0);   // 曲がり角は 3×3 の踊り場
+                    s++; if ((s & 1) == 0) fy--;
+                }
+            }
         }
 
         /// <summary>
@@ -213,8 +263,10 @@ namespace BlockWorld
             int steps = WORM_STEPS;
             if (i == 0)
             {
-                x = ENTRY_X + 0.5f; y = ENTRY_FLOOR_Y + 1f; z = ENTRY_Z + ENTRY_HALF + 1.5f;
-                yaw = 0f; pitch = -0.55f;
+                // 大階段の一番下から、さらに下りる本道
+                int[] sb = new int[3]; StairBottom(sb);
+                x = sb[0] + 0.5f; y = sb[1] + 1.5f; z = sb[2] + 0.5f;
+                yaw = 3.1415927f; pitch = -0.45f;
                 steps = WORM_STEPS * 3;
             }
             else

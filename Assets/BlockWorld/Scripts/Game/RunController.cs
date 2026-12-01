@@ -77,7 +77,8 @@ namespace BlockWorld
         float lastHurt = -100f, rockTimer;
         int[] feet = new int[3];
         int[] rngRock = new int[1];
-        float outsideFor;
+        float outsideFor, lastJump = -1f;
+        public const float MINE_JUMP = 5.2f;   // 約 1.35m（1 ブロックの段を上がれる）
 
         public bool InMine() { return inMine; }
 
@@ -292,6 +293,9 @@ namespace BlockWorld
                 }
             }
             if (downed) speedMul = 0f;
+            // ジャンプ：鉱山は 1 ブロック = 1m の段差があるので高く跳べるように（VRChat の初期値 3 では約 0.45m しか上がれない）
+            float jump = inMine ? MINE_JUMP : 3f;
+            if (jump != lastJump) { lastJump = jump; lp.SetJumpImpulse(jump); }
             if (bag != null && bag.IsOpen()) speedMul *= 0.5f;   // 開いている間は遅い
             state.ApplySpeed(baseWalk * speedMul, baseRun * speedMul);
             // ランプ：灯り食いに吸われている間・縛り「電池が半分」で暗い

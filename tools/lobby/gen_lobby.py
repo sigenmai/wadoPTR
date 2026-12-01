@@ -263,6 +263,10 @@ def stairs_flights(w):
         for x in range(AX1 - 2, AX1 + 1): w.set(x, F1 - 1, z, 'planks_dark')
     for z in range(34 + (F2 - F1), AZ1 + 1):   # 上の段への渡り
         for x in range(AX1 - 2, AX1 + 1): w.set(x, F2 - 1, z, 'planks_dark')
+    # 階段の出入口の手すりを外す（吹き抜けのふちの手すりが階段の出口をふさいでいた）
+    for z in range(zl - 2, zl + 1): w.set(AX0 - 1, F1, z, 'air')                 # 下→中：踊り場から中の段の左へ
+    for z in range(30, 34): w.set(AX1 + 1, F1, z, 'air')                        # 中→上：中の段の右から渡り板へ
+    for x in range(AX1 - 2, AX1 + 1): w.set(x, F2, 34 + (F2 - F1), 'air')        # 中→上：最後の段から上の段へ
 
 
 # ---------------------------------------------------------------------------
@@ -275,6 +279,8 @@ def forge(w, cx, cz):
             edge = abs(x - cx) == 3 or abs(z - cz) == 3
             if edge:
                 w.set(x, F0, z, 'stone_bricks_dark')
+                # 縁の上に手すり（池に落ちると 1 段の縁を越えられず出られないので、入れないように）
+                w.set(x, F0 + 1, z, 'fence_x' if abs(z - cz) == 3 and abs(x - cx) != 3 else 'fence_z')
             elif (abs(x - cx) == 2 or abs(z - cz) == 2) and hashf(x, 0, z, 41) < 0.55:
                 w.set(x, F0 - 1, z, 'blackrock')          # 縁の冷えて固まった殻
             else:
@@ -386,12 +392,12 @@ G = (1.0, 0.75, 0.45)
 def place_props(w):
     """場所ごとに「主役 ＋ まわりの小物」の場面（モデルは tools/props/models.py）。
     施設の後ろは木の仕切り壁（施設の色の帯）で囲み、床には敷物、まわりに小物を寄せて置く。"""
-    def wall(model, x, y, z0, z1, rot, step=3.1):
+    def wall(model, x, y, z0, z1, rot, step=3.125):   # 仕切り 1 枚の幅（50px）。隙間も重なりも無く並ぶ
         z = z0
         while z <= z1 + 0.01:
             w.prop(model, x, y, z, rot); z += step
 
-    def wall_x(model, z, y, x0, x1, rot, step=3.1):
+    def wall_x(model, z, y, x0, x1, rot, step=3.125):
         x = x0
         while x <= x1 + 0.01:
             w.prop(model, x, y, z, rot); x += step
@@ -507,7 +513,33 @@ def build():
     place_props(w)
     # 上からの光（穴の中）
     w.light(SKY_X + 0.5, 50, SKY_Z + 0.5, SKY, 40, 2.0)
+    fill_lights(w)
     return w
+
+
+def fill_lights(w):
+    """暗い所に柔らかい光を足す：各段の歩ける床を 7 マスおきに調べ、近く（6 マス）に光が無ければ天井の近くにランタンと光。"""
+    for fy in (F0, F1, F2):
+        for x in range(6, X - 6, 7):
+            for z in range(6, Z - 6, 7):
+                if w.get(x, fy, z) != 'air' or w.get(x, fy + 1, z) != 'air' or w.get(x, fy - 1, z) == 'air': continue
+                if in_atrium(x, z) and fy > F0: continue
+                if any((l[0] - x) ** 2 + (l[2] - z) ** 2 < 36 and abs(l[1] - fy - 2) < 5 for l in w.lights): continue
+                top = fy + 2
+                while top < fy + 13 and w.get(x, top + 1, z) == 'air': top += 1
+                if top - fy < 4 or top >= fy + 13:
+                    # 天井が無い：壁ぎわならそこの床にランタンを置く（通り道はふさがない）
+                    for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1), (2, 0), (-2, 0), (0, 2), (0, -2)):
+                        wx, wz = x + dx, z + dz
+                        if w.get(wx, fy, wz) != 'air' or w.get(wx, fy - 1, wz) == 'air': continue
+                        if not any(w.get(wx + ex, fy, wz + ez) not in ('air', 'lantern', 'chain') and not w.get(wx + ex, fy, wz + ez).startswith('fence')
+                                   for ex, ez in ((1, 0), (-1, 0), (0, 1), (0, -1))): continue
+                        w.set(wx, fy, wz, 'lantern'); w.light(wx + 0.5, fy + 0.9, wz + 0.5, WARM, 8, 0.9)
+                        break
+                    continue
+                for y in range(fy + 4, top + 1): w.set(x, y, z, 'chain')        # 天井から鎖で
+                w.set(x, fy + 3, z, 'lantern')                                 # 頭より上に吊ったランタン
+                w.light(x + 0.5, fy + 2.7, z + 0.5, WARM, 9, 0.9)
 
 
 LOCATIONS = [

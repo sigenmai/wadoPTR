@@ -207,5 +207,7 @@ namespace BlockWorld.Tests
             for (int i = 0; i < 128; i++)
                 Assert.AreEqual(i, MineMesher.ChunkIndex(MineMesher.ChunkX(i), MineMesher.ChunkY(i), MineMesher.ChunkZ(i)));
         }
-    }
+            public static byte[] GenPub(int s) { return Gen(s); }
+        public static int ReachPub(byte[] b, out int r) { return ReachableDepth(b, out r); }
+}
 }

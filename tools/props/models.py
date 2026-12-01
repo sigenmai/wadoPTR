@@ -876,18 +876,18 @@ MODELS = {
 # ---------------------------------------------------------------------------
 def partition(color='#3f6fc4'):
     """木の仕切り壁（3 ブロック幅）：柱・梁・鏡板の枠、上に施設の色の帯。色は暗く低い彩度にして、主役より目立たせない。"""
-    parts = [P('postL', (-24, 0, -2), (-20, 48, 2), log_wood()), P('postR', (20, 0, -2), (24, 48, 2), log_wood()),
-             P('panel', (-20, 0, -1), (20, 44, 1), {'*': DARK_V, 'north': panel_paint('#4a3020')}, ao={'inner': 0.8}),
-             P('beam', (-26, 44, -3), (26, 48, 3), DARK), P('band', (-20, 39, -2), (20, 42, -1), cloth(color, 'trim'), outline=False),
-             P('skirt', (-20, 0, -2), (20, 4, -1), STONE_D)]
+    parts = [P('postL', (-25, 0, -2), (-21, 48, 2), log_wood()), P('postR', (21, 0, -2), (25, 48, 2), log_wood()),
+             P('panel', (-21, 0, -1), (21, 44, 1), {'*': DARK_V, 'north': panel_paint('#4a3020')}, ao={'inner': 0.8}),
+             P('beam', (-25, 44, -3), (25, 48, 3), DARK), P('band', (-21, 39, -2), (21, 42, -1), cloth(color, 'trim'), outline=False),
+             P('skirt', (-21, 0, -2), (21, 4, -1), STONE_D)]
     return parts
 
 
 def partition_pegboard():
     """工房の壁：穴あき板に掛けた工具の影絵（スパナ・のこぎり・ハンマー）と小さな棚。"""
-    parts = [P('postL', (-24, 0, -2), (-20, 48, 2), log_wood()), P('postR', (20, 0, -2), (24, 48, 2), log_wood()),
-             P('panel', (-20, 0, -1), (20, 44, 1), {'*': DARK_V, 'north': pegboard_paint()}),
-             P('beam', (-26, 44, -3), (26, 48, 3), DARK), P('band', (-20, 39, -2), (20, 42, -1), cloth('#2f6fc4', 'trim'), outline=False),
+    parts = [P('postL', (-25, 0, -2), (-21, 48, 2), log_wood()), P('postR', (21, 0, -2), (25, 48, 2), log_wood()),
+             P('panel', (-21, 0, -1), (21, 44, 1), {'*': DARK_V, 'north': pegboard_paint()}),
+             P('beam', (-25, 44, -3), (25, 48, 3), DARK), P('band', (-21, 39, -2), (21, 42, -1), cloth('#2f6fc4', 'trim'), outline=False),
              P('shelf', (-18, 20, -5), (18, 22, -1), OAK, ao={'bottom': 1})]
     for i, (x, h, col) in enumerate(((-14, 10, '#7a808a'), (-8, 7, '#c8343a'), (6, 12, '#7a808a'), (13, 8, '#2f6fc4'))):
         parts += [P('t%d' % i, (x, 26, -2), (x + 1, 26 + h, -1), solid('#6b4426')), P('th%d' % i, (x - 1, 26 + h - 2, -2), (x + 2, 26 + h + 1, -1), metal(col))]
@@ -898,11 +898,11 @@ def partition_pegboard():
 
 def partition_curtain():
     """救護所の衝立：木の枠に、しわのある白と赤の布（真ん中に赤い十字）。"""
-    parts = [P('postL', (-24, 0, -2), (-21, 44, 2), OAK_V), P('postR', (21, 0, -2), (24, 44, 2), OAK_V),
-             P('rail', (-24, 42, -2), (24, 45, 2), OAK),
+    parts = [P('postL', (-25, 0, -2), (-22, 44, 2), OAK_V), P('postR', (22, 0, -2), (25, 44, 2), OAK_V),
+             P('rail', (-25, 42, -2), (25, 45, 2), OAK),
              P('cloth', (-21, 4, -1), (21, 41, 0), {'*': cloth('#ece6da'), 'north': compose(cloth('#ece6da'), white_red_cross())}),
              P('hem', (-21, 3, -1), (21, 5, 0), cloth('#c8343a')),
-             P('footL', (-26, 0, -4), (-19, 2, 4), OAK), P('footR', (19, 0, -4), (26, 2, 4), OAK)]
+             P('footL', (-25, 0, -4), (-19, 2, 4), OAK), P('footR', (19, 0, -4), (25, 2, 4), OAK)]
     return parts
 
 
@@ -1072,10 +1072,10 @@ def mine_train():
               # ランクの結晶は左前の角の柱の上（低く、横に寄せる）
               P('crystal_post', (-14, 20, -46), (-11, 30, -43), BRASS), P('crystal_base', (-15, 30, -47), (-10, 32, -42), IRON_D),
               P('crystal', (-14, 32, -46), (-11, 39, -43), glow('#b44af0', '#ffd8ff', core_size=0.4), outline=False),
-              # 鐘は右の外側に張り出した腕から吊る
-              P('bell_post', (12, 20, -38), (14, 40, -36), BRASS), P('bell_arm', (12, 38, -38), (22, 40, -36), BRASS),
-              P('bell', (16, 29, -40), (22, 36, -34), metal('#e0b030', rivets=False)),
-              P('bell_lip', (15, 29, -41), (23, 30, -33), metal('#e0b030', rivets=False)), P('clapper', (18, 27, -38), (20, 29, -36), IRON_D),
+              # 鐘は左（ホームの反対）の外側に張り出した腕から吊る（右はホームの屋根の柱とランクの台に当たる）
+              P('bell_post', (-14, 20, -34), (-12, 40, -32), BRASS), P('bell_arm', (-20, 38, -34), (-12, 40, -32), BRASS),
+              P('bell', (-21, 29, -36), (-15, 36, -30), metal('#e0b030', rivets=False)),
+              P('bell_lip', (-22, 29, -37), (-14, 30, -29), metal('#e0b030', rivets=False)), P('clapper', (-19, 27, -34), (-17, 29, -32), IRON_D),
               # 隊長のレバー（前の右）
               P('lever_base', (6, 10, -42), (12, 14, -36), IRON_D), P('lever_gate', (7, 14, -41), (11, 15, -37), IRON),
               P('lever', (8, 14, -40), (10, 26, -38), IRON, rot=('x', -22.5, (9, 14, -39))),
@@ -1103,8 +1103,8 @@ def mine_train():
     parts += crate('C_crate1', -6, 80, 10, y=10) + sack('C_sack', 6, 80, y=10, s=7)
     parts += [P('C_pack', (2, 10, 87), (10, 22, 93), {'*': LEATHER, 'up': LEATHER_D}), P('C_packflap', (1, 18, 86), (11, 23, 94), LEATHER_D),
               P('C_rope', (-12, 20, 78), (12, 21, 79), solid('#b89a6a')),
-              P('C_flagpole', (11, 20, 92), (13, 60, 94), DARK_V),
-              P('C_flag', (-7, 46, 92), (11, 58, 93), {'*': cloth('#e06a1e', 'trim'), 'north': compose(cloth('#e06a1e', 'trim'), icon_face('pickaxe')),
+              P('C_flagpole', (11, 20, 92), (13, 47, 94), DARK_V),     # ホームの日よけ（52px〜）の下に収まる高さ
+              P('C_flag', (-7, 35, 92), (11, 45, 93), {'*': cloth('#e06a1e', 'trim'), 'north': compose(cloth('#e06a1e', 'trim'), icon_face('pickaxe')),
                                                          'south': compose(cloth('#e06a1e', 'trim'), icon_face('pickaxe'))}),
               P('C_taillamp', (-3, 12, 96), (3, 17, 97), glow('#e83a3a', '#ffb0a0', core_size=0.5), outline=False)]
     return parts

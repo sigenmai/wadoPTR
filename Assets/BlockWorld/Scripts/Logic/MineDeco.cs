@@ -209,7 +209,12 @@ namespace BlockWorld
                 int y = YForLayer(rng, layer);
                 for (int k = 0; k < 12 && y > 2; k++, y--)
                 {
-                    if (!Solid(b, x, y, z) && Solid(b, x, y - 1, z) && !Solid(b, x, y + 1, z)) { out3[0] = x; out3[1] = y; out3[2] = z; return true; }
+                    if (!Solid(b, x, y, z) && Solid(b, x, y - 1, z) && !Solid(b, x, y + 1, z))
+                    {
+                        byte under = MineGen.Inside(x, y - 1, z) ? b[MineGen.Index(x, y - 1, z)] : MineGen.STONE;
+                        if (under == MineGen.LAVA || under == MineGen.MAGMA || under == MineGen.WATER) break;   // 溶岩・水の上には置かない
+                        out3[0] = x; out3[1] = y; out3[2] = z; return true;
+                    }
                 }
             }
             return false;
@@ -344,7 +349,9 @@ namespace BlockWorld
                 if (fy < 4) fy = 4;
             }
             // 入口の部屋のまわりには置かない
+            // 入口の部屋と、そこから下りる階段（+z）のまわりには置かない（階段の下の端をふさぐと、入口から出られない）
             if (Mathf.Abs(cx - MineGen.ENTRY_X) < r + 8 && Mathf.Abs(cz - MineGen.ENTRY_Z) < r + 8 && fy + h > MineGen.SY - 22) return false;
+            if (cx + r >= MineGen.STAIR_X0 && cx - r <= MineGen.STAIR_X1 && cz + r >= MineGen.STAIR_Z0 && cz - r <= MineGen.STAIR_Z1) return false;
             if (Overlaps(centers, st, cx, fy, cz)) return false;
             p3[0] = cx; p3[1] = fy; p3[2] = cz;                 // 場所を動かす生成物は p3 に本当の場所を書く
             if (!Stamp(st, b, rng, cx, fy, cz, layer, props, count, p3)) return false;
@@ -427,7 +434,7 @@ namespace BlockWorld
                         int xx = alongX ? x : x + s, zz = alongX ? z + s : z;
                         if (MineGen.Inside(xx, y, zz) && !MineGen.IsBorder(xx, y, zz)) b[MineGen.Index(xx, y, zz)] = MineGen.AIR;
                     }
-                    if (st == ST_SHAFT) FillBox(b, alongX ? x : x - 1, fy - 1, alongX ? z - 1 : z, alongX ? x : x + 1, fy - 1, alongX ? z + 1 : z, MineGen.PLANKS);
+                    FillBox(b, alongX ? x : x - 1, fy - 1, alongX ? z - 1 : z, alongX ? x : x + 1, fy - 1, alongX ? z + 1 : z, MineGen.PLANKS);   // 床（レールとトロッコが浮かないように）
                     if ((k + len) % 2 == 0) AddProp(props, count, MODEL_RAIL, x + 0.5f, fy, z + 0.5f, alongX ? 1 : 0);
                     if ((k + len) % 3 == 0) AddProp(props, count, MODEL_SUPPORT, x + 0.5f, fy, z + 0.5f, alongX ? 1 : 0);
                     if (st == ST_SHAFT && (k + len) % 6 == 0)
@@ -567,7 +574,7 @@ namespace BlockWorld
             Air(b, hx + ddz * 2, fy + 2, hz - ddx * 2, hx + ddz * 2, fy + 2, hz - ddx * 2);
             // 戸口の横の壁にランタン（外向き。壁掛けの向き = 壁のある向き）
             int side = (doorDir + 1) & 3;
-            AddProp(props, count, MODEL_WALL_LANTERN, hx + 0.5f + ddx * 2.5f + DX(side) * 1f, fy, hz + 0.5f + ddz * 2.5f + DZ(side) * 1f, (doorDir + 2) & 3);
+            AddProp(props, count, MODEL_WALL_LANTERN, hx + 0.5f + ddx * 3f + DX(side) * 1f, fy, hz + 0.5f + ddz * 3f + DZ(side) * 1f, (doorDir + 2) & 3);   // 壁の外の面から 0.5（金具の裏が壁の面）
             int back = (doorDir + 2) & 3;
             AddProp(props, count, MineGen.Range(rng, 2) == 0 ? MODEL_BARREL : MODEL_CRATES, hx + 0.5f + DX(back) * 1f - ddz * 1f, fy, hz + 0.5f + DZ(back) * 1f + ddx * 1f, doorDir);
             if (MineGen.Range(rng, 100) < 55) AddProp(props, count, MODEL_LOOT_CHEST, hx + 0.5f + DX(back) * 0.9f, fy, hz + 0.5f + DZ(back) * 0.9f, back);
@@ -768,10 +775,10 @@ namespace BlockWorld
                 Air(b, cx - 2, fy + 4, cz + 7, cx - 1, fy + 4, cz + 7); Air(b, cx + 1, fy + 4, cz + 7, cx + 2, fy + 4, cz + 7);
                 Air(b, cx - 1, fy, cz + 7, cx + 1, fy + 1, cz + 7);
                 Set(b, cx - 2, fy + 1, cz + 11, MineGen.DIAMOND); Set(b, cx + 2, fy + 1, cz + 11, MineGen.RED); Set(b, cx, fy + 3, cz + 11, MineGen.GOLD);
-                AddProp(props, count, MODEL_LOOT_CHEST, cx + 0.5f, fy, cz + 10.4f, 2);
-                AddProp(props, count, MODEL_CRYSTAL_RED, cx - 1f, fy + 3, cz + 8.5f, 0); AddProp(props, count, MODEL_CRYSTAL_RED, cx + 2f, fy + 3, cz + 8.5f, 0);   // 目の奥の光
+                AddProp(props, count, MODEL_LOOT_CHEST, cx + 0.5f, fy + 1, cz + 10.4f, 2);   // 頭の骨の床（骨のブロック）の上
+                AddProp(props, count, MODEL_CRYSTAL_RED, cx - 1f, fy + 1, cz + 8.5f, 0); AddProp(props, count, MODEL_CRYSTAL_RED, cx + 2f, fy + 1, cz + 8.5f, 0);   // 目の奥の光（骨の床の上）
                 for (int k = 0; k < 5; k++) AddProp(props, count, MODEL_MUSHROOM_SMALL, cx - 4.5f + MineGen.Range(rng, 10), fy, cz - 10.5f + MineGen.Range(rng, 16), k);
-                AddProp(props, count, MODEL_STALAGMITE, cx - 4.5f, fy, cz - 10.5f, 0); AddProp(props, count, MODEL_STALAGMITE, cx + 5.5f, fy, cz - 4.5f, 1);
+                AddProp(props, count, MODEL_STALAGMITE, cx - 4.5f, fy, cz - 10.5f, 0); AddProp(props, count, MODEL_STALAGMITE, cx + 3.5f, fy, cz - 11.5f, 1);
                 Tunnel(b, cx, fy, cz - 12, 3, 12); Tunnel(b, cx + 6, fy, cz, 0, 12);
                 return true;
             }
@@ -836,11 +843,11 @@ namespace BlockWorld
                 for (int x = cx - 12; x <= cx + 12; x += 4) MineGen.CarveSphere(b, x + 0.5f, fy - 4, cz + 0.5f, 3.4f);   // 壁のでこぼこ
                 FillBox(b, cx - 12, fy - 15, cz - 2, cx + 12, fy - 15, cz + 2, layer >= 2 ? MineGen.LAVA : MineGen.WATER);
                 FillBox(b, cx, fy - 1, cz - 3, cx + 1, fy - 1, cz + 3, MineGen.PLANKS);              // 吊り橋
-                Air(b, cx, fy, cz - 6, cx + 1, fy + 2, cz - 3); Air(b, cx, fy, cz + 3, cx + 1, fy + 2, cz + 6);
-                FillBox(b, cx, fy - 1, cz - 6, cx + 1, fy - 1, cz - 4, MineGen.PLANKS); FillBox(b, cx, fy - 1, cz + 4, cx + 1, fy - 1, cz + 6, MineGen.PLANKS);
-                AddProp(props, count, MODEL_ROPE_POST, cx - 0.5f, fy, cz - 3.5f, 0); AddProp(props, count, MODEL_ROPE_POST, cx + 2.5f, fy, cz - 3.5f, 0);
-                AddProp(props, count, MODEL_ROPE_POST, cx - 0.5f, fy, cz + 4.5f, 2); AddProp(props, count, MODEL_ROPE_POST, cx + 2.5f, fy, cz + 4.5f, 2);
-                AddProp(props, count, MODEL_WALL_LANTERN, cx - 0.5f, fy + 1, cz - 2.6f, 2); AddProp(props, count, MODEL_WALL_LANTERN, cx + 2.5f, fy + 1, cz + 3.6f, 0);
+                // 橋のたもと：杭が岩に埋まらないよう 4 マス幅に広げる（杭は橋の両わき、縄は橋の側へ）
+                Air(b, cx - 1, fy, cz - 6, cx + 2, fy + 2, cz - 3); Air(b, cx - 1, fy, cz + 3, cx + 2, fy + 2, cz + 6);
+                FillBox(b, cx - 1, fy - 1, cz - 6, cx + 2, fy - 1, cz - 4, MineGen.PLANKS); FillBox(b, cx - 1, fy - 1, cz + 4, cx + 2, fy - 1, cz + 6, MineGen.PLANKS);
+                AddProp(props, count, MODEL_ROPE_POST, cx - 0.5f, fy, cz - 3.5f, 2); AddProp(props, count, MODEL_ROPE_POST, cx + 2.5f, fy, cz - 3.5f, 2);
+                AddProp(props, count, MODEL_ROPE_POST, cx - 0.5f, fy, cz + 4.5f, 0); AddProp(props, count, MODEL_ROPE_POST, cx + 2.5f, fy, cz + 4.5f, 0);
                 for (int k = 0; k < 4; k++) AddProp(props, count, layer >= 2 ? MODEL_CRYSTAL_RED : MODEL_GLOW_MOSS, cx - 10.5f + k * 7, fy - 14, cz + 0.5f, k);   // 底の光（深さが分かる）
                 Tunnel(b, cx, fy, cz - 7, 3, 12); Tunnel(b, cx, fy, cz + 7, 2, 12);
                 Tunnel(b, cx - 12, fy - 13, cz, 1, 10);                                              // 底から別の洞窟へ（落ちても出られる）
@@ -896,7 +903,7 @@ namespace BlockWorld
                 if (FloorAway(b, rng, 0, p, centers))
                 {
                     int d = WallDir(b, p[0], p[1], p[2]);
-                    if (d >= 0) AddProp(props, count, MODEL_WALL_LANTERN, p[0] + 0.5f + DX(d) * 0.5f, p[1], p[2] + 0.5f + DZ(d) * 0.5f, d);
+                    if (d >= 0) AddProp(props, count, MODEL_WALL_LANTERN, p[0] + 0.5f, p[1], p[2] + 0.5f, d);   // マスの中心（金具の裏がちょうど壁の面）
                 }
             for (int k = 0; k < 3 * MineGen.AREA; k++) if (FloorAway(b, rng, 0, p, centers) && WallDir(b, p[0], p[1], p[2]) >= 0) AddProp(props, count, MODEL_SACKS, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
             for (int k = 0; k < 3 * MineGen.AREA; k++) if (FloorAway(b, rng, 0, p, centers) && WallDir(b, p[0], p[1], p[2]) >= 0) AddProp(props, count, MODEL_CRATES, p[0] + 0.5f, p[1], p[2] + 0.5f, k);
