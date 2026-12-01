@@ -125,8 +125,8 @@ namespace BlockWorld
             for (int i = 0; i < MAX_ITEMS; i++) { itemKind[i] = -1; itemOre[i] = 0; itemCount[i] = 0; }
         }
 
-        public int UsedCells() { return BackpackMath.UsedCells(cells); }
-        public int TotalCells() { return gridW * gridH; }
+        public int UsedCells() { Ensure(); return BackpackMath.UsedCells(cells); }
+        public int TotalCells() { Ensure(); return gridW * gridH; }
 
         static bool IsOreKind(int k) { return k == BackpackMath.ITEM_ORE || k == BackpackMath.ITEM_BIG_CRYSTAL || k == BackpackMath.ITEM_STAR_IRON; }
 

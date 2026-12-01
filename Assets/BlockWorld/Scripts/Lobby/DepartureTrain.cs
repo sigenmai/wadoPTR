@@ -52,6 +52,7 @@ namespace BlockWorld
         [UdonSynced] public int rank = 1;
         [UdonSynced] public int seed;
         [UdonSynced] public int riderMask;      // 出発のときに乗っていた席（ビット）
+        [UdonSynced] public int day;            // 出発のときの隊長の日付（相場の良い鉱石。全員同じ鉱山を作るため）
 
         int[] riders;                           // 席 i に座っている人の playerId（-1 = 空き）
         float[] px, py, pz;
@@ -109,9 +110,26 @@ namespace BlockWorld
         public void SelectRank(int r)
         {
             if (state != TrainMath.STATE_BOARDING || r < 1 || r > RunRules.RANKS) return;
-            Networking.SetOwner(Networking.LocalPlayer, gameObject);
+            // 持ち主だけが変える（ほかの人が持ち主を取ると、同時に引いたレバーの出発を取り消してしまう）
+            if (Networking.IsOwner(gameObject)) NetSelectRank(r);
+            else SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.Owner, nameof(NetSelectRank), r);
+        }
+
+        [NetworkCallable(10)]
+        public void NetSelectRank(int r)
+        {
+            if (!Networking.IsOwner(gameObject) || state != TrainMath.STATE_BOARDING || r < 1 || r > RunRules.RANKS) return;
             rank = r;
             RequestSerialization();
+        }
+
+        /// <summary>退室した人：座っていた席と「鉱山にいる人」から外す（座ったまま出ると席が空かず、出発できなくなる）。</summary>
+        public override void OnPlayerLeft(VRCPlayerApi player)
+        {
+            if (player == null) return;
+            int id = player.playerId;
+            if (riders != null) for (int i = 0; i < riders.Length; i++) if (riders[i] == id) riders[i] = -1;
+            for (int i = 0; i < miners.Length; i++) if (miners[i] == id) miners[i] = 0;
         }
 
         /// <summary>レバー（TrainLever から）。隊長だけが引ける。</summary>
@@ -143,7 +161,8 @@ namespace BlockWorld
         /// <summary>今の回に積んだ値打ちの合計。</summary>
         public int Haul() { return haulSeed == seed ? haul : 0; }
 
-        int runMask, runRank = 1;   // 出発のときに乗っていた席（riderMask は乗り場へ戻ると 0 になるので覚えておく）
+        int runMask, runRank = 1;
+        bool seatsLocked;   // 出発のときに乗っていた席（riderMask は乗り場へ戻ると 0 になるので覚えておく）
 
         /// <summary>今の回のノルマ（出発のときに乗っていた人数で決まる。全員同じ）。</summary>
         public int RunQuota() { return RunRules.Quota(seed, runRank, RunRules.CountBits(runMask)); }
@@ -174,6 +193,7 @@ namespace BlockWorld
             state = TrainMath.STATE_COUNTDOWN;
             departMs = Networking.GetServerTimeInMilliseconds();
             seed = departMs ^ 0x5bd1e995;
+            day = PlayerState.Today();
             int mask = 0;
             for (int i = 0; i < riders.Length; i++) if (riders[i] >= 0) mask |= 1 << i;
             riderMask = mask;
@@ -191,6 +211,13 @@ namespace BlockWorld
             float since = state == TrainMath.STATE_BOARDING ? 0f : Since();
             int st = state;
             if (riderMask != 0 && st != TrainMath.STATE_BOARDING) { runMask = riderMask; runRank = rank; }   // 乗り場で次の ★ を選んでも変わらない
+            // 秒読みと走っている間は席を降りられない（降りた人までノルマの人数に数えてしまう）
+            bool locked = st == TrainMath.STATE_COUNTDOWN || st == TrainMath.STATE_RIDE;
+            if (locked != seatsLocked && stations != null)
+            {
+                seatsLocked = locked;
+                for (int i = 0; i < stations.Length; i++) if (stations[i] != null) stations[i].disableStationExit = locked;
+            }
             // 時刻から今の段階を決める（持ち主の送り直しを待たずに全員が同じに進む）
             if (st == TrainMath.STATE_COUNTDOWN && since >= TrainMath.COUNTDOWN) st = TrainMath.STATE_RIDE;
             if (st == TrainMath.STATE_RIDE && since >= TrainMath.COUNTDOWN + rideSec) st = TrainMath.STATE_ARRIVED;

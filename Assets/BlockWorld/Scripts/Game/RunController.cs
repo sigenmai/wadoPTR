@@ -86,7 +86,8 @@ namespace BlockWorld
         {
             if (train.departMs == lastDepart) return;
             lastDepart = train.departMs;
-            world.BeginGenerate(train.seed, train.rank);
+            if (inMine) return;   // 潜っている間に次の出発（起きないはずの保険）：自分の鉱山は作り直さない
+            world.BeginGenerate(train.seed, train.rank, train.day);
             if (gadgets != null) gadgets.HideAll();
             restrCount = RunRules.DrawRestrictions(train.seed, train.rank, restr);
             evCount = RunRules.DrawEvents(train.seed, train.rank, evs);
@@ -137,7 +138,28 @@ namespace BlockWorld
             pendingPay += RunRules.Payout(state.lastDeliverPrice, world.Rank());
             train.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, "NetHaul", train.seed, units);
             hud.PopOre(-1, "ノルマ +" + units);
-            hud.Message("トロッコに積んだ（+" + units + "）\nノルマ " + (train.Haul() + units) + " / " + quota, 2.5f);
+            hud.Message("トロッコに積んだ（+" + units + "）　ノルマ " + quota, 2.5f);
+        }
+
+        void PayQuota()
+        {
+            if (quotaDone) return;
+            quotaDone = true;
+            hud.Celebrate("ノルマ達成！");
+            hud.Message("ノルマ達成！ 帰りのトロッコで帰れる" + (pendingPay > 0 ? "\n積んだ分 +" + pendingPay + " G" : ""), 4f);
+            if (pendingPay > 0) { state.Pay(pendingPay); hud.PopCoin("+" + pendingPay + " G"); hud.SfxCoin(); pendingPay = 0; }
+        }
+
+        /// <summary>途中で人が入ってきた：鉱山にいることを知らせ直す（その人の「鉱山にいる人」が空だと、潜っている間に出発できてしまう）。</summary>
+        public override void OnPlayerJoined(VRCPlayerApi player)
+        {
+            if (inMine) SendCustomEventDelayedSeconds(nameof(ResendMinerIn), 3f);
+        }
+
+        public void ResendMinerIn()
+        {
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (inMine && lp != null) train.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, "NetMinerIn", lp.playerId);
         }
 
         /// <summary>帰りのトロッコ・帰還の笛から。ノルマ前は帰れない。</summary>
@@ -145,6 +167,7 @@ namespace BlockWorld
         {
             if (!inMine) return;
             if (!QuotaDone()) { hud.Message("<color=#ff8a7a>ノルマ未達成！ 帰れない</color>\n" + train.Haul() + " / " + quota + "（帰りのトロッコに鉱石を積む）", 3f); return; }
+            PayQuota();   // 仲間が達成した同じフレームに帰っても、積んだ分は払う
             inMine = false;
             int[] c = new int[MineGen.BLOCK_TYPES]; state.CountOres(c);
             int n = 0; for (int i = 0; i < c.Length; i++) n += c[i];
@@ -177,6 +200,7 @@ namespace BlockWorld
 
         void Die(string why)
         {
+            if (!inMine) return;   // 同じフレームで 2 回（倒れた ＋ 崩落）呼ばれても 1 回だけ
             if (downed && enemies != null) enemies.ReportStoodUp();
             downed = false;
             inMine = false;
@@ -241,6 +265,12 @@ namespace BlockWorld
                     if (outsideFor > 1.0f) { outsideFor = 0f; lp.TeleportTo(world.EntryPosition(), world.EntryRotation()); }
                 }
             }
+            // 潜っていないのに鉱山の中（拠点から落ちて入り込んだ）：拠点へ戻す
+            if (!inMine && world != null && world.mineRoot != null)
+            {
+                Vector3 lp2 = world.mineRoot.InverseTransformPoint(lp.GetPosition());
+                if (lp2.x > -8f && lp2.z > -8f && lp2.x < MineGen.SX + 8f && lp2.z < MineGen.SZ + 8f && lp2.y > -20f && lp2.y < MineGen.SY + 20f) Teleport(lobbySpawn);
+            }
             float speedMul = 1f;
             if (inMine && world.IsReady())
             {
@@ -286,13 +316,7 @@ namespace BlockWorld
             }
             // ノルマ：隊の合計が届いた瞬間に、積んだ分を払う
             int got = train != null ? train.Haul() : 0;
-            if (!quotaDone && got >= quota)
-            {
-                quotaDone = true;
-                hud.Celebrate("ノルマ達成！");
-                hud.Message("ノルマ達成！ 帰りのトロッコで帰れる" + (pendingPay > 0 ? "\n積んだ分 +" + pendingPay + " G" : ""), 4f);
-                if (pendingPay > 0) { state.Pay(pendingPay); hud.PopCoin("+" + pendingPay + " G"); hud.SfxCoin(); pendingPay = 0; }
-            }
+            if (!quotaDone && got >= quota) PayQuota();
             hud.quotaLine = quotaDone ? "<color=#7dff8a>ノルマ達成</color>" : "ノルマ " + got + " / " + quota;
             float remaining = total - (Networking.GetServerTimeInMilliseconds() - arriveMs) / 1000f;
             int ph = RunRules.PhaseAt(remaining);

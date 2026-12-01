@@ -339,7 +339,14 @@ namespace BlockWorld
         {
             if (blastSound != null) { blastSound.transform.position = at; blastSound.Play(); }
             VRCPlayerApi lp = Networking.LocalPlayer;
-            if (lp == null || world == null || !world.IsReady()) return;
+            if (lp == null || world == null) return;
+            if (!world.IsReady())
+            {
+                // まだ鉱山を作っている端末：できてから同じ所を壊す（ほかの人の鉱山と形がずれないように）
+                world.ToBlock(at, q3);
+                world.QueueBlast(q3[0], q3[1], q3[2]);
+                return;
+            }
             // 近くの人は自分でダメージ
             if (run != null && run.InMine() && Vector3.Distance(lp.GetPosition(), at) < 3.2f) run.Hurt(35f, "爆発に巻き込まれた！");
             // 全員が自分の手元で同じ所を壊す（知らせは NetBomb の 1 回だけ）。鉱石は置いた人のバックパックへ

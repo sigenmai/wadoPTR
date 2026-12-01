@@ -79,11 +79,16 @@ namespace BlockWorld
         /// <summary>種 seed の鉱山を作り始める（もう同じ種なら何もしない）。</summary>
         public void BeginGenerate(int seed) { BeginGenerate(seed, 1); }
 
-        public void BeginGenerate(int seed, int runRank)
+        public void BeginGenerate(int seed, int runRank) { BeginGenerate(seed, runRank, PlayerState.Today()); }
+
+        /// <summary>day：出発した隊長の日付（相場の良い鉱石のイベントで使う。端末の時計がちがっても全員同じ鉱山になるように）。</summary>
+        public void BeginGenerate(int seed, int runRank, int runDay)
         {
             Init();
             if (seed == currentSeed && phase != PH_IDLE) return;
-            currentSeed = seed; rank = runRank < 1 ? 1 : runRank;
+            currentSeed = seed; rank = runRank < 1 ? 1 : runRank; genDay = runDay;
+            blastN = 0;
+            if (safetyFloor != null) safetyFloor.SetActive(true);
             pendingN = 0;
             for (int i = 0; i < dirty.Length; i++) dirty[i] = false;
             HideProps();
@@ -134,7 +139,7 @@ namespace BlockWorld
             {
                 int[] ev = new int[4];
                 int ne = RunRules.DrawEvents(currentSeed, rank, ev);
-                MineEvents.Apply(blocks, rng, rank, ev, ne, MineEvents.BestOre(PlayerState.Today()), props, propCount, placed, centers);
+                MineEvents.Apply(blocks, rng, rank, ev, ne, MineEvents.BestOre(genDay), props, propCount, placed, centers);
                 MineGen.CarveEntry(blocks);
                 phase = PH_MESH; step = 0; return;
             }
@@ -145,6 +150,9 @@ namespace BlockWorld
                 phase = PH_READY;
                 for (int i = 0; i < pendingN; i++) ApplyPacked(pending[i]);   // 作っている間に届いた「掘った」
                 pendingN = 0;
+                for (int i = 0; i < blastN; i++) ApplyBlast(blastAt[i]);      // 作っている間に起きた爆発
+                blastN = 0;
+                if (safetyFloor != null) safetyFloor.SetActive(false);        // 入口の板の床ができたので、見えない床は消す（下へ掘れるように）
             }
         }
 
@@ -257,6 +265,33 @@ namespace BlockWorld
         }
 
         /// <summary>自分の手元だけで消す（爆薬：全員が同じ所を消すので知らせない）。</summary>
+        int genDay;
+        public GameObject safetyFloor;      // 入口の見えない床（鉱山ができるまで落ちないように。できたら消す）
+        int[] blastAt = new int[16]; int blastN;
+
+        /// <summary>爆薬（鉱山ができる前に起きたら、できてから同じように壊す）。</summary>
+        public void QueueBlast(int x, int y, int z)
+        {
+            if (phase == PH_READY) { ApplyBlast(Pack(x, y, z)); return; }
+            if (blastN < blastAt.Length) blastAt[blastN++] = Pack(x, y, z);
+        }
+
+        void ApplyBlast(int packed)
+        {
+            int y0 = packed / (MineGen.SX * MineGen.SZ), rem = packed % (MineGen.SX * MineGen.SZ);
+            int x0 = rem % MineGen.SX, z0 = rem / MineGen.SX;
+            int r = GadgetMath.BOMB_RADIUS;
+            for (int dy = -r; dy <= r; dy++)
+                for (int dz = -r; dz <= r; dz++)
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        int x = x0 + dx, y = y0 + dy, z = z0 + dz;
+                        int b = BlockAt(x, y, z);
+                        if (b == MineGen.AIR || PickaxeMath.BlockHardness(b) <= 0 || PickaxeMath.BlockHardness(b) >= 5) continue;
+                        DigLocal(x, y, z);
+                    }
+        }
+
         public void DigLocal(int x, int y, int z)
         {
             if (!MineGen.Inside(x, y, z) || MineGen.IsBorder(x, y, z) || blocks == null) return;

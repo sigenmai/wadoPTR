@@ -134,10 +134,10 @@ namespace BlockWorld.EditorTools
                 view.cellQuads[i] = q; view.cellRenderers[i] = q.GetComponent<MeshRenderer>();
                 q.gameObject.SetActive(false);
             }
-            view.tiles = new Transform[48]; view.tileIcons = new MeshFilter[48]; view.tileCounts = new TMPro.TextMeshPro[48]; view.tileBacks = new Transform[48];
+            view.tiles = new Transform[64]; view.tileIcons = new MeshFilter[64]; view.tileCounts = new TMPro.TextMeshPro[64]; view.tileBacks = new Transform[64];
             float backScale = CELL * 0.96f / (16 * data.px);
             view.iconBase = Vector3.one * iconScale; view.backBase = new Vector3(backScale, backScale, 1f);
-            for (int i = 0; i < 48; i++)
+            for (int i = 0; i < 64; i++)
             {
                 var t = new GameObject("Tile" + i).transform; t.SetParent(board, false);
                 var back = Quad(t, "Back", "tile", 0.001f); back.localScale = new Vector3(backScale, backScale, 1f); view.tileBacks[i] = back;

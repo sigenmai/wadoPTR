@@ -48,6 +48,7 @@ namespace BlockWorld.EditorTools
             gameObj.transform.SetParent(game.transform, false);
             var world = UdonSharpUndo.AddComponent<MineWorld>(mineRoot);
             world.chunkFilters = filters; world.chunkColliders = colliders; world.mineRoot = mineRoot.transform;
+            world.safetyFloor = floor;
             // 小物のプール（モデルごとに MaxOf 個、最初は隠す。同じモデルはまとめて描く）
             var pool = new List<GameObject>(); var starts = new int[MineDeco.MODELS]; var chests = new List<LootChest>();
             var poolRoot = new GameObject("PropPool"); poolRoot.transform.SetParent(mineRoot.transform, false);

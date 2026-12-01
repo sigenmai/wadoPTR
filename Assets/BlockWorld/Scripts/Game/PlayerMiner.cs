@@ -125,7 +125,7 @@ namespace BlockWorld
             // 強化ツルハシ：奥のもう 1 個も
             if (PickaxeMath.BlocksPerHit(state.tier) > 1)
             {
-                Vector3 n = -hit.normal;
+                Vector3 n = world.mineRoot.InverseTransformVector(-hit.normal);   // 根は z を −1 倍しているので、ブロックの向きに直す
                 int ax = tx + Mathf.RoundToInt(n.x), ay = ty + Mathf.RoundToInt(n.y), az = tz + Mathf.RoundToInt(n.z);
                 int b2 = world.BlockAt(ax, ay, az);
                 if (b2 != MineGen.AIR && PickaxeMath.CanMine(state.tier, b2)) Mined(b2, ax, ay, az);

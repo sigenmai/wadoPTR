@@ -158,7 +158,7 @@ namespace BlockWorld
             if (!vr && Input.GetKeyDown(KeyCode.Tab)) Toggle();
             if (!open) return;
             if (!vr && Input.GetKeyDown(KeyCode.R)) Rotate();
-            if (Vector3.Distance(lp.GetPosition(), root.position) > 2.2f) { Toggle(); return; }   // 離れたら閉じる
+            if (Vector3.Distance(lp.GetTrackingData(VRCPlayerApi.TrackingDataType.Head).position, root.position) > 2.2f) { Toggle(); return; }   // 離れたら閉じる（頭からの距離。背の高いアバターでも開ける）
 
             // 光線（VR は右手、デスクトップは頭）と板の面の交わり
             VRCPlayerApi.TrackingData td = lp.GetTrackingData(vr ? VRCPlayerApi.TrackingDataType.RightHand : VRCPlayerApi.TrackingDataType.Head);
