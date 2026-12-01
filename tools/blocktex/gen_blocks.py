@@ -1,4 +1,4 @@
-"""16x16 のブロックテクスチャを描く（オリジナルの配色・模様。明るく温かい色、まとまった模様、積み木のふち）。
+"""16x16 のブロックテクスチャを描く（オリジナルの配色・模様）。
 
 python3 tools/blocktex/gen_blocks.py <出力フォルダ> [確認画像フォルダ]
   <出力>/<name>.png   … 16x16 のテクスチャ 1 枚ずつ
@@ -53,148 +53,119 @@ def quant(v, levels, lo=None, hi=None):
     t = (v - lo) / max(hi - lo, 1e-6)
     return np.clip((t * levels).astype(int), 0, levels - 1)
 
-# ---- パレット（明るく温かい・コントラストやわらかめで親しみやすく） ----
-P_GRASS = ramp('#5fa44a', '#6fb853', '#82c95e', '#98d86c', '#b2e57f')
-P_DIRT  = ramp('#8a5d3f', '#9b6b49', '#ad7c55', '#bf8e63', '#d0a173')
-P_STONE = ramp('#8c8f9a', '#9da0aa', '#afb2bb', '#c1c3cb', '#d3d5dc')
-P_SAND  = ramp('#e7c98f', '#efd49c', '#f5deab', '#f9e7bb', '#fdf0cd')
-P_BARK  = ramp('#6e4a32', '#7f583c', '#916748', '#a37755')
-P_RING  = ramp('#d39f62', '#e2b072', '#eec184', '#f7d398')
-P_PLANK = ramp('#b57c45', '#c58b50', '#d49b5d', '#e1ac6c', '#ecbe80')
-P_LEAF  = ramp('#3f8a46', '#4c9d4f', '#5cb05a', '#70c468', '#8ad77b')
-P_WATER = ramp('#3f86d0', '#4b95db', '#5aa5e4', '#6fb6ec', '#a5d6f7')
-P_BRICK = ramp('#c0594a', '#d06a56', '#de7d66', '#e99379')
-P_MORTAR= ramp('#e3d6c4', '#f0e6d8')
-P_SNOW  = ramp('#dbe8f5', '#e7f0f9', '#f1f6fc', '#ffffff')
-P_GRAVEL= ramp('#948b84', '#a59c95', '#b6aea7', '#c7c0b9', '#d8d2cc')
-P_GLASS = ramp('#a8dcef', '#d4f0fa', '#ffffff')
-P_ORE   = ramp('#3fbfb0', '#62dccb', '#b5fff2')   # オリジナルの青緑の鉱石
-P_CLAY  = ramp('#a9a3c4', '#b6b0cf', '#c3bed9', '#d0cce3')
-P_FLOWER= ramp('#ffd54a', '#ff8fa3', '#ffffff', '#f2a23a')
-
-def soft(rng, smooth=0.75, cell=4):
-    """ざらざらを減らした、まとまりのあるノイズ（ドットが散らばらない）。"""
-    return smooth_noise(rng, cell) * smooth + noise(rng) * (1 - smooth)
-
-def bevel(img, light=1.12, dark=0.86, keep_alpha=True):
-    """おもちゃの積み木のような、ふちの明暗（上・左が明るく、下・右が暗い）。"""
-    a = img.astype(float)
-    a[0, :, :3] *= light; a[:, 0, :3] *= light
-    a[N - 1, :, :3] *= dark; a[:, N - 1, :3] *= dark
-    return np.clip(a, 0, 255).astype(np.uint8)
-
-def blob(idx, x, y, v, shape):
-    for dx, dy in shape:
-        idx[(y + dy) % N, (x + dx) % N] = v
-
-ROUND = [(0, 0), (1, 0), (0, 1), (1, 1)]
-PEBBLE = [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)]
+# ---- パレット（少し温かく、彩度ひかえめ） ----
+P_GRASS = ramp('#3f6b2f', '#4f8236', '#62983f', '#7aad4a', '#93c25a')
+P_DIRT  = ramp('#5a3d29', '#6b4a32', '#7d593c', '#8f6a48', '#a27c57')
+P_STONE = ramp('#5d6066', '#6e7178', '#80838a', '#93969c', '#a7a9ae')
+P_SAND  = ramp('#c9ad78', '#d6bb85', '#e0c793', '#e9d3a3', '#f1dfb4')
+P_BARK  = ramp('#3e2a1c', '#4d3524', '#5e422d', '#6f5037')
+P_RING  = ramp('#9a7548', '#ad8656', '#bf9864', '#d0aa75')
+P_PLANK = ramp('#7a5530', '#8c6338', '#9e7343', '#b0844f', '#c09460')
+P_LEAF  = ramp('#24502c', '#2f6436', '#3c7a41', '#4c904d', '#62a65c')
+P_WATER = ramp('#2a5c9c', '#3369ab', '#3d77b9', '#4d88c6', '#6aa0d4')
+P_BRICK = ramp('#7e3a2e', '#93463a', '#a65446', '#b86655')
+P_MORTAR= ramp('#a79e91', '#bdb4a6')
+P_SNOW  = ramp('#cfd9e4', '#dde5ee', '#e9eff5', '#f5f8fb')
+P_GRAVEL= ramp('#6b6560', '#7d7771', '#8f8983', '#a29c96', '#b6b0aa')
+P_GLASS = ramp('#bfe0ea', '#dff1f6', '#ffffff')
+P_ORE   = ramp('#4fb3a6', '#6fd1c2', '#a6eee2')   # オリジナルの青緑の鉱石
+P_CLAY  = ramp('#8e8aa0', '#9b97ad', '#a9a5ba', '#b7b3c7')
 
 def t_dirt(rng):
-    idx = quant(soft(rng, 0.8), 4)
-    idx = np.clip(idx, 1, 3)
-    # 丸い小石（明るい 2x2 に下の影）
-    for _ in range(4):
-        x, y = rng.integers(0, N, 2)
-        blob(idx, x, y, 4, ROUND); idx[(y + 2) % N, x] = 0; idx[(y + 2) % N, (x + 1) % N] = 0
-    return bevel(paint(idx, P_DIRT))
-
-def flowers(img, rng, count):
-    for _ in range(count):
-        x, y = rng.integers(1, N - 2, 2)
-        petal = P_FLOWER[1] if rng.random() < .5 else P_FLOWER[2]
-        for dx, dy in ((0, -1), (-1, 0), (1, 0), (0, 1)):
-            img[y + dy, x + dx, :3] = petal
-        img[y, x, :3] = P_FLOWER[0]
+    v = noise(rng) * 0.6 + smooth_noise(rng, 4) * 0.4
+    idx = quant(v, 5)
+    # 小石の点
+    for _ in range(6):
+        x, y = rng.integers(0, N, 2); idx[y, x] = 4
+    return paint(idx, P_DIRT)
 
 def t_grass_top(rng):
-    idx = quant(soft(rng, 0.85, 8), 4) + 1
-    # 草の房（明るい V の字）
-    for _ in range(7):
-        x, y = rng.integers(0, N, 2)
-        idx[y, x] = 4; idx[(y - 1) % N, (x - 1) % N] = 4; idx[(y - 1) % N, (x + 1) % N] = 4
-        idx[(y + 1) % N, x] = 1
-    img = paint(idx, P_GRASS)
-    flowers(img, rng, 2)
-    return bevel(img, 1.06, 0.93)   # 草の上は格子が目立たないよう弱め
+    v = noise(rng) * 0.55 + smooth_noise(rng, 8) * 0.45
+    idx = quant(v, 5)
+    # 短い草の筋（縦 2px の明るい点）
+    for _ in range(10):
+        x, y = rng.integers(0, N, 2); idx[y, x] = 4; idx[(y + 1) % N, x] = 3
+    return paint(idx, P_GRASS)
 
 def t_grass_side(rng):
     img = t_dirt(rng)
     top = t_grass_top(rng)
-    # 上の草の縁：丸くたれる帯（とがらせない）
-    wave = [4, 4, 5, 5, 5, 4, 4, 3, 3, 4, 5, 6, 5, 4, 4, 4]
+    # 上の草の縁：3〜5px の波打つ帯
+    depth = 3 + (smooth_noise(rng, 4)[0] * 3).astype(int)
     for x in range(N):
-        d = wave[x]
+        d = depth[x]
         img[:d, x] = top[:d, x]
-        img[d - 1, x, :3] = P_GRASS[1]
-        img[d, x, :3] = P_DIRT[0]       # 草の下にやわらかい影
-    img[0, :, :3] = np.clip(img[0, :, :3].astype(float) * 1.1, 0, 255)
+        img[d, x, :3] = P_GRASS[0]       # 帯の下に濃い一列
     return img
 
 def t_stone(rng):
-    idx = quant(soft(rng, 0.85), 3) + 1
-    # 丸っこい明るい面と影
-    for _ in range(4):
+    v = smooth_noise(rng, 4) * 0.5 + noise(rng) * 0.5
+    idx = quant(v, 5)
+    idx = np.clip(idx, 1, 3)
+    # ひび（斜めの暗い線）
+    for _ in range(3):
         x, y = rng.integers(0, N, 2)
-        blob(idx, x, y, 4, PEBBLE); blob(idx, x, y + 2, 0, [(0, 0), (1, 0), (2, 0)])
-    return bevel(paint(idx, P_STONE))
+        for k in range(int(rng.integers(3, 6))):
+            idx[(y + k) % N, (x + (k // 2) * (1 if rng.random() < .5 else -1)) % N] = 0
+    for _ in range(5):
+        x, y = rng.integers(0, N, 2); idx[y, x] = 4
+    return paint(idx, P_STONE)
 
 def t_cobble(rng):
-    # ボロノイで丸い石を並べる（石ごとに明るさを変え、上に光、下に影）
-    pts = [(rng.random() * N, rng.random() * N, int(rng.integers(2, 4))) for _ in range(8)]
+    # ボロノイで丸い石を並べる
+    pts = [(rng.random() * N, rng.random() * N) for _ in range(9)]
     idx = np.zeros((N, N), int)
     for y in range(N):
         for x in range(N):
             ds = []
-            for (px, py, sh) in pts:
-                dx = (x - px + N / 2) % N - N / 2; dy = (y - py + N / 2) % N - N / 2
-                ds.append((dx * dx + dy * dy, dx, dy, sh))
+            for (px, py) in pts:
+                dx = min(abs(x - px), N - abs(x - px)); dy = min(abs(y - py), N - abs(y - py))
+                ds.append(dx * dx + dy * dy)
             ds.sort()
-            edge = ds[1][0] ** .5 - ds[0][0] ** .5
-            _, dx, dy, sh = ds[0]
-            if edge < 1.0: idx[y, x] = 0
-            elif dy < -1.5 and dx < 1: idx[y, x] = min(4, sh + 1)   # 上の光
-            elif dy > 1.5: idx[y, x] = sh - 1                       # 下の影
-            else: idx[y, x] = sh
-    return bevel(paint(idx, P_STONE))
+            edge = (ds[1] ** .5 - ds[0] ** .5)
+            if edge < 0.9: idx[y, x] = 0
+            else:
+                shade = 4 - int(min(ds[0] ** .5 / 2.2, 3))   # 石の中心ほど明るい
+                idx[y, x] = max(1, shade)
+    return paint(idx, P_STONE)
 
 def t_sand(rng):
-    idx = quant(soft(rng, 0.85, 8), 3) + 1
-    # 風紋：ゆるい弧
-    for y0 in (3, 10):
+    v = smooth_noise(rng, 8) * 0.3 + noise(rng) * 0.7
+    idx = quant(v, 5)
+    idx = np.where(idx == 0, 1, idx)
+    # 風紋：ゆるい横の帯
+    for y in (4, 11):
         for x in range(N):
-            y = y0 + (1 if 4 <= x % 8 <= 6 else 0)
-            if x % 8 != 7: idx[y % N, x] = 0
-            idx[(y - 1) % N, x] = max(idx[(y - 1) % N, x], 3)
-    for _ in range(3):
-        x, y = rng.integers(0, N, 2); idx[y, x] = 4
-    return bevel(paint(idx, P_SAND))
+            if (x + y) % 5 < 3: idx[(y + (x // 6)) % N, x] = 0
+    return paint(idx, P_SAND)
 
 def t_log_side(rng):
     idx = np.zeros((N, N), int)
-    cols = [2, 2, 1, 2, 3, 3, 2, 1, 2, 2, 3, 2, 1, 2, 3, 2]
-    for x in range(N): idx[:, x] = cols[x]
-    # 樹皮の筋（短く、間を空けて）
-    for x in (2, 7, 12):
-        y0 = int(rng.integers(0, N))
-        for k in range(5): idx[(y0 + k) % N, x] = 0
-    # 丸い節
-    x, y = 9, 6
-    blob(idx, x, y, 0, ROUND); idx[y - 1, x] = 3; idx[y - 1, x + 1] = 3
-    return bevel(paint(idx, P_BARK), 1.06, 0.9)
+    for x in range(N):
+        base = [1, 2, 1, 0, 2, 3, 2, 1, 0, 1, 2, 2, 1, 0, 2, 1][x]
+        for y in range(N):
+            idx[y, x] = base
+    # 樹皮の割れ目（縦に途切れる暗い筋）と節
+    for _ in range(5):
+        x = rng.integers(0, N); y0 = rng.integers(0, N)
+        for k in range(int(rng.integers(3, 8))): idx[(y0 + k) % N, x] = 0
+    x, y = rng.integers(3, 13, 2)
+    idx[y, x] = 0; idx[y, x + 1] = 0; idx[y - 1, x] = 3
+    return paint(idx, P_BARK)
 
 def t_log_top(rng):
+    img = paint(np.zeros((N, N), int), P_RING)
     idx = np.zeros((N, N), int)
     c = 7.5
     for y in range(N):
         for x in range(N):
-            r = ((x - c) ** 2 + (y - c) ** 2) ** .5     # 丸い年輪
-            r = max(r, max(abs(x - c), abs(y - c)) * 0.92)
-            idx[y, x] = -1 if r > 6.6 else 3 - int(r / 1.7) % 3
+            r = max(abs(x - c), abs(y - c))          # 四角い年輪（ドット絵らしく）
+            idx[y, x] = 3 - int(r) % 3 if r < 7 else 0
+            if r >= 7: idx[y, x] = -1
     img = paint(np.clip(idx, 0, 3), P_RING)
     bark = t_log_side(rng)
     img[idx < 0] = bark[idx < 0]
-    img[7:9, 7:9, :3] = P_RING[1]
+    img[7:9, 7:9, :3] = P_RING[0]
     return img
 
 def t_planks(rng):
@@ -203,51 +174,44 @@ def t_planks(rng):
         y0 = row * 4
         shade = [2, 3, 2, 3][row]
         idx[y0:y0 + 4, :] = shade
-        idx[y0, :] = shade + 1                   # 板の上の縁は明るく
-        idx[y0 + 3, :] = 0                       # 継ぎ目の影
-        cut = (row * 7 + 3) % N                  # 板の端を段ごとにずらす
+        idx[y0 + 3, :] = 0                       # 板の継ぎ目（下の影）
+        idx[y0, :] = np.maximum(idx[y0, :], 4) if row % 2 == 0 else idx[y0, :]
+        cut = (row * 7 + 3) % N                  # 板の端（縦の切れ目）を段ごとにずらす
         idx[y0:y0 + 3, cut] = 1
-        # 木目（短い線をひとつ）
-        x = int(rng.integers(0, N - 5)); yy = y0 + int(rng.integers(1, 3))
-        for k in range(4): idx[yy, (x + k) % N] = shade - 1
-    return bevel(paint(idx, P_PLANK))
+        # 木目
+        for _ in range(2):
+            x = rng.integers(0, N); yy = y0 + int(rng.integers(1, 3))
+            for k in range(int(rng.integers(2, 5))): idx[yy, (x + k) % N] = 1
+        # 釘
+        nx = (cut + 2) % N
+        idx[y0 + 1, nx] = 0
+    return paint(idx, P_PLANK)
 
 def t_leaves(rng):
-    idx = np.full((N, N), 1, int)
+    v = smooth_noise(rng, 4) * 0.5 + noise(rng) * 0.5
+    idx = quant(v, 5)
     alpha = np.full((N, N), 255, np.uint8)
-    # 丸い葉の房：明るい上、暗い下
-    for cy in (2, 6, 10, 14):
-        for cx in range(((cy // 4) % 2) * 2, N, 4):
-            for dy in range(-1, 2):
-                for dx in range(-1, 2):
-                    if abs(dx) + abs(dy) == 2: continue
-                    v = 4 if dy < 0 else 3 if dy == 0 else 2
-                    idx[(cy + dy) % N, (cx + dx) % N] = v
-    # 小さなすき間（カットアウト）をいくつか
-    for _ in range(6):
-        x, y = rng.integers(0, N, 2)
-        if idx[y, x] == 1: alpha[y, x] = 0
-    # 赤い木の実
-    img = paint(idx, P_LEAF, alpha)
-    for _ in range(2):
-        x, y = rng.integers(1, N - 1, 2)
-        img[y, x, :3] = (232, 84, 84); img[y, x, 3] = 255
-        img[y - 1, x, :3] = (255, 160, 150)
-    return img
+    holes = noise(rng) < 0.12                    # すきま（カットアウト）
+    alpha[holes] = 0
+    # 葉の房のハイライト
+    for _ in range(8):
+        x, y = rng.integers(0, N - 1, 2); idx[y, x] = 4; idx[y + 1, x + 1] = 3
+    return paint(idx, P_LEAF, alpha)
 
 def t_water(rng):
-    idx = quant(smooth_noise(rng, 8), 2) + 1
-    # 丸い波（∪ の形）
-    for (x0, y0) in ((1, 3), (9, 6), (4, 11), (12, 13)):
-        for dx, dy in ((0, 0), (1, 1), (2, 1), (3, 0)):
-            idx[(y0 + dy) % N, (x0 + dx) % N] = 4
-        idx[(y0 + 2) % N, (x0 + 1) % N] = 3; idx[(y0 + 2) % N, (x0 + 2) % N] = 3
-    alpha = np.full((N, N), 205, np.uint8)
+    idx = np.full((N, N), 2, int)
+    v = smooth_noise(rng, 8)
+    idx = quant(v, 3) + 1
+    # 波頭（ゆるい横の明るい線）
+    for y in (2, 7, 12):
+        for x in range(N):
+            if (x + y * 3) % 8 < 4: idx[(y + (x % 8 > 3)) % N, x] = 4
+    alpha = np.full((N, N), 200, np.uint8)
     return paint(idx, P_WATER, alpha)
 
 def t_brick(rng):
+    idx = np.zeros((N, N), int) + 10            # 10 = 目地
     pal = P_BRICK + P_MORTAR
-    idx = np.zeros((N, N), int) + 5             # 5 = 明るい目地
     for row in range(4):
         y0 = row * 4
         off = 0 if row % 2 == 0 else 4
@@ -256,60 +220,66 @@ def t_brick(rng):
             shade = int(rng.integers(1, 3))
             for y in range(y0, y0 + 3):
                 for k in range(7):
-                    idx[y, (x0 + k) % N] = shade
-            for k in range(7): idx[y0, (x0 + k) % N] = 3          # 上の縁の光
-            idx[y0 + 2, (x0 + 5) % N] = 0; idx[y0 + 2, (x0 + 6) % N] = 0   # 右下の影
-            idx[y0, x0 % N] = shade                                # 角を少し丸める
-            idx[y0, (x0 + 6) % N] = shade
-    return bevel(paint(idx, pal))
+                    x = (x0 + k) % N
+                    idx[y, x] = shade
+            for k in range(7): idx[y0, (x0 + k) % N] = 3 if shade == 2 else 2   # 上の縁の明るさ
+            idx[y0 + 2, (x0 + 6) % N] = 0
+            # 小さな欠け
+            idx[y0 + int(rng.integers(0, 3)), (x0 + int(rng.integers(1, 6))) % N] = 0
+    idx[idx == 10] = 4
+    # 目地のかげ
+    return paint(idx, pal)
 
 def t_snow(rng):
-    idx = quant(soft(rng, 0.9, 8), 3) + 1
-    # きらっと光る粒
-    for _ in range(3):
-        x, y = rng.integers(1, N - 1, 2)
-        idx[y, x] = 3; idx[y - 1, x] = 2; idx[y + 1, x] = 2; idx[y, x - 1] = 2; idx[y, x + 1] = 2
-    return bevel(paint(idx, P_SNOW), 1.0, 0.92)
+    v = smooth_noise(rng, 8) * 0.6 + noise(rng) * 0.4
+    idx = quant(v, 4)
+    for _ in range(6):
+        x, y = rng.integers(0, N, 2); idx[y, x] = 3
+    return paint(idx, P_SNOW)
 
 def t_gravel(rng):
-    idx = quant(soft(rng, 0.7), 3) + 1
-    # 丸い粒（光と影つき）
-    for _ in range(9):
-        x, y = rng.integers(0, N, 2)
-        blob(idx, x, y, int(rng.integers(3, 5)), ROUND)
-        idx[(y + 2) % N, x] = 0; idx[(y + 2) % N, (x + 1) % N] = 0
-    return bevel(paint(idx, P_GRAVEL))
+    idx = quant(noise(rng), 5)
+    # 粒（2x2 の明暗）
+    for _ in range(14):
+        x, y = rng.integers(0, N - 1, 2)
+        idx[y, x] = 4; idx[y, x + 1] = 3; idx[y + 1, x] = 2; idx[y + 1, x + 1] = 0
+    return paint(idx, P_GRAVEL)
 
 def t_glass(rng):
     idx = np.zeros((N, N), int)
-    alpha = np.full((N, N), 45, np.uint8)
-    for i in range(N):                           # 太めでやわらかい枠
+    alpha = np.zeros((N, N), np.uint8)
+    # 枠
+    for i in range(N):
         for (y, x) in ((0, i), (N - 1, i), (i, 0), (i, N - 1)):
             idx[y, x] = 0; alpha[y, x] = 255
-        for (y, x) in ((1, i), (i, 1)):
-            idx[y, x] = 1; alpha[y, x] = 180
-    for k in range(4):                           # 光の筋
+    # 斜めの光の筋
+    for k in range(4):
         for d in (0, 1):
-            y, x = 3 + k, 7 - k + d
-            idx[y, x] = 2; alpha[y, x] = 230
-    idx[4, 10] = 2; alpha[4, 10] = 230
-    idx[11, 12] = 2; alpha[11, 12] = 170; idx[12, 11] = 2; alpha[12, 11] = 170
+            y, x = 3 + k, 6 - k + d
+            idx[y, x] = 2; alpha[y, x] = 200
+    for k in range(2):
+        y, x = 10 + k, 12 - k
+        idx[y, x] = 1; alpha[y, x] = 160
+    alpha[(alpha == 0)] = 40
     return paint(idx, P_GLASS, alpha)
 
 def t_ore(rng):
     img = t_stone(rng)
-    # 青緑の宝石（ひし形）ときらめき
-    for (x, y) in ((3, 4), (10, 3), (6, 10), (12, 11)):
-        for dx, dy, c in ((0, -1, 2), (-1, 0, 1), (0, 0, 2), (1, 0, 1), (0, 1, 0)):
-            img[(y + dy) % N, (x + dx) % N, :3] = P_ORE[c]
-    img[2, 13, :3] = (255, 255, 255)
+    # 青緑の結晶（3〜4 個の小さなかたまり）
+    for _ in range(4):
+        x, y = rng.integers(2, 13, 2)
+        shape = [(0, 0), (1, 0), (0, 1), (1, 1), (2, 1)] if rng.random() < .5 else [(0, 0), (1, 0), (1, 1), (0, 1), (1, -1)]
+        for i, (dx, dy) in enumerate(shape):
+            c = P_ORE[2] if i == 0 else P_ORE[1] if i < 3 else P_ORE[0]
+            img[(y + dy) % N, (x + dx) % N, :3] = c
+        img[(y + 2) % N, (x + 1) % N, :3] = P_STONE[0]
     return img
 
 def t_clay(rng):
-    idx = quant(soft(rng, 0.85), 3) + 1
-    for y in (5, 10):
+    idx = quant(smooth_noise(rng, 4) * 0.7 + noise(rng) * 0.3, 4)
+    for y in (5, 10):                                # 層の筋
         idx[y, :] = np.minimum(idx[y, :], 1)
-    return bevel(paint(idx, P_CLAY))
+    return paint(idx, P_CLAY)
 
 BLOCKS = [
     ('grass_top', t_grass_top), ('grass_side', t_grass_side), ('dirt', t_dirt), ('stone', t_stone),
@@ -387,7 +357,7 @@ def scene_preview(tex, path):
         a = tex[name].astype(float); a[..., :3] *= shade
         return np.clip(a, 0, 255).astype(np.uint8)
     W, H = 900, 640
-    img = Image.new('RGB', (W, H), (172, 214, 240))
+    img = Image.new('RGB', (W, H), (150, 196, 230))
     # ワールド：地面の草、川、砂、木、家
     world = {}
     for x in range(10):
