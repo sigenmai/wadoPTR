@@ -17,14 +17,40 @@ def hx(h):
 
 
 def shade(c, k):
-    return np.clip(np.array(c, float) * k, 0, 255)
+    """明るさを k 倍。暗くするほど色相を青紫へ回して彩度を上げ、明るくするほど黄へ寄せる（掛け算だけの濁った影にしない）。"""
+    import colorsys
+    c = np.array(c, float)
+    if c.ndim > 1:
+        return np.stack([shade(x, k) for x in c.reshape(-1, 3)]).reshape(c.shape)
+    h, sat, v = colorsys.rgb_to_hsv(*(np.clip(c, 0, 255) / 255.0))
+    if k < 1:
+        t = 1 - k
+        target = 0.68                                         # 青紫
+        dh = ((target - h + 0.5) % 1.0) - 0.5
+        h = (h + dh * min(0.35, t * 0.45)) % 1.0
+        sat = min(1.0, sat * (1 + t * 0.35) + t * 0.05)
+    elif k > 1:
+        t = k - 1
+        target = 0.13                                         # 黄
+        dh = ((target - h + 0.5) % 1.0) - 0.5
+        h = (h + dh * min(0.3, t * 0.6)) % 1.0
+        sat = sat * (1 - t * 0.25)
+    v = min(1.0, v * k)
+    return np.array(colorsys.hsv_to_rgb(h, sat, v)) * 255.0
 
 
 class Part(Cube):
-    def __init__(self, name, frm, to, paint, rot=None, outline=True):
+    """部品。座標は整数 px にそろえる（1 マス 16px の格子。0.5px の部品は作らない）。
+    ao：合わさる所の陰 {'top': 段, 'bottom': 段, 'inner': 倍率}。top は上から n px を暗く（天板の下など）、
+    bottom は下から n px（床や棚に置いた物の足元）、inner は面全体を暗く（棚の内側・奥の板）。"""
+    def __init__(self, name, frm, to, paint, rot=None, outline=True, ao=None):
+        frm = [int(round(v)) for v in frm]; to = [int(round(v)) for v in to]
+        for i in range(3):
+            if to[i] <= frm[i]: to[i] = frm[i] + 1
         super().__init__(name, frm, to, 'stone', rot)
         self.paint = paint if isinstance(paint, dict) else {'*': paint}
         self.outline = outline
+        self.ao = ao or {}
 
     def painter(self, face):
         return self.paint.get(face, self.paint.get('side' if face not in ('up', 'down') else face, self.paint.get('*')))
@@ -38,10 +64,11 @@ def _img(w, h):
     a = np.zeros((h, w, 4)); a[..., 3] = 255; return a
 
 
-def _noise(rng, w, h, p=0.5):
-    a = rng.random((h, w))
-    c = np.kron(rng.random(((h + 1) // 2 + 1, (w + 1) // 2 + 1)), np.ones((2, 2)))[:h, :w]
-    return a * (1 - p) + c * p
+def _noise(rng, w, h, p=None):
+    """2px と 4px の塊だけのゆらぎ（1px の点は作らない。素材が「砂利」に見えるのを防ぐ）。"""
+    c2 = np.kron(rng.random(((h + 1) // 2 + 1, (w + 1) // 2 + 1)), np.ones((2, 2)))[:h, :w]
+    c4 = np.kron(rng.random(((h + 3) // 4 + 1, (w + 3) // 4 + 1)), np.ones((4, 4)))[:h, :w]
+    return c4 * 0.65 + c2 * 0.35
 
 
 def ramp_img(rng, w, h, pal, lo=0, hi=None, p=0.5):
@@ -100,27 +127,45 @@ def log_wood(bark='#4a3020', ring='#a0703c'):
 
 
 def metal(base, rivets=True, shine=True):
-    b = hx(base); pal = [shade(b, k) for k in (0.55, 0.75, 0.9, 1.0, 1.25)]
+    """金属：ベタ塗り ＋ 上の 1px の光 ＋ 傷 1 本 ＋ 四隅の鋲。"""
+    b = hx(base); pal = [shade(b, k) for k in (0.6, 0.8, 1.0, 1.25)]
     def f(w, h, rng, face):
-        img = ramp_img(rng, w, h, pal, 1, 3, 0.85)
-        if shine and h > 2: img[0, :, :3] = pal[4]; img[-1, :, :3] = pal[0]
+        img = _img(w, h); img[..., :3] = pal[2]
+        m = _noise(rng, w, h) > 0.78; img[m, :3] = pal[1]
+        if shine and h > 2 and face != 'down': img[0, :, :3] = pal[3]
+        if w >= 6 and h >= 4:                                     # 傷
+            y, x = int(rng.integers(1, h - 1)), int(rng.integers(1, w - 4))
+            img[y, x:x + 3, :3] = pal[3]
         if rivets and w >= 6 and h >= 6:
-            for (y, x) in ((1, 1), (1, w - 2), (h - 2, 1), (h - 2, w - 2)): img[y, x, :3] = pal[4]
+            for (y, x) in ((1, 1), (1, w - 2), (h - 2, 1), (h - 2, w - 2)): img[y, x, :3] = pal[3]
         return img, None
     return f
 
 
-def stone(base='#7c7f88', bricks=False):
-    b = hx(base); pal = [shade(b, k) for k in (0.6, 0.78, 0.9, 1.0, 1.12)]
+def stone(base='#7c7f88', bricks=False, moss=False):
+    """石：ベタ塗り ＋ 大きめの明暗の塊 ＋ ひびの線 ＋ 欠け（明るい点）。bricks は目地、moss は苔の溜まり。"""
+    b = hx(base); pal = [shade(b, k) for k in (0.6, 0.82, 1.0, 1.16)]
     def f(w, h, rng, face):
-        img = ramp_img(rng, w, h, pal, 1, 3, 0.6)
+        img = _img(w, h); img[..., :3] = pal[2]
+        n = _noise(rng, w, h); img[n > 0.72, :3] = pal[1]; img[n < 0.22, :3] = pal[3]
+        for _ in range(max(1, w * h // 120)):                     # ひび
+            y, x = int(rng.integers(0, h)), int(rng.integers(0, w))
+            for k in range(int(rng.integers(3, 6))):
+                yy, xx = y + k // 2, x + (k if rng.random() < .5 else k // 2)
+                if 0 <= yy < h and 0 <= xx < w: img[yy, xx, :3] = pal[0]
         if bricks:
             for y in range(0, h, 4):
                 img[min(h - 1, y + 3), :, :3] = pal[0]
                 off = 0 if (y // 4) % 2 == 0 else 4
                 for x in range(off, w + 8, 8):
-                    if 0 <= x - 1 < w: img[y:y + 4, x - 1, :3] = pal[0]
-                img[y, :, :3] = np.where(img[y, :, :3] == pal[0], pal[0], pal[4])
+                    if 0 <= x - 1 < w: img[y:y + 3, x - 1, :3] = pal[0]
+                if y < h: img[y, :, :3] = np.where((img[y, :, :3] == pal[0]).all(-1, keepdims=True), pal[0], pal[3])
+        if moss and face not in ('down',):
+            g = [hx('#4f7a34'), hx('#6a9a3c')]
+            for x in range(w):
+                for y in range(int(rng.integers(0, 3)) if face != 'up' else h):
+                    if face == 'up' and rng.random() > 0.35: continue
+                    img[y, x, :3] = g[(x + y) % 2]
         return img, None
     return f
 
@@ -144,40 +189,68 @@ def stripes(color, cream='#f2ead6', width=4, along='v'):
 
 
 def cloth(color, pattern=None):
-    c = hx(color); pal = [shade(c, k) for k in (0.7, 0.85, 1.0, 1.1)]
+    """布：ベタ塗り ＋ しわの線 2〜3 本（暗い線と、その横に明るい線）＋ すその縫い目。"""
+    c = hx(color); pal = [shade(c, k) for k in (0.68, 0.84, 1.0, 1.14)]
     def f(w, h, rng, face):
-        img = ramp_img(rng, w, h, pal, 1, 3, 0.4)
-        for y in range(0, h, 2): img[y, ::2, :3] = shade(img[y, ::2, :3], 0.92)
+        img = _img(w, h); img[..., :3] = pal[2]
+        if face not in ('up', 'down') and w >= 4 and h >= 4:
+            for _ in range(min(3, max(1, w // 5))):
+                x = int(rng.integers(1, w - 1)); y0 = int(rng.integers(0, max(1, h // 3)))
+                L = int(rng.integers(h // 3, h))
+                img[y0:y0 + L, x, :3] = pal[1]
+                if x + 1 < w: img[y0:y0 + L, x + 1, :3] = pal[3]
+            img[-1, :, :3] = pal[0]
         if pattern == 'cross' and w >= 6 and h >= 6:
             cy, cx = h // 2, w // 2; r = max(1, min(w, h) // 5)
-            img[cy - r:cy + r + 1, cx - r // 2 - 0:cx + r // 2 + 1, :3] = hx('#e83a3a')
-            img[cy - r // 2:cy + r // 2 + 1, cx - r:cx + r + 1, :3] = hx('#e83a3a')
+            img[cy - r:cy + r + 1, cx - 1:cx + 1, :3] = hx('#e83a3a')
+            img[cy - 1:cy + 1, cx - r:cx + r + 1, :3] = hx('#e83a3a')
         if pattern == 'trim':
-            img[:1, :, :3] = hx('#e8c04a'); img[-1:, :, :3] = hx('#e8c04a')
+            img[:1, :, :3] = hx('#e8c04a'); img[-1:, :, :3] = hx('#b8902a')
         return img, None
     return f
 
 
-def solid(color, var=0.06):
+def solid(color, var=0.03):
+    """ベタ塗り（ゆらぎは 2〜4px の塊でごく弱く）。"""
     c = hx(color)
     def f(w, h, rng, face):
         img = _img(w, h)
-        img[..., :3] = c * (1 - var + 2 * var * _noise(rng, w, h, 0.7))[..., None]
+        img[..., :3] = c * (1 - var + 2 * var * _noise(rng, w, h))[..., None]
         return img, None
     return f
 
 
-def glow(color, core='#ffffff', emissive=True):
-    """光る物（ランプのガラス・火・結晶）：中心が明るい。"""
+def glow(color, core='#ffffff', emissive=True, core_size=0.45):
+    """光る物：真ん中の芯（core_size の内側）だけを発光にし、外は光を受けた明るい色として描く（白飛びさせない）。"""
     c, k = hx(color), hx(core)
     def f(w, h, rng, face):
-        img = _img(w, h)
+        img = _img(w, h); em = np.zeros((h, w, 3))
         cy, cx = (h - 1) / 2, (w - 1) / 2
         for y in range(h):
             for x in range(w):
                 r = max(abs(x - cx) / max(cx, .5), abs(y - cy) / max(cy, .5))
-                img[y, x, :3] = c * (1 - (1 - r) * .5) + k * (1 - r) * .5
-        return img, (img[..., :3].copy() if emissive else None)
+                if r < core_size:
+                    col = c * 0.45 + k * 0.55; em[y, x] = col * 0.9
+                else:
+                    col = c * (1.0 - (r - core_size) * 0.35)
+                img[y, x, :3] = col
+        return img, (em if emissive else None)
+    return f
+
+
+def glass(liquid=None):
+    """ガラス（光らない）：薄い水色の地、液体は下 6 割、液面の明るい線、左上の 1px の白いハイライト、右のふちは暗く。"""
+    def f(w, h, rng, face):
+        img = _img(w, h); img[..., :3] = hx('#bcdce6')
+        if liquid is not None and face not in ('up', 'down'):
+            L = hx(liquid); top = int(h * 0.4)
+            img[top:, :, :3] = L; img[top, :, :3] = shade(L, 1.3)
+            img[-1, :, :3] = shade(L, 0.7)
+        if face == 'up' and liquid is not None: img[..., :3] = shade(hx(liquid), 1.1)
+        if w >= 2 and h >= 2:
+            img[1 if h > 2 else 0, 0, :3] = 255
+            img[:, -1, :3] = img[:, -1, :3] * 0.8
+        return img, None
     return f
 
 
@@ -272,6 +345,42 @@ def compose(*painters):
 # テクスチャを描く
 # ---------------------------------------------------------------------------
 
+# 光は左上の手前から：上の面がいちばん明るく、前と後ろ、横、下の順に暗い（テクスチャに描き込む）
+FACE_K = {'up': 1.14, 'north': 1.0, 'south': 0.94, 'east': 0.86, 'west': 0.86, 'down': 0.62}
+
+
+def _shade_px(px, k):
+    """画素の配列（..., 3）を shade で k 倍（色相もずらす）。"""
+    flat = px.reshape(-1, 3)
+    uniq, inv = np.unique(flat.round().astype(int), axis=0, return_inverse=True)
+    sh = np.array([shade(u, k) for u in uniq])
+    return sh[inv.reshape(-1)].reshape(px.shape)
+
+
+def light_face(px, face, c, fw, fh, em):
+    """面の明るさ（光の向き）・面取り（上と左の縁を明るく、下と右を暗く）・足元の陰・合わさる所の陰。光る所はさわらない。"""
+    out = _shade_px(px, FACE_K[face])
+    glowmask = None if em is None else (np.asarray(em).sum(-1) > 0)
+    if c.outline and fw >= 3 and fh >= 3:
+        out[0, :] = _shade_px(out[0, :], 1.16); out[:, 0] = _shade_px(out[:, 0], 1.1)
+        out[-1, :] = _shade_px(out[-1, :], 0.72); out[:, -1] = _shade_px(out[:, -1], 0.8)
+    side = face not in ('up', 'down')
+    if side and fh >= 4:                                          # 足元の 1px の接地の陰
+        out[-1, :] = _shade_px(out[-1, :], 0.85)
+    ao = c.ao
+    if side and ao.get('top'):
+        for i in range(min(fh, ao['top'])):
+            out[i, :] = _shade_px(out[i, :], 0.6 + 0.4 * i / max(1, ao['top']))
+    if side and ao.get('bottom'):
+        for i in range(min(fh, ao['bottom'])):
+            out[fh - 1 - i, :] = _shade_px(out[fh - 1 - i, :], 0.62 + 0.38 * i / max(1, ao['bottom']))
+    if ao.get('inner'):
+        out = _shade_px(out, ao['inner'])
+    if glowmask is not None:
+        out[glowmask] = px[glowmask]
+    return out
+
+
 def build(cubes, seed):
     W, H = pack(cubes)
     rgb = np.zeros((H, W, 4)); em = np.zeros((H, W, 3))
@@ -284,10 +393,7 @@ def build(cubes, seed):
             if fw <= 0 or fh <= 0: continue
             img, e = c.painter(face)(fw, fh, rng, face)
             img = np.array(img, float)
-            if c.outline and fw >= 4 and fh >= 4:                 # 面のふちを少し暗く（積み木らしい輪郭）
-                m = img[..., 3] > 0
-                for sl in (np.s_[0, :], np.s_[-1, :], np.s_[:, 0], np.s_[:, -1]):
-                    img[sl][..., :3] = np.where(m[sl][..., None], img[sl][..., :3] * 0.8, img[sl][..., :3])
+            img[..., :3] = light_face(img[..., :3], face, c, fw, fh, e)
             rgb[y0:y0 + fh, x0:x0 + fw] = img
             if e is not None: em[y0:y0 + fh, x0:x0 + fw] = e
     return np.clip(rgb, 0, 255).astype(np.uint8), np.dstack([np.clip(em, 0, 255).astype(np.uint8), np.full((H, W), 255, np.uint8)])

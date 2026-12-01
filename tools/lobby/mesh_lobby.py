@@ -137,7 +137,7 @@ def main():
             for (x, y, z) in q['p']:
                 rx, rz = rot_xz(x, z, rot); pts.append([px + rx, py + y, pz + rz])
             nx, nz = rot_xz(q['n'][0], q['n'][2], rot); ny = q['n'][1]
-            k = max(ny, 0) * 1.0 + max(-ny, 0) * 0.62 + abs(nx) * 0.86 + abs(nz) * 0.76
+            k = 1.0   # 面の明るさはテクスチャに描き込み済み（kit.py の FACE_K）
             buf.quad(pts, [nx, ny, nz], q['uv'], [[k] * 3] * 4)
 
     meta = {'groups': []}
@@ -152,7 +152,7 @@ def main():
                 f.write(data.tobytes())
                 g[key] = [off, int(data.size)]; off += data.nbytes
             meta['groups'].append(g)
-    meta['lights'] = lob['lights']; meta['locations'] = lob['locations']; meta['size'] = lob['size']
+    meta['lights'] = lob['lights']; meta['spots'] = lob.get('spots', []); meta['locations'] = lob['locations']; meta['size'] = lob['size']
     json.dump(meta, open(os.path.join(out, 'mesh.json'), 'w'), ensure_ascii=False)
     print('quads opaque', opq.count // 4, 'cutout', cut.count // 4, 'props', sum(b.count for b in pbufs.values()) // 4)
 

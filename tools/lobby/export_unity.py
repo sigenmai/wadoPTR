@@ -46,6 +46,7 @@ def main():
            'sizeX': lob['size'][0], 'sizeY': lob['size'][1], 'sizeZ': lob['size'][2], 'atlasCols': cols,
            'blocks': blocks, 'boxes': boxes, 'rle': lob['rle'],
            'lights': [{'pos': l[0:3], 'color': l[3:6], 'range': l[6], 'intensity': l[7]} for l in lob['lights']],
+           'spots': [{'pos': p[0:3], 'target': p[3:6], 'color': p[6:9], 'intensity': p[9], 'angle': p[10], 'range': p[11]} for p in lob.get('spots', [])],
            'spawn': lob['spawn'], 'skyX': 44.5, 'skyZ': 38.5}
     json.dump(out, open(sys.argv[3], 'w'), separators=(',', ':'))
 

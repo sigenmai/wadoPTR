@@ -40,7 +40,7 @@ BLOCKS = {
     # ---- 地の石・洞窟 ----
     'stone': cube('stone'), 'hardstone': cube('hardstone'), 'cobble': cube('cobble'), 'gravel': cube('gravel'),
     'dirt': cube('dirt'), 'coal_ore': cube('coal_ore'), 'copper_ore': cube('copper_ore'), 'iron_ore': cube('iron_ore'),
-    'gold_ore': cube('gold_ore'), 'skylight_stone': cube('skylight_stone'),
+    'gold_ore': cube('gold_ore'), 'skylight_stone': cube('skylight_stone'), 'blackrock': cube('blackrock'),
     # ---- 建物 ----
     'stone_bricks': cube('stone_bricks'), 'stone_bricks_dark': cube('stone_bricks_dark'),
     'dark_tiles': cube('dark_tiles'), 'polished_stone': cube('polished_stone'), 'stone_trim': cube('stone_trim'),

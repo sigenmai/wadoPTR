@@ -9,7 +9,7 @@
   6. 主役の物にランプ（光る部品）を付け、場所ごとに主役 ＋ 小物の場面にする
 """
 import math
-from kit import Part, Group, flame, wood, log_wood, metal, stone, stripes, cloth, solid, glow, nuggets, leaves, paper, art, compose, hx
+from kit import Part, Group, flame, glass, wood, log_wood, metal, stone, stripes, cloth, solid, glow, nuggets, leaves, paper, art, compose, hx
 from pixel_art import ICONS
 
 # ---- 共通の描き方 ----
@@ -20,11 +20,11 @@ IRON = metal('#7a808a'); IRON_D = metal('#4a4e56'); GOLD = metal('#d9a42a'); COP
 STONE = stone('#7c7f88'); STONE_B = stone('#6e717a', bricks=True); STONE_D = stone('#4a4c55')
 LEATHER = solid('#7a4a28', 0.1); LEATHER_D = solid('#5a3418', 0.1)
 WHITE = cloth('#ece6da'); RED = cloth('#c8343a'); BLUE = cloth('#2f6fc4'); GREEN = cloth('#3f9a48'); PURPLE = cloth('#7a3ab8')
-GLASS = lambda c: compose(solid('#cfe7ef', 0.04), glow(c, '#ffffff'))   # ガラス越しに光る液体
+GLASS = lambda c: glass(c)   # ガラスの瓶（光らせない。液面の線とハイライトで見せる）
 
 
-def P(name, a, b, paint, rot=None, outline=True):
-    return Part(name, a, b, paint, rot, outline)
+def P(name, a, b, paint, rot=None, outline=True, ao=None):
+    return Part(name, a, b, paint, rot, outline, ao)
 
 
 def icon_face(name, bg=None, scale=1, emissive=False, frame=None):
@@ -80,8 +80,12 @@ def barrel_side():
 
 
 def sack(p, x, z, y=0, s=8):
-    return [P(p, (x - s / 2, y, z - s / 2), (x + s / 2, y + s, z + s / 2), solid('#b09a6a', 0.12)),
-            P(p + '_tie', (x - s / 4, y + s, z - s / 4), (x + s / 4, y + s + 2, z + s / 4), solid('#8a7650', 0.1))]
+    """袋：ふくらんだ下・すぼまった上・首・ひも（4 部品で袋の形）。"""
+    h = s // 2; lo = int(s * 0.6); hi = int(s * 0.9)
+    return [P(p, (x - h, y, z - h), (x + h, y + lo, z + h), cloth('#b09a6a'), ao={'bottom': 1}),
+            P(p + '_up', (x - h + 1, y + lo, z - h + 1), (x + h - 1, y + hi, z + h - 1), cloth('#a48e60')),
+            P(p + '_neck', (x - 1, y + hi, z - 1), (x + 1, y + s + 2, z + 1), cloth('#a48e60')),
+            P(p + '_tie', (x - 2, y + hi, z - 2), (x + 2, y + hi + 1, z + 2), solid('#6a4a2a'))]
 
 
 def bottle(p, x, z, y, col, h=6):
@@ -110,6 +114,41 @@ def book(p, x, y, z, col, w=2, h=7, d=5):
 def papers(p, x, y, z, n=3, rot=0):
     return [P(p + str(i), (x + i * 2 - 3, y, z - 3 + i), (x + i * 2 + 3, y + 0.5, z + 3 + i), paper(), rot=('y', [0, 22.5, -22.5][i % 3], (x, y, z)), outline=False)
             for i in range(n)]
+
+
+def mug(p, x, y, z, foam=True):
+    """ジョッキ：胴・取っ手・金属の輪・泡。"""
+    out = [P(p, (x - 2, y, z - 2), (x + 2, y + 5, z + 2), wood('#9a6a3c', along='v', board=2, nails=False), ao={'bottom': 1}),
+           P(p + '_band', (x - 2, y + 1, z - 2), (x + 2, y + 2, z + 2), IRON_D),
+           P(p + '_h', (x + 2, y + 1, z - 1), (x + 3, y + 4, z + 1), DARK)]
+    if foam: out.append(P(p + '_foam', (x - 2, y + 5, z - 2), (x + 2, y + 6, z + 2), solid('#f4efe2')))
+    return out
+
+
+def pot(p, x, y, z, s=8):
+    """鍋：胴・ふち・取っ手 2 つ・ふた・つまみ。"""
+    h = s // 2
+    return [P(p, (x - h, y, z - h), (x + h, y + s - 2, z + h), IRON_D, ao={'bottom': 1}),
+            P(p + '_rim', (x - h - 1, y + s - 3, z - h - 1), (x + h + 1, y + s - 2, z + h + 1), IRON),
+            P(p + '_hL', (x - h - 2, y + s - 4, z - 1), (x - h - 1, y + s - 3, z + 1), IRON),
+            P(p + '_hR', (x + h + 1, y + s - 4, z - 1), (x + h + 2, y + s - 3, z + 1), IRON),
+            P(p + '_lid', (x - h + 1, y + s - 2, z - h + 1), (x + h - 1, y + s - 1, z + h - 1), IRON),
+            P(p + '_knob', (x - 1, y + s - 1, z - 1), (x + 1, y + s, z + 1), metal('#d9a42a', rivets=False))]
+
+
+def loaf(p, x, y, z):
+    return [P(p, (x - 3, y, z - 2), (x + 3, y + 3, z + 2), solid('#c88a40')),
+            P(p + '_top', (x - 2, y + 3, z - 1), (x + 2, y + 4, z + 1), solid('#e0a85a')),
+            P(p + '_cut', (x - 1, y + 3, z - 2), (x, y + 4, z + 2), solid('#f0d8a0'))]
+
+
+def scroll(p, x, y, z, w=8):
+    """巻物：紙・芯の両端の金具・ひも。"""
+    hw = w // 2
+    return [P(p, (x - hw, y, z - 1), (x + hw, y + 2, z + 1), paper(False)),
+            P(p + '_eL', (x - hw - 1, y, z - 1), (x - hw, y + 2, z + 1), metal('#d9a42a', rivets=False)),
+            P(p + '_eR', (x + hw, y, z - 1), (x + hw + 1, y + 2, z + 1), metal('#d9a42a', rivets=False)),
+            P(p + '_tie', (x - 1, y + 2, z - 1), (x + 1, y + 3, z + 1), solid('#b83a3a'))]
 
 
 def plant(p, x, z, y=0, s=8):
@@ -141,10 +180,10 @@ def awning(p, x0, x1, y, z, depth, color, slope=-22.5):
     parts = [P(p, (x0, y - 2, z - depth), (x1, y, z), stripes(color), rot=('x', slope, (0, y, z)))]
     dz = depth * math.cos(math.radians(abs(slope))); dy = depth * math.sin(math.radians(abs(slope)))
     k = 0
-    for xx in range(int(x0), int(x1), 8):
-        parts.append(P(p + '_sc%d' % k, (xx, y - dy - 6, z - dz - 1), (xx + 8, y - dy - 1, z - dz),
-                       stripes(color, width=4), rot=None))
-        k += 1
+    for xx in range(int(x0), int(x1), 8):                                # 波形のふち：真ん中が深い 3 段
+        for (a, b, dd) in ((0, 2, 2), (2, 6, 5), (6, 8, 2)):
+            parts.append(P(p + '_sc%d' % k, (xx + a, y - dy - dd - 1, z - dz - 1), (xx + b, y - dy - 1, z - dz), stripes(color, width=4)))
+            k += 1
     return parts
 
 
@@ -152,38 +191,44 @@ def awning(p, x0, x1, y, z, depth, color, slope=-22.5):
 # 店員（ブロック調の人：頭 10px、前の面に顔）
 # ---------------------------------------------------------------------------
 def face_paint(kind):
+    """顔（前の面。頭 10px）：目は 2×2（白目・黒目・白い光の点）、太い眉、鼻の陰、口、ほお。ひげ・ゴーグルは種類ごと。"""
     import numpy as np
-    skin = hx('#e3a978'); hair = {'smith': '#3a2414', 'trader': '#5c3b22', 'engineer': '#2a2a2a', 'nurse': '#6b4426',
-                                  'clerk': '#4a2a18', 'guide': '#9a9a9a'}[kind]
+    skin = hx('#e3a978'); hair = HAIR[kind]
     def f(w, h, rng, face):
-        img = np.zeros((h, w, 4)); img[..., 3] = 255
-        img[..., :3] = skin * (0.95 + 0.08 * rng.random((h, w)))[..., None]
-        img[:2, :, :3] = hx(hair)
-        ey = int(h * 0.45)
-        for ex in (int(w * 0.28), int(w * 0.62)):
-            img[ey, ex, :3] = hx('#ffffff'); img[ey, ex + 1, :3] = hx('#1e2236')   # 目（白目と黒目）
-            img[ey - 1, ex:ex + 2, :3] = hx(hair)                                     # 眉
-        img[int(h * 0.6), w // 2 - 1:w // 2 + 1, :3] = skin * 0.78                    # 鼻
-        img[int(h * 0.75), w // 2 - 2:w // 2 + 2, :3] = hx('#8a4a3a')                # 口
-        img[ey + 1, int(w * 0.18), :3] = hx('#f09a8a'); img[ey + 1, int(w * 0.8), :3] = hx('#f09a8a')   # ほお
-        if kind in ('smith', 'guide'):                                                # ひげ
-            bc = [hx(c) for c in (('#c8601e', '#e07a2a', '#f0923c') if kind == 'smith' else ('#a8a8a8', '#c8c8c8', '#e0e0e0'))]
-            for y in range(int(h * 0.62), h):
+        img = np.zeros((h, w, 4)); img[..., 3] = 255; img[..., :3] = skin
+        img[h - 1, :, :3] = hx('#c98e62')                                   # あごの下の陰
+        ey = 4
+        for ex in (2, 6):
+            img[ey:ey + 2, ex:ex + 2, :3] = hx('#1e2236')                    # 黒目 2×2
+            img[ey, ex, :3] = hx('#ffffff')                                  # 光の点
+        img[ey:ey + 2, 1, :3] = hx('#f4f4f4'); img[ey:ey + 2, 8, :3] = hx('#f4f4f4')   # 白目（外側）
+        img[ey - 1, 1:4, :3] = hx(hair); img[ey - 1, 6:9, :3] = hx(hair)         # 眉
+        img[6, 4:6, :3] = hx('#c98e62')                                     # 鼻の陰
+        img[8, 3:7, :3] = hx('#8a3a32'); img[8, 4:6, :3] = hx('#b85a4a')    # 口
+        img[6, 1, :3] = hx('#f0907a'); img[6, 8, :3] = hx('#f0907a')        # ほお
+        if kind in ('smith', 'guide'):                                       # ひげ（3 段の色）
+            bc = [hx(c) for c in (('#a84a14', '#d06a24', '#f0923c') if kind == 'smith' else ('#8a8a8a', '#b8b8b8', '#e0e0e0'))]
+            for y in range(6, h):
                 for x in range(w):
-                    if y < int(h * 0.72) and w // 2 - 2 <= x < w // 2 + 2: continue
-                    img[y, x, :3] = bc[(x + y) % 3]
-            img[int(h * 0.68), w // 2 - 1:w // 2 + 1, :3] = hx('#5a2a1a')
-        if kind == 'engineer':                                                        # ゴーグル
-            img[ey - 1:ey + 2, 1:w - 1, :3] = hx('#3a3f48')
-            for ex in (int(w * 0.28), int(w * 0.62)): img[ey, ex:ex + 2, :3] = hx('#7fd8ff')
+                    if y == 6 and 3 <= x <= 6: continue
+                    if y == 7 and 4 <= x <= 5: continue
+                    img[y, x, :3] = bc[min(2, (y - 6) // 2) if x % 3 else 0]
+            img[7, 3:7, :3] = bc[2]                                          # 口ひげ
+        if kind == 'engineer':                                               # ゴーグル
+            img[ey - 1:ey + 3, 1:9, :3] = hx('#3a3f48')
+            img[ey:ey + 2, 2:4, :3] = hx('#7fd8ff'); img[ey:ey + 2, 6:8, :3] = hx('#7fd8ff')
+            img[ey, 2, :3] = 255; img[ey, 6, :3] = 255
         return img, None
     return f
 
 
+HAIR = {'smith': '#3a2414', 'trader': '#5c3b22', 'engineer': '#2a2a2a', 'nurse': '#7a4a26', 'clerk': '#4a2a18', 'guide': '#9a9a9a'}
+
+
 def npc(kind, x=0, z=0, y=0, pose='stand'):
+    """店員（約 2.1 ブロック）：頭 10px。髪は前髪・横髪・後ろ髪を別の部品にして段差をつけ、手に職業の持ち物。"""
     shirt = {'smith': '#5a4a3a', 'trader': '#c8962a', 'engineer': '#2f5a8a', 'nurse': '#ece6da', 'clerk': '#3f7a48', 'guide': '#6a3a8a'}[kind]
-    hair = {'smith': '#3a2414', 'trader': '#5c3b22', 'engineer': '#2a2a2a', 'nurse': '#6b4426', 'clerk': '#4a2a18', 'guide': '#9a9a9a'}[kind]
-    skin = solid('#e3a978', 0.05)
+    hair = HAIR[kind]; H = solid(hair); skin = solid('#e3a978')
     torso = {'*': cloth(shirt)}
     if kind == 'smith': torso['north'] = compose(cloth(shirt), apron_paint('#3a2a1e'))
     if kind == 'nurse': torso['north'] = compose(cloth(shirt), apron_paint('#c8343a', cross=True))
@@ -191,30 +236,55 @@ def npc(kind, x=0, z=0, y=0, pose='stand'):
     parts = [
         P('legL', (x - 4, y, z - 2), (x, y + 10, z + 2), cloth('#3a3a48')),
         P('legR', (x, y, z - 2), (x + 4, y + 10, z + 2), cloth('#3a3a48')),
-        P('bootL', (x - 4.5, y, z - 2.5), (x + 0, y + 3, z + 2.5), LEATHER_D),
-        P('bootR', (x, y, z - 2.5), (x + 4.5, y + 3, z + 2.5), LEATHER_D),
+        P('bootL', (x - 4, y, z - 3), (x, y + 3, z + 2), LEATHER_D), P('bootR', (x, y, z - 3), (x + 4, y + 3, z + 2), LEATHER_D),
         P('body', (x - 5, y + 10, z - 3), (x + 5, y + 22, z + 3), torso),
-        P('armL', (x - 8, y + 11, z - 2), (x - 5, y + 22, z + 2), {'*': cloth(shirt), 'down': skin}),
-        P('armR', (x + 5, y + 11, z - 2), (x + 8, y + 22, z + 2), {'*': cloth(shirt), 'down': skin}),
-        P('handL', (x - 8, y + 9, z - 2), (x - 5, y + 11, z + 2), skin),
-        P('handR', (x + 5, y + 9, z - 2), (x + 8, y + 11, z + 2), skin),
-        P('head', (x - 5, y + 22, z - 5), (x + 5, y + 32, z + 5), {'*': skin, 'north': face_paint(kind), 'up': solid(hair, .1),
-                                                                     'south': solid(hair, .1)}),
-        P('hairtop', (x - 5.5, y + 30, z - 5.5), (x + 5.5, y + 32.5, z + 5.5), solid(hair, 0.1)),
+        P('collar', (x - 3, y + 21, z - 3), (x + 3, y + 22, z - 2), cloth(shirt)),
+        P('armL', (x - 8, y + 12, z - 2), (x - 5, y + 22, z + 2), {'*': cloth(shirt), 'down': skin}),
+        P('armR', (x + 5, y + 12, z - 2), (x + 8, y + 22, z + 2), {'*': cloth(shirt), 'down': skin}),
+        P('cuffL', (x - 8, y + 12, z - 2), (x - 5, y + 13, z + 2), cloth(shirt)),
+        P('handL', (x - 8, y + 9, z - 2), (x - 5, y + 12, z + 2), skin),
+        P('handR', (x + 5, y + 9, z - 2), (x + 8, y + 12, z + 2), skin),
+        P('head', (x - 5, y + 22, z - 5), (x + 5, y + 32, z + 5), {'*': skin, 'north': face_paint(kind)}),
+        P('earL', (x - 6, y + 25, z - 1), (x - 5, y + 27, z + 1), skin), P('earR', (x + 5, y + 25, z - 1), (x + 6, y + 27, z + 1), skin),
+        # 髪：頭頂・前髪（1px 張り出す）・横髪・後ろ髪（首まで）
+        P('hairtop', (x - 6, y + 30, z - 6), (x + 6, y + 33, z + 6), H),
+        P('bangs', (x - 5, y + 29, z - 6), (x + 3, y + 30, z - 5), H),
+        P('sideL', (x - 6, y + 26, z - 5), (x - 5, y + 30, z + 5), H), P('sideR', (x + 5, y + 26, z - 5), (x + 6, y + 30, z + 5), H),
+        P('back', (x - 5, y + 23, z + 5), (x + 5, y + 31, z + 6), {'*': H, 'south': hair_strands(hair)}),
     ]
-    if kind == 'trader':
-        parts += [P('cap', (x - 6, y + 31, z - 6), (x + 6, y + 34, z + 6), GOLD), P('brim', (x - 6, y + 31, z - 9), (x + 6, y + 32, z - 6), GOLD)]
-    if kind == 'nurse':
-        parts += [P('cap', (x - 5.5, y + 31, z - 5.5), (x + 5.5, y + 34, z + 5.5), {'*': WHITE, 'north': cloth('#ece6da', 'cross')})]
-    if kind == 'engineer':
-        parts += [P('toolbelt', (x - 5.5, y + 10, z - 3.5), (x + 5.5, y + 12, z + 3.5), LEATHER),
-                  P('wrench', (x + 5.5, y + 6, z - 1), (x + 6.5, y + 12, z + 1), IRON)]
-    if kind == 'guide':   # 坑夫の兜とランプ
-        parts += [P('helmet', (x - 6, y + 31, z - 6), (x + 6, y + 35, z + 6), metal('#c8a040')),
-                  P('helmlamp', (x - 2, y + 31, z - 7.5), (x + 2, y + 35, z - 6), glow('#fff2b0', '#ffffff'), outline=False)]
-    if kind == 'smith':
-        parts += [P('beardlow', (x - 4, y + 18, z - 4), (x + 4, y + 24, z - 3), cloth('#d06a24'))]
+    if kind == 'trader':      # 金の帽子・つば・金貨の袋
+        parts += [P('cap', (x - 6, y + 32, z - 6), (x + 6, y + 35, z + 6), GOLD), P('brim', (x - 6, y + 32, z - 9), (x + 6, y + 33, z - 6), GOLD),
+                  P('pouch', (x + 5, y + 5, z - 3), (x + 9, y + 9, z + 1), cloth('#7a4a28')), P('pouch_tie', (x + 6, y + 9, z - 2), (x + 8, y + 10, z), solid('#f0c247'))]
+    if kind == 'nurse':       # 白い帽子・板挟み
+        parts += [P('cap', (x - 5, y + 32, z - 5), (x + 5, y + 35, z + 5), {'*': WHITE, 'north': cloth('#ece6da', 'cross')}),
+                  P('clip', (x + 5, y + 8, z - 5), (x + 6, y + 15, z), {'*': solid('#8a5a34'), 'east': paper()})]
+    if kind == 'engineer':    # 道具のベルト・スパナ
+        parts += [P('toolbelt', (x - 6, y + 10, z - 4), (x + 6, y + 12, z + 4), LEATHER),
+                  P('wrench', (x + 6, y + 3, z - 4), (x + 7, y + 11, z - 2), IRON), P('wrench_hd', (x + 5, y + 2, z - 4), (x + 8, y + 4, z - 2), IRON)]
+    if kind == 'guide':       # 坑夫の兜とランプ・巻物
+        parts += [P('helmet', (x - 6, y + 32, z - 6), (x + 6, y + 36, z + 6), metal('#c8a040')),
+                  P('helmrim', (x - 7, y + 32, z - 7), (x + 7, y + 33, z + 7), metal('#a88830')),
+                  P('helmlamp', (x - 2, y + 33, z - 8), (x + 2, y + 36, z - 7), glow('#fff2b0', '#ffffff'), outline=False)]
+        parts += scroll('scroll', x + 7, y + 8, z - 3, 6)
+    if kind == 'smith':       # ひげの下の房・金槌
+        parts += [P('beardlow', (x - 4, y + 18, z - 4), (x + 4, y + 24, z - 3), cloth('#d06a24')),
+                  P('beardtip', (x - 2, y + 16, z - 4), (x + 2, y + 18, z - 3), cloth('#a84a14')),
+                  P('ham_h', (x + 6, y + 2, z - 1), (x + 7, y + 11, z + 1), solid('#6b4426')), P('ham_hd', (x + 5, y + 1, z - 2), (x + 8, y + 4, z + 2), IRON_D)]
+    if kind == 'clerk':       # 帳簿
+        parts += [P('clerk_book', (x + 5, y + 6, z - 4), (x + 7, y + 13, z + 1), {'*': cloth('#7a3ab8'), 'up': paper(False)})]
     return parts
+
+
+def hair_strands(col):
+    """後ろ髪の房（縦の筋 2px おき、下のはね）。"""
+    import numpy as np
+    c = hx(col)
+    def f(w, h, rng, face):
+        img = np.zeros((h, w, 4)); img[..., 3] = 255; img[..., :3] = c
+        for x in range(1, w, 2): img[:, x, :3] = c * 0.8
+        img[-1, ::2, 3] = 0
+        return img, None
+    return f
 
 
 def apron_paint(col, cross=False):
@@ -332,11 +402,11 @@ def bed():
 def medicine_cabinet():
     # 前の開いた棚：側板・背板・底・天板（中の薬びんが見える）
     parts = [P('sideL', (-14, 0, -6), (-12, 36, 6), OAK_V), P('sideR', (12, 0, -6), (14, 36, 6), OAK_V),
-             P('back', (-12, 0, 4), (12, 36, 6), {'*': OAK_V, 'north': solid('#4a2e1c', 0.08)}),
+             P('back', (-12, 0, 4), (12, 36, 6), {'*': OAK_V, 'north': wood('#4a2e1c', along='v', board=3, nails=False)}, ao={'inner': 0.62}),
              P('bottom', (-12, 0, -6), (12, 11, 4), OAK),
              P('top', (-15, 36, -7), (15, 38, 7), OAK)]
     for k, y in enumerate((12, 22, 30)):
-        parts.append(P('shelf%d' % k, (-13, y, -7), (13, y + 1.5, 5), OAK))
+        parts.append(P('shelf%d' % k, (-13, y, -7), (13, y + 2, 5), OAK))
     cols = ['#e0384a', '#3a7ae8', '#4ac25a', '#e0384a', '#e8b23a', '#3a7ae8']
     k = 0
     for y in (13.5, 23.5):
@@ -379,11 +449,13 @@ def stall_frame(color, icon, W=80, D=44, H=46):
     for i, (sx, z0) in enumerate(((-1, 0), (1, 0), (-1, D - 6), (1, D - 6))):
         parts.append(P('post%d' % i, (sx * (hw - 3) - 3, 0, z0), (sx * (hw - 3) + 3, H, z0 + 6), log_wood()))
         parts.append(P('postfoot%d' % i, (sx * (hw - 3) - 4, 0, z0 - 1), (sx * (hw - 3) + 4, 3, z0 + 7), STONE))
-    parts += [P('roof1', (-hw - 6, H, -6), (hw + 6, H + 5, D + 4), {'*': REDW, 'up': REDW}),
-              P('roof2', (-hw + 2, H + 5, 0), (hw - 2, H + 10, D - 2), REDW),
-              P('roof3', (-hw + 12, H + 10, 8), (hw - 12, H + 14, D - 10), REDW),
-              P('ridge', (-hw + 16, H + 14, 14), (hw - 16, H + 16, D - 16), wood('#6a2c20')),
-              P('backwall', (-hw + 3, 0, D - 3), (hw - 3, H, D), {'*': DARK_V, 'north': DARK_V})]
+    TILE = tiles('#a8402c')
+    parts += [P('eave', (-hw - 6, H, -6), (hw + 6, H + 3, D + 4), {'*': wood('#6a2c20'), 'up': TILE, 'north': wood('#6a2c20')}),
+              P('roof2', (-hw, H + 3, 2), (hw, H + 7, D - 2), {'*': TILE, 'up': TILE}),
+              P('ridge', (-hw + 6, H + 7, 16), (hw - 6, H + 9, D - 16), wood('#5a2418')),
+              P('backwall', (-hw + 3, 0, D - 3), (hw - 3, H, D), {'*': DARK_V, 'north': panel_paint('#5a3a24'), 'south': panel_paint('#4a3020')}, ao={'inner': 0.78})]
+    for k, xx in enumerate(range(int(-hw - 4), int(hw + 6), 8)):          # 垂木の先（軒の下の小さな角材）
+        parts.append(P('rafter%d' % k, (xx, H - 2, -6), (xx + 2, H, -4), DARK))
     parts += awning('awn', -hw - 4, hw + 4, H, -6, 14, color)
     # 看板（右の柱から腕木で吊る）と浮かぶマーク
     parts += [P('arm', (hw, H - 6, 0), (hw + 16, H - 4, 2), DARK), P('chainL', (hw + 5, H - 12, 0.5), (hw + 6, H - 6, 1.5), IRON_D),
@@ -394,8 +466,40 @@ def stall_frame(color, icon, W=80, D=44, H=46):
     return parts
 
 
+def tiles(col):
+    """瓦：3px の段ごとに下の縁が暗く、互い違いの継ぎ目。"""
+    import numpy as np
+    c = hx(col)
+    def f(w, h, rng, face):
+        from kit import shade
+        img = np.zeros((h, w, 4)); img[..., 3] = 255; img[..., :3] = c
+        dk, lt = shade(c, 0.66), shade(c, 1.15)
+        for y0 in range(0, h, 3):
+            img[min(h - 1, y0 + 2), :, :3] = dk; img[y0, :, :3] = lt
+            off = 0 if (y0 // 3) % 2 == 0 else 3
+            for x in range(off, w, 6): img[y0:y0 + 2, x, :3] = dk
+        return img, None
+    return f
+
+
+def panel_paint(col):
+    """鏡板：外の枠（暗い 2px）と、内側の縦板。大きな無地の面を作らない。"""
+    import numpy as np
+    def f(w, h, rng, face):
+        from kit import shade
+        img, _ = wood(col, along='v', board=3, nails=False)(w, h, rng, face)
+        c = hx(col); fr, lt = shade(c, 0.6), shade(c, 1.12)
+        for x0 in range(0, w, 24):
+            x1 = min(w, x0 + 24)
+            img[:2, x0:x1, :3] = fr; img[-2:, x0:x1, :3] = fr; img[:, x0:x0 + 2, :3] = fr
+            img[2, x0 + 2:x1, :3] = lt
+        mid = h // 2; img[mid:mid + 2, :, :3] = fr
+        return img, None
+    return f
+
+
 def counter(W=64, z=6, h=16, front=REDW_V, top=DARK):
-    return [P('counter', (-W / 2, 0, z), (W / 2, h, z + 10), {'*': front, 'north': front}),
+    return [P('counter', (-W / 2, 0, z), (W / 2, h, z + 10), {'*': front, 'north': panel_paint('#93412e')}, ao={'top': 2}),
             P('ctop', (-W / 2 - 2, h, z - 2), (W / 2 + 2, h + 3, z + 12), top),
             P('ckick', (-W / 2 + 1, 0, z - 1), (W / 2 - 1, 2, z), STONE_D)]
 
@@ -489,6 +593,7 @@ def map_paint():
     def f(w, h, rng, face):
         img = np.zeros((h, w, 4))
         for _ in range(3):
+            if h < 3 or w < 3: break
             y, x = int(rng.integers(1, h - 1)), int(rng.integers(1, w - 1))
             for k in range(6):
                 yy, xx = min(h - 1, y + k // 2), min(w - 1, x + k)
@@ -503,6 +608,7 @@ def warehouse_stall():
     parts = []
     for i, x in enumerate((-30, 0, 30)):
         parts += [P('upL%d' % i, (x - 14, 0, 20), (x - 12, 48, 34), DARK_V), P('upR%d' % i, (x + 12, 0, 20), (x + 14, 48, 34), DARK_V)]
+        parts.append(P('shback%d' % i, (x - 12, 0, 32), (x + 12, 48, 34), {'*': DARK_V, 'north': wood('#3a2416', along='v', board=3, nails=False)}, ao={'inner': 0.6}))
         for j, y in enumerate((14, 30, 46)):
             parts.append(P('sh%d_%d' % (i, j), (x - 14, y, 20), (x + 14, y + 2, 34), DARK))
     goods = 0
@@ -621,22 +727,23 @@ def gate_sign():
 # 生活感の小物
 # ---------------------------------------------------------------------------
 def campfire_set():
+    """たき火：大きさのちがう石の輪・年輪の見える薪・炎（芯だけ光る）・鍋（ふた・取っ手）・丸太の腰かけ・ジョッキ。"""
     parts = []
-    for i in range(8):
-        a = i / 8 * 2 * math.pi
-        x, z = math.cos(a) * 9, math.sin(a) * 9
-        parts.append(P('rock%d' % i, (x - 2.5, 0, z - 2.5), (x + 2.5, 3 + (i % 2), z + 2.5), STONE))
-    parts += [P('logA', (-7, 1, -1.5), (7, 4, 1.5), log_wood(), rot=('y', 45, (0, 0, 0))),
-              P('logB', (-7, 1, -1.5), (7, 4, 1.5), log_wood(), rot=('y', -45, (0, 0, 0))),
-              P('fireA', (-6, 3, -0.5), (6, 17, 0.5), {'*': art(['.'], ['#000000']), 'north': flame(), 'south': flame()}, rot=('y', 45, (0, 0, 0)), outline=False),
-              P('fireB', (-6, 3, -0.5), (6, 17, 0.5), {'*': art(['.'], ['#000000']), 'north': flame(), 'south': flame()}, rot=('y', -45, (0, 0, 0)), outline=False),
-              P('embers', (-4, 2, -4), (4, 3.5, 4), glow('#e8501a', '#ffb43a'), outline=False)]
-    # まわりの丸太の腰かけ・鍋・マグ
-    for i, (x, z, r) in enumerate(((-22, 0, 90), (22, 0, 90), (0, 22, 0))):
-        parts.append(P('seat%d' % i, (x - 10, 0, z - 4), (x + 10, 7, z + 4), log_wood(), rot=('y', 0 if r == 0 else 0, (x, 0, z))) if r == 0 else
-                     P('seat%d' % i, (x - 4, 0, z - 10), (x + 4, 7, z + 10), log_wood()))
-    parts += [P('pot_stand', (-1, 0, -13), (1, 14, -11), IRON_D), P('pot', (-4, 6, -15), (4, 12, -9), IRON_D),
-              P('mug1', (-20, 7, -2), (-17, 10, 1), solid('#a07a4a')), P('mug2', (19, 7, 1), (22, 10, 4), solid('#a07a4a'))]
+    for i in range(9):
+        a = i / 9 * 2 * math.pi
+        x, z = round(math.cos(a) * 9), round(math.sin(a) * 9)
+        r = 2 + (i % 3); hgt = 2 + (i * 7) % 3
+        parts.append(P('rock%d' % i, (x - r, 0, z - r + (i % 2)), (x + r, hgt, z + r), stone('#7a7d86', moss=(i % 4 == 0)), ao={'bottom': 1}))
+    parts += [P('logA', (-7, 1, -2), (7, 4, 2), log_wood(), rot=('y', 45, (0, 0, 0))),
+              P('logB', (-7, 1, -2), (7, 4, 2), log_wood(), rot=('y', -45, (0, 0, 0))),
+              P('fireA', (-6, 3, 0), (6, 17, 1), {'*': art(['.'], ['#000000']), 'north': flame(), 'south': flame()}, rot=('y', 45, (0, 0, 0)), outline=False),
+              P('fireB', (-6, 3, 0), (6, 17, 1), {'*': art(['.'], ['#000000']), 'north': flame(), 'south': flame()}, rot=('y', -45, (0, 0, 0)), outline=False),
+              P('embers', (-4, 1, -4), (4, 2, 4), glow('#e8501a', '#ffb43a', core_size=0.7), outline=False)]
+    for i, (x0, z0, x1, z1) in enumerate(((-30, -4, -14, 4), (14, -4, 30, 4), (-8, 14, 8, 22))):
+        parts += [P('seat%d' % i, (x0, 0, z0), (x1, 7, z1), log_wood(), ao={'bottom': 2})]
+    parts += [P('pot_stand', (-1, 0, -16), (1, 14, -14), IRON_D), P('pot_arm', (-1, 13, -16), (1, 14, -10), IRON_D)]
+    parts += pot('pot', 0, 5, -10, 8)
+    parts += mug('mug1', -22, 7, 0) + mug('mug2', 22, 7, 1, foam=False)
     return parts
 
 
@@ -655,12 +762,15 @@ def banner(color, icon):
 
 
 def tavern_table():
+    """食卓：天板の下は暗く、ジョッキ（取っ手・輪・泡）・皿の上のパンとチーズ・ろうそく・巻物。"""
     parts = table('t_', 34, 20, 14, top=OAK)
-    parts += [P('benchA', (-17, 0, -16), (17, 8, -11), OAK), P('benchB', (-17, 0, 11), (17, 8, 16), OAK)]
-    parts += [P('mug1', (-12, 14, -4), (-9, 18, -1), solid('#a07a4a')), P('mug1f', (-11.5, 18, -3.5), (-9.5, 18.5, -1.5), solid('#f2f0e6')),
-              P('mug2', (6, 14, 2), (9, 18, 5), solid('#a07a4a')), P('plate', (-3, 14, -3), (5, 14.5, 3), solid('#d8d2c4')),
-              P('bread', (-1, 14.5, -2), (4, 17, 1), solid('#c89048')), P('cheese', (1, 14.5, 0), (4, 16.5, 2.5), solid('#f0c247'))]
-    parts += candle('cd', 12, 14, -3)
+    for q in parts:
+        if q.name.startswith('t_apron') or q.name.startswith('t_leg'): q.ao = {'top': 3}
+    parts += [P('benchA', (-17, 0, -16), (17, 7, -11), OAK, ao={'bottom': 2}), P('benchB', (-17, 0, 11), (17, 7, 16), OAK, ao={'bottom': 2})]
+    parts += mug('mug1', -11, 14, -4) + mug('mug2', 7, 14, 3) + mug('mug3', -4, 14, 5, foam=False)
+    parts += [P('plate', (-3, 14, -4), (5, 15, 2), solid('#d8d2c4'))] + loaf('bread', 0, 15, -2)
+    parts += [P('cheese', (3, 15, -3), (5, 17, -1), solid('#f0c247')), P('knife', (-6, 14, 0), (-2, 15, 1), IRON)]
+    parts += candle('cd', 12, 14, -3) + scroll('menu', -12, 14, 4, 6)
     return parts
 
 
@@ -685,35 +795,42 @@ def training_dummy():
 # 番人の石像（坑夫。約 9 ブロック）
 # ---------------------------------------------------------------------------
 def guardian_statue():
-    S = stone('#a8a49a'); SD = stone('#86827a'); SB = stone('#8a867e', bricks=True)
-    beard = [cloth(c) for c in ('#c8601e', '#e07a2a', '#d06a24')]
-    parts = [P('plinth', (-28, 0, -24), (28, 12, 24), {'*': SB, 'north': compose(SB, plaque_paint())}),
-             P('plinth_top', (-30, 12, -26), (30, 16, 26), stone('#b8b4aa')),
+    """番人の石像：坑夫の巨人。鎧の肩当て（金の縁の段）・胸当ての継ぎ目・ひげは 3 段の色の房・欠け・台座の苔と銘板。"""
+    S = stone('#a8a49a'); SD = stone('#86827a'); SB = stone('#8a867e', bricks=True, moss=True)
+    TRIM = metal('#c89a2a', rivets=False)
+    beard = [cloth(c) for c in ('#a84a14', '#d06a24', '#f0923c')]
+    parts = [P('plinth', (-28, 0, -24), (28, 12, 24), {'*': SB, 'north': compose(SB, plaque_paint())}, ao={'bottom': 2}),
+             P('plinth_top', (-30, 12, -26), (30, 16, 26), stone('#b8b4aa', moss=True)),
              P('bootL', (-17, 16, -12), (-3, 26, 8), SD), P('bootR', (3, 16, -12), (17, 26, 8), SD),
              P('legL', (-15, 26, -8), (-3, 40, 6), S), P('legR', (3, 26, -8), (15, 40, 6), S),
-             P('belly', (-20, 40, -12), (20, 72, 10), S), P('belt', (-21, 48, -13), (21, 54, 11), metal('#d9a42a')),
-             P('buckle', (-5, 47, -14), (5, 55, -13), metal('#f0c247')),
+             P('belly', (-20, 40, -12), (20, 72, 10), S),
+             P('chestplate', (-16, 54, -14), (16, 70, -12), SD), P('chest_trim', (-17, 69, -15), (17, 71, -12), TRIM),
+             P('belt', (-21, 48, -13), (21, 54, 11), metal('#8a6a2a')), P('buckle', (-5, 47, -15), (5, 55, -13), metal('#f0c247')),
              P('shoulders', (-26, 66, -10), (26, 76, 8), S),
-             P('armL', (-32, 40, -6), (-22, 70, 4), S), P('fistL', (-33, 34, -7), (-21, 44, 5), SD),
-             P('armR', (22, 44, -6), (32, 70, 4), S), P('fistR', (21, 40, -10), (33, 50, 2), SD),
+             P('padL', (-32, 68, -11), (-20, 78, 9), SD), P('padL_trim', (-33, 67, -12), (-19, 69, 10), TRIM),
+             P('padR', (20, 68, -11), (32, 78, 9), SD), P('padR_trim', (19, 67, -12), (33, 69, 10), TRIM),
+             P('armL', (-32, 42, -6), (-22, 68, 4), S), P('bracerL', (-33, 42, -7), (-21, 48, 5), SD), P('fistL', (-33, 34, -7), (-21, 42, 5), SD),
+             P('armR', (22, 46, -6), (32, 68, 4), S), P('bracerR', (21, 46, -7), (33, 52, 5), SD), P('fistR', (21, 40, -10), (33, 48, 2), SD),
              P('head', (-14, 76, -12), (14, 102, 12), {'*': S, 'north': stone_face()}),
              P('nose', (-3, 84, -16), (3, 92, -12), SD)]
-    # ひげ：何本もの房に分けて段差をつける
-    for i, (x0, x1, y0, dz) in enumerate(((-14, -6, 48, 0), (-6, 2, 40, 1), (2, 10, 44, 0), (10, 14, 54, 0), (-12, -2, 58, 2), (0, 10, 56, 2))):
-        parts.append(P('beard%d' % i, (x0, y0, -15 - dz), (x1, 84, -11), beard[i % 3]))
-    parts += [P('mustL', (-11, 82, -16), (-1, 86, -12), beard[1]), P('mustR', (1, 82, -16), (11, 86, -12), beard[1]),
-              P('eyeL', (-9, 92, -12.5), (-4, 95, -12), glow('#d21eff', '#ffd8ff'), outline=False),
-              P('eyeR', (4, 92, -12.5), (9, 95, -12), glow('#d21eff', '#ffd8ff'), outline=False),
+    # ひげ：外側ほど暗い 3 段の房、長さを変えて段差
+    for i, (x0, x1, y0, dz, tone) in enumerate(((-14, -9, 52, 0, 0), (-9, -3, 44, 1, 1), (-3, 3, 38, 2, 2), (3, 9, 44, 1, 1),
+                                               (9, 14, 52, 0, 0), (-7, -1, 60, 3, 2), (1, 7, 58, 3, 2))):
+        parts.append(P('beard%d' % i, (x0, y0, -15 - dz), (x1, 84, -11), beard[tone]))
+    parts += [P('mustL', (-11, 82, -17), (-1, 86, -12), beard[2]), P('mustR', (1, 82, -17), (11, 86, -12), beard[2]),
+              P('eyeL', (-9, 92, -13), (-4, 95, -12), glow('#b02ae0', '#ffd8ff', core_size=0.35), outline=False),
+              P('eyeR', (4, 92, -13), (9, 95, -12), glow('#b02ae0', '#ffd8ff', core_size=0.35), outline=False),
               P('browL', (-11, 95, -14), (-2, 98, -12), SD), P('browR', (2, 95, -14), (11, 98, -12), SD),
-              # 兜：つば・鉢・前の金の飾りとランプ
-              P('helm_brim', (-18, 100, -16), (18, 104, 16), metal('#7a808a')),
-              P('helm', (-15, 104, -13), (15, 114, 13), metal('#8a909a')),
-              P('helm_crest', (-2, 104, -15), (2, 118, 15), metal('#d9a42a')),
-              P('helm_lamp', (-4, 104, -17), (4, 110, -15), glow('#d21eff', '#ffd8ff'), outline=False)]
+              P('chip1', (-14, 98, -12), (-11, 102, -10), stone('#c8c4ba')), P('chip2', (16, 60, -8), (20, 64, -4), stone('#c8c4ba')),
+              # 兜：つば・鉢・前の飾り・ランプ（芯だけ光る）
+              P('helm_brim', (-18, 100, -16), (18, 104, 16), metal('#6a7078')), P('helm_brim_trim', (-18, 100, -17), (18, 101, -16), TRIM),
+              P('helm', (-15, 104, -13), (15, 114, 13), metal('#7a808a')),
+              P('helm_crest', (-2, 104, -15), (2, 118, 15), TRIM),
+              P('helm_lamp', (-4, 105, -17), (4, 110, -15), glow('#b02ae0', '#ffd8ff', core_size=0.35), outline=False)]
     # 金槌（右手）
     parts += [P('ham_handle', (25, 20, -5), (29, 92, -1), log_wood()),
-              P('ham_head', (17, 88, -9), (37, 102, 3), {'*': metal('#6a7078'), 'up': metal('#9aa0a8')}),
-              P('ham_band', (24, 87, -8), (30, 103, 2), metal('#d9a42a'))]
+              P('ham_head', (17, 88, -9), (37, 102, 3), {'*': metal('#5a6068'), 'up': metal('#9aa0a8')}),
+              P('ham_band', (24, 87, -8), (30, 103, 2), TRIM)]
     return parts
 
 
@@ -758,22 +875,56 @@ MODELS = {
 # 場面を埋める家具（部屋らしく囲む・床を埋める）
 # ---------------------------------------------------------------------------
 def partition(color='#3f6fc4'):
-    """木の仕切り壁（3 ブロック幅）：柱・梁・板張り、上に施設の色の帯、壁に掛けた物。"""
+    """木の仕切り壁（3 ブロック幅）：柱・梁・鏡板の枠、上に施設の色の帯。色は暗く低い彩度にして、主役より目立たせない。"""
     parts = [P('postL', (-24, 0, -2), (-20, 48, 2), log_wood()), P('postR', (20, 0, -2), (24, 48, 2), log_wood()),
-             P('panel', (-20, 0, -1), (20, 44, 1), {'*': DARK_V, 'north': wood('#6a4428', along='v')}),
-             P('beam', (-26, 44, -3), (26, 48, 3), DARK), P('band', (-20, 38, -1.5), (20, 42, -1), cloth(color, 'trim'), outline=False),
-             P('skirt', (-20, 0, -1.6), (20, 4, -1), STONE_D)]
+             P('panel', (-20, 0, -1), (20, 44, 1), {'*': DARK_V, 'north': panel_paint('#4a3020')}, ao={'inner': 0.8}),
+             P('beam', (-26, 44, -3), (26, 48, 3), DARK), P('band', (-20, 39, -2), (20, 42, -1), cloth(color, 'trim'), outline=False),
+             P('skirt', (-20, 0, -2), (20, 4, -1), STONE_D)]
     return parts
+
+
+def partition_pegboard():
+    """工房の壁：穴あき板に掛けた工具の影絵（スパナ・のこぎり・ハンマー）と小さな棚。"""
+    parts = [P('postL', (-24, 0, -2), (-20, 48, 2), log_wood()), P('postR', (20, 0, -2), (24, 48, 2), log_wood()),
+             P('panel', (-20, 0, -1), (20, 44, 1), {'*': DARK_V, 'north': pegboard_paint()}),
+             P('beam', (-26, 44, -3), (26, 48, 3), DARK), P('band', (-20, 39, -2), (20, 42, -1), cloth('#2f6fc4', 'trim'), outline=False),
+             P('shelf', (-18, 20, -5), (18, 22, -1), OAK, ao={'bottom': 1})]
+    for i, (x, h, col) in enumerate(((-14, 10, '#7a808a'), (-8, 7, '#c8343a'), (6, 12, '#7a808a'), (13, 8, '#2f6fc4'))):
+        parts += [P('t%d' % i, (x, 26, -2), (x + 1, 26 + h, -1), solid('#6b4426')), P('th%d' % i, (x - 1, 26 + h - 2, -2), (x + 2, 26 + h + 1, -1), metal(col))]
+    parts += [P('jar1', (-12, 22, -4), (-9, 26, -2), glass('#c8a040')), P('jar2', (-6, 22, -4), (-3, 25, -2), glass('#7a808a')),
+              P('box1', (2, 22, -5), (8, 25, -1), metal('#c8343a', rivets=False)), P('coil', (10, 22, -4), (14, 24, -2), metal('#c06a34'))]
+    return parts
+
+
+def partition_curtain():
+    """救護所の衝立：木の枠に、しわのある白と赤の布（真ん中に赤い十字）。"""
+    parts = [P('postL', (-24, 0, -2), (-21, 44, 2), OAK_V), P('postR', (21, 0, -2), (24, 44, 2), OAK_V),
+             P('rail', (-24, 42, -2), (24, 45, 2), OAK),
+             P('cloth', (-21, 4, -1), (21, 41, 0), {'*': cloth('#ece6da'), 'north': compose(cloth('#ece6da'), white_red_cross())}),
+             P('hem', (-21, 3, -1), (21, 5, 0), cloth('#c8343a')),
+             P('footL', (-26, 0, -4), (-19, 2, 4), OAK), P('footR', (19, 0, -4), (26, 2, 4), OAK)]
+    return parts
+
+
+def white_red_cross():
+    import numpy as np
+    def f(w, h, rng, face):
+        img = np.zeros((h, w, 4)); cy, cx = h // 2, w // 2
+        img[cy - 6:cy + 6, cx - 2:cx + 2, :3] = hx('#c8343a'); img[cy - 6:cy + 6, cx - 2:cx + 2, 3] = 255
+        img[cy - 2:cy + 2, cx - 6:cx + 6, :3] = hx('#c8343a'); img[cy - 2:cy + 2, cx - 6:cx + 6, 3] = 255
+        return img, None
+    return f
 
 
 def bookshelf(accent='#7a3ab8'):
     parts = [P('sideL', (-16, 0, -6), (-14, 40, 6), OAK_V), P('sideR', (14, 0, -6), (16, 40, 6), OAK_V),
-             P('back', (-14, 0, 4), (14, 40, 6), {'*': OAK_V, 'north': solid('#3e2618', 0.08)}),
-             P('top', (-17, 40, -7), (17, 43, 7), {'*': OAK, 'up': metal('#d9a42a', rivets=False)}), P('base', (-14, 0, -6), (14, 3, 4), OAK)]
+             P('back', (-14, 0, 4), (14, 40, 6), {'*': OAK_V, 'north': wood('#3e2618', along='v', board=3, nails=False)}, ao={'inner': 0.62}),
+             P('crown', (-17, 40, -7), (17, 43, 7), OAK), P('crown_trim', (-16, 39, -8), (16, 40, -6), metal('#c8a040', rivets=False)),
+             P('base', (-15, 0, -7), (15, 3, 5), DARK)]
     cols = ['#8a3a3a', '#3a5a8a', '#3a7a4a', accent, '#c8a040', '#5a3a2a', '#2a4a6a']
     k = 0
     for j, y in enumerate((3, 15, 27)):
-        parts.append(P('shelf%d' % j, (-14, y + 11, -6), (14, y + 12.5, 4), OAK))
+        parts.append(P('shelf%d' % j, (-14, y + 11, -6), (14, y + 13, 4), OAK, ao={'bottom': 1}))
         x = -13
         while x < 12:
             if (k + j) % 7 == 3:                 # ところどころ巻物・横に寝た本
@@ -837,6 +988,7 @@ MODELS.update({
     'partition_blue': lambda: partition('#2f6fc4'), 'partition_red': lambda: partition('#c8343a'),
     'partition_green': lambda: partition('#3f9a48'), 'partition_purple': lambda: partition('#7a3ab8'),
     'partition_orange': lambda: partition('#e06a1e'),
+    'partition_pegboard': partition_pegboard, 'partition_curtain': partition_curtain,
     'bookshelf': bookshelf, 'rug_red': lambda: rug('#8a2a30', '#e0b34a'), 'rug_blue': lambda: rug('#2a4a8a', '#d8c08a'),
     'rug_green': lambda: rug('#2f6a3a', '#e0c070'), 'stool': stool, 'potion_crate': potion_crate, 'sack_pile': sack_pile,
     'tool_rack': tool_rack,

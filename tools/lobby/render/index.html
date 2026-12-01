@@ -41,18 +41,23 @@ window.ready = (async () => {
     const isProp = g.name.startsWith('prop:');
     const map = isProp ? await tex('props/' + g.texture) : atlas;
     const em = isProp ? await tex('props/' + g.emission) : emis;
-    const mat = new THREE.MeshLambertMaterial({ map, emissiveMap: em, emissive: 0xffffff, emissiveIntensity: isProp ? 1.4 : 1.6,
+    const mat = new THREE.MeshLambertMaterial({ map, emissiveMap: em, emissive: 0xffffff, emissiveIntensity: isProp ? 1.0 : 1.4,
       vertexColors: true, alphaTest: (g.name === 'cutout' || isProp) ? 0.5 : 0, side: (g.name === 'cutout' || isProp) ? THREE.DoubleSide : THREE.FrontSide });
     const m = new THREE.Mesh(geo, mat);
     m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
   }
   // 洞窟のかすかな明るさ
-  scene.add(new THREE.HemisphereLight(0xa4b2cc, 0x3a3028, 1.25));
+  scene.add(new THREE.HemisphereLight(0x8a98b4, 0x2a2420, 0.7));
   // 点の光（溶岩・ランタン・結晶）
   for (const [x, y, z, r, g, b, range, inten] of meta.lights) {
     const L = new THREE.PointLight(new THREE.Color(r, g, b), inten * 16, range * 2.0, 1.6);
     L.position.set(x, y, z); scene.add(L);
+  }
+  // 主役に当てるスポット（キーライト）
+  for (const [x, y, z, tx, ty, tz, r, g, b, inten, angle, range] of (meta.spots || [])) {
+    const L = new THREE.SpotLight(new THREE.Color(r, g, b), inten * 60, range * 2, angle * Math.PI / 180, 0.55, 1.6);
+    L.position.set(x, y, z); L.target.position.set(tx, ty, tz); scene.add(L); scene.add(L.target);
   }
   // 天井の穴からの光と、穴の向こうの空
   const sun = new THREE.SpotLight(0xdfe8ff, 9000, 0, 0.32, 0.6, 1.4);

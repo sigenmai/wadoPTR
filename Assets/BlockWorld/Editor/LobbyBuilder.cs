@@ -34,6 +34,7 @@ namespace BlockWorld.EditorTools
         [Serializable] public class LBlock { public string name; public int shape; public bool cutout; public int top, side, bottom; public bool topRot; public int boxStart, boxCount; }
         [Serializable] public class LBox { public float[] min; public float[] max; public int top, side, bottom; }
         [Serializable] public class LLight { public float[] pos; public float[] color; public float range, intensity; }
+        [Serializable] public class LSpot { public float[] pos; public float[] target; public float[] color; public float intensity, angle, range; }
         [Serializable] public class LPropModel { public string name, texture, emission; public float[] v, n, uv; public int[] t; }
         [Serializable] public class LPropInstance { public string model; public float[] pos; public int rot; }
         [Serializable]
@@ -41,7 +42,7 @@ namespace BlockWorld.EditorTools
         {
             public LPropModel[] propModels; public LPropInstance[] propInstances;
             public int sizeX, sizeY, sizeZ, atlasCols;
-            public LBlock[] blocks; public LBox[] boxes; public int[] rle; public LLight[] lights; public float[] spawn;
+            public LBlock[] blocks; public LBox[] boxes; public int[] rle; public LLight[] lights; public LSpot[] spots; public float[] spawn;
             public float skyX, skyZ;
         }
 
@@ -288,8 +289,7 @@ namespace BlockWorld.EditorTools
                     var nn = new Vector3(pm.n[i * 3], pm.n[i * 3 + 1], pm.n[i * 3 + 2]);
                     n.Add(nn);
                     uv.Add(new Vector2(pm.uv[i * 2], pm.uv[i * 2 + 1]));
-                    float k = Mathf.Max(nn.y, 0f) + Mathf.Max(-nn.y, 0f) * 0.62f + Mathf.Abs(nn.x) * 0.86f + Mathf.Abs(nn.z) * 0.76f;
-                    c.Add(new Color(k, k, k, 1f));
+                    c.Add(Color.white);   // 面の明るさはテクスチャに描き込み済み（tools/props/kit.py の FACE_K）
                 }
                 var m = new Mesh();
                 m.name = "Prop_" + pm.name;
@@ -355,6 +355,28 @@ namespace BlockWorld.EditorTools
                 li.intensity = l.intensity * 1.4f;
                 li.shadows = LightShadows.Soft;
                 li.lightmapBakeType = LightmapBakeType.Baked;
+            }
+            // 主役に前の斜め上から当てるスポット（キーライト）。根が z を −1 倍にしているので、向きはローカルの位置どうしで決める
+            if (d.spots != null)
+            {
+                int k = 0;
+                foreach (var sp in d.spots)
+                {
+                    var go = new GameObject("Key_" + (k++));
+                    go.transform.SetParent(parent.transform, false);
+                    var from = new Vector3(sp.pos[0], sp.pos[1], sp.pos[2]);
+                    var to = new Vector3(sp.target[0], sp.target[1], sp.target[2]);
+                    go.transform.localPosition = from;
+                    go.transform.rotation = Quaternion.LookRotation(go.transform.parent.TransformPoint(to) - go.transform.parent.TransformPoint(from));
+                    var li = go.AddComponent<Light>();
+                    li.type = LightType.Spot;
+                    li.spotAngle = sp.angle * 2f;
+                    li.range = sp.range;
+                    li.intensity = sp.intensity * 2.2f;
+                    li.color = new Color(sp.color[0], sp.color[1], sp.color[2]);
+                    li.shadows = LightShadows.Soft;
+                    li.lightmapBakeType = LightmapBakeType.Baked;
+                }
             }
             // 天井の穴から差し込む光（下向きのスポット）
             var sky = new GameObject("Skylight");
