@@ -11,6 +11,10 @@
    - 「できました！」と出たら完成
 4. VRChat SDK > Show Control Panel → Builder → Build & Test
 
+※ unitypackage がうまく入らないとき：
+   zip の中の Assets_folder を開き、その中の「BlockWorld」フォルダと「BlockWorld.meta」を、
+   Unity プロジェクトの Assets フォルダへ（エクスプローラーで）コピー → Unity に戻ると同じように「作りますか？」と出ます。
+
 やり直すとき・最初に「あとで」を選んだときは、上のメニュー「BlockWorld/★ ワンボタンで全部作る」。
 
 ■ 操作
