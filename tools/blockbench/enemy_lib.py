@@ -19,8 +19,8 @@ def hexc(h):
 # ---- 共通の 3 色（暗い石の灰色 ＋ 黄緑の苔 ＋ 紫の光）----
 STONE = [hexc(c) for c in ('#2b2f3b', '#3a3f4d', '#4a5060', '#5c6273', '#717889', '#888fa0')]
 MOSS = [hexc(c) for c in ('#2d4f35', '#3b6a3a', '#4f8a35', '#6aa832', '#86c23a', '#a6da4e')]
-CRYSTAL = [hexc(c) for c in ('#1a0a22', '#5a1a78', '#9b2fc9', '#c858e8', '#f0a6ff', '#ffffff')]
-EMBER = [hexc(c) for c in ('#2a0d05', '#7a2a08', '#d4561a', '#ff8a1f', '#ffc14a', '#fff2b0')]
+CRYSTAL = [hexc(c) for c in ('#1a0626', '#6a0ca8', '#a10ee6', '#d21eff', '#ec5cff', '#ffa8ff')]   # 彩度を高く（白に寄せない）
+EMBER = [hexc(c) for c in ('#2a0a02', '#8c2400', '#e84800', '#ff7000', '#ffa600', '#ffd84a')]
 BURNT = [hexc(c) for c in ('#2a1410', '#4a1f15', '#6b2f1f', '#8f4027', '#b5562d', '#d0743a')]
 LAVAROCK = [hexc(c) for c in ('#1e1a1d', '#2a2428', '#383035', '#463c42', '#574b52', '#6a5c64')]
 
