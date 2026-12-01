@@ -10,6 +10,8 @@ python3 tools/blocktex/gen_blocks.py <出力フォルダ> [確認画像フォル
 """
 import json, os, sys
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lobby_tiles import LOBBY_BLOCKS, EMISSIVE
 from PIL import Image, ImageDraw
 
 N = 16
@@ -345,7 +347,7 @@ BLOCKS = [
     ('iron_ore', mk_ore(P_IRON, 'nugget')), ('silver_ore', mk_ore(P_SILVER, 'vein')),
     ('gold_ore', mk_ore(P_GOLD, 'nugget', 'hard')), ('red_ore', mk_ore(P_RED, 'gem', 'hard')),
     ('diamond_ore', mk_ore(P_DIAM, 'gem', 'black')), ('rainbow_ore', mk_ore(None, 'rainbow', 'black')),
-]
+] + LOBBY_BLOCKS   # 拠点用（lobby_tiles.py）
 # 1 つのブロックの面ごとの割り当て（top, side, bottom）
 FACES = {
     'grass': ('grass_top', 'grass_side', 'dirt'), 'dirt': ('dirt',) * 3, 'stone': ('stone',) * 3,
@@ -370,6 +372,15 @@ def main():
         atlas[r * N:(r + 1) * N, c * N:(c + 1) * N] = tex[name]
         layout[name] = [c, r]
     Image.fromarray(atlas, 'RGBA').save(os.path.join(out, 'atlas.png'))
+    # 発光アトラス：光るタイルの光る所だけ（それ以外は黒）。Unity の Emission マップ
+    emis = np.zeros((N * cols, N * cols, 4), np.uint8); emis[..., 3] = 255
+    for i, (name, _) in enumerate(BLOCKS):
+        if name in EMISSIVE:
+            c, r = i % cols, i // cols
+            m = EMISSIVE[name](tex[name])
+            tile = np.zeros((N, N, 3), np.uint8); tile[m] = tex[name][m, :3]
+            emis[r * N:(r + 1) * N, c * N:(c + 1) * N, :3] = tile
+    Image.fromarray(emis, 'RGBA').convert('RGB').save(os.path.join(out, 'atlas_emission.png'))
     with open(os.path.join(out, 'atlas.json'), 'w') as f:
         json.dump({'tile': N, 'cols': cols, 'rows': cols, 'tiles': layout, 'blocks': FACES}, f, indent=1)
     if prev:

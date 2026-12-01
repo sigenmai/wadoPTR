@@ -1,0 +1,79 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000}canvas{display:block}</style></head>
+<body>
+<script src="three.min.js"></script>
+<script>
+// 拠点の確認画像：mesh_lobby.py の mesh.bin を three.js で描く（ヘッドレスの Chromium から呼ぶ）
+const W = 1280, H = 720;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H);
+renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x07080b);
+scene.fog = new THREE.FogExp2(0x0a0b10, 0.011);
+const camera = new THREE.PerspectiveCamera(68, W / H, 0.1, 400);
+
+function tex(url) {
+  return new Promise(res => new THREE.TextureLoader().load(url, t => {
+    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+    t.colorSpace = THREE.SRGBColorSpace; res(t);
+  }));
+}
+
+window.ready = (async () => {
+  const meta = await (await fetch('mesh.json')).json();
+  const bin = await (await fetch('mesh.bin')).arrayBuffer();
+  const atlas = await tex('atlas.png'), emis = await tex('atlas_emission.png');
+  for (const g of meta.groups) {
+    const geo = new THREE.BufferGeometry();
+    const f = (k, n) => new THREE.BufferAttribute(new Float32Array(bin, g[k][0], g[k][1]), n);
+    geo.setAttribute('position', f('position', 3));
+    geo.setAttribute('normal', f('normal', 3));
+    geo.setAttribute('uv', f('uv', 2));
+    geo.setAttribute('color', f('color', 3));
+    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(bin, g.index[0], g.index[1]), 1));
+    const mat = new THREE.MeshLambertMaterial({ map: atlas, emissiveMap: emis, emissive: 0xffffff, emissiveIntensity: 1.6,
+      vertexColors: true, alphaTest: g.name === 'cutout' ? 0.5 : 0, side: g.name === 'cutout' ? THREE.DoubleSide : THREE.FrontSide });
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = true; m.receiveShadow = true;
+    scene.add(m);
+  }
+  // 洞窟のかすかな明るさ
+  scene.add(new THREE.HemisphereLight(0xa4b2cc, 0x3a3028, 1.25));
+  // 点の光（溶岩・ランタン・結晶）
+  for (const [x, y, z, r, g, b, range, inten] of meta.lights) {
+    const L = new THREE.PointLight(new THREE.Color(r, g, b), inten * 16, range * 2.0, 1.6);
+    L.position.set(x, y, z); scene.add(L);
+  }
+  // 天井の穴からの光と、穴の向こうの空
+  const sun = new THREE.SpotLight(0xdfe8ff, 9000, 0, 0.32, 0.6, 1.4);
+  sun.position.set(46, 90, 44); sun.target.position.set(43, 4, 34);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005;
+  scene.add(sun); scene.add(sun.target);
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial({ color: 0xcfe0ff }));
+  sky.rotation.x = Math.PI / 2; sky.position.set(44, 75, 38); scene.add(sky);
+  // 光の柱（もや）
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(6, 9, 60, 24, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xbfd2ff, transparent: true, opacity: 0.06, depthWrite: false, side: THREE.DoubleSide }));
+  shaft.position.set(44.5, 32, 37.5); scene.add(shaft);
+  window.meta = meta;
+  return meta.locations.length;
+})();
+
+window.renderLocation = (i) => {
+  const L = window.meta.locations[i];
+  camera.position.set(...L.eye);
+  camera.lookAt(...L.look);
+  camera.fov = L.name.startsWith('00') ? 78 : 72;
+  camera.updateProjectionMatrix();
+  renderer.render(scene, camera);
+  return L.name;
+};
+</script>
+</body></html>
