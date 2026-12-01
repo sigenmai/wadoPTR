@@ -120,15 +120,8 @@ namespace BlockWorld.EditorTools
             view.state = state; view.run = run; view.gadgets = gadgets; view.hud = hud; view.cell = CELL;
             var root = new GameObject("OpenBag").transform; root.SetParent(holder.transform, false);
             view.root = root;
-            // 後ろに置いたバックパック（大きく）と、横のモジュール
-            var model = WorkshopBuilder.Prop(root, "worn_backpack", "BagModel");
-            model.transform.localPosition = new Vector3(0f, 0.02f, 0.14f); model.transform.localScale = Vector3.one * 2.6f;
-            view.modR = new GameObject[10]; view.modL = new GameObject[10];
-            for (int m = 0; m < 10; m++)
-            {
-                var r = WorkshopBuilder.Prop(model.transform, GadgetMath.ModuleModel(m), "R" + m); r.transform.localPosition = new Vector3(8f / 16f, 0f, 0f); r.SetActive(m == 0); view.modR[m] = r;
-                var l = WorkshopBuilder.Prop(model.transform, GadgetMath.ModuleModel(m), "L" + m); l.transform.localPosition = new Vector3(-8f / 16f, 0f, 0f); l.transform.localScale = new Vector3(-1f, 1f, 1f); l.SetActive(m == 0); view.modL[m] = l;
-            }
+            // バックパックの模型は出さない（マス目の板だけ。付けているモジュールは題の行に名前で出す）
+            view.modR = new GameObject[0]; view.modL = new GameObject[0];
             // 板（いちばん大きいマス目 8×8 が入る木の板）
             var bg = Quad(root, "Board", "plate_board", 0.002f);
             float bs = (8 * CELL + 0.06f) / (64 * data.px); bg.localScale = new Vector3(bs, bs, 1f); bg.localPosition = new Vector3(0f, 0f, 0.006f);

@@ -1111,37 +1111,39 @@ def mine_train():
 
 
 def boarding_platform():
-    """乗り場（トロッコの左に沿う板張りのホーム）：安全の縞・階段・手すり・屋根（日よけ）・吊りランタン・行き先の板・長椅子・荷物。
-    ローカル：+X がレールの側、Z に沿って 6 ブロック。"""
-    parts = [P('deck', (-16, 6, -48), (16, 10, 48), wood('#7a5030', along='v'), ao={'bottom': 2}),
-             P('edge', (14, 9, -48), (16, 10, 48), hazard_paint())]
-    for i, zz in enumerate(range(-44, 48, 16)):
-        parts += [P('legA%d' % i, (-14, 0, zz), (-11, 6, zz + 3), DARK_V), P('legB%d' % i, (11, 0, zz), (14, 6, zz + 3), DARK_V)]
-    for i in range(3):   # 階段（-Z の端）
-        parts.append(P('step%d' % i, (-12, 0, -60 + i * 4), (8, 3 + i * 3, -48), wood('#7a5030')))
-    for i, zz in enumerate(range(-46, 48, 12)):   # 後ろの手すり
-        parts.append(P('rpost%d' % i, (-16, 10, zz), (-14, 22, zz + 2), DARK_V))
-    parts += [P('rtop', (-17, 22, -46), (-13, 24, 46), DARK), P('rmid', (-16, 15, -46), (-15, 16, 46), DARK)]
-    # 屋根：4 本の柱・梁・縞の日よけ・瓦
-    for i, (xx, zz) in enumerate(((-15, -40), (-15, 36), (11, -40), (11, 36))):
+    """乗り場（トロッコの横に沿う板張りのホーム。3 両 6 人が並べる広さ）：安全の縞・階段・手すり・屋根（日よけ）・吊りランタン・行き先の板・長椅子・荷物。
+    ローカル：+X がレールの側。幅 3 ブロック、Z に沿って 11 ブロック。"""
+    W, L = 24, 88
+    parts = [P('deck', (-W, 6, -L), (W, 10, L), wood('#7a5030', along='v'), ao={'bottom': 2}),
+             P('edge', (W - 2, 9, -L), (W, 10, L), hazard_paint())]
+    for i, zz in enumerate(range(-L + 4, L, 16)):
+        parts += [P('legA%d' % i, (-W + 2, 0, zz), (-W + 5, 6, zz + 3), DARK_V), P('legB%d' % i, (W - 5, 0, zz), (W - 2, 6, zz + 3), DARK_V)]
+    for i in range(3):   # 階段（-Z の端・+Z の端の両方）
+        parts.append(P('step%d' % i, (-W + 4, 0, -L - 12 + i * 4), (W - 8, 3 + i * 3, -L), wood('#7a5030')))
+        parts.append(P('stepb%d' % i, (-W + 4, 0, L), (W - 8, 3 + i * 3, L + 12 - i * 4), wood('#7a5030')))
+    for i, zz in enumerate(range(-L + 2, L, 12)):   # 後ろの手すり
+        parts.append(P('rpost%d' % i, (-W, 10, zz), (-W + 2, 22, zz + 2), DARK_V))
+    parts += [P('rtop', (-W - 1, 22, -L + 2), (-W + 3, 24, L - 2), DARK), P('rmid', (-W, 15, -L + 2), (-W + 1, 16, L - 2), DARK)]
+    # 屋根：6 本の柱・梁・縞の日よけ・瓦
+    for i, (xx, zz) in enumerate(((-W + 1, -L + 8), (-W + 1, -2), (-W + 1, L - 12), (W - 5, -L + 8), (W - 5, -2), (W - 5, L - 12))):
         parts.append(P('cpost%d' % i, (xx, 10, zz), (xx + 4, 58, zz + 4), log_wood()))
-    parts += [P('cbeam', (-18, 58, -44), (18, 61, 44), DARK),
-              P('croof', (-20, 61, -46), (20, 64, 46), {'*': tiles('#5a3a6a'), 'up': tiles('#5a3a6a')}),
-              P('cawnL', (-20, 55, -46), (-17, 61, 46), stripes('#e06a1e')), P('cawnR', (17, 55, -46), (20, 61, 46), stripes('#e06a1e'))]
-    for k, zz in enumerate(range(-44, 46, 8)):
-        parts.append(P('scal%d' % k, (17, 52, zz + 2), (20, 55, zz + 6), stripes('#e06a1e')))
-    parts += lantern('lan1', 0, 48, -24, s=6) + lantern('lan2', 0, 48, 20, s=6)
-    parts += [P('lan1_ch', (0, 54, -24), (1, 58, -23), IRON_D), P('lan2_ch', (0, 54, 20), (1, 58, 21), IRON_D)]
-    # 行き先の板（屋根から吊る）：トロッコのアイコンと★
+    parts += [P('cbeam', (-W - 2, 58, -L + 4), (W + 2, 61, L - 4), DARK),
+              P('croof', (-W - 4, 61, -L + 2), (W + 4, 64, L - 2), {'*': tiles('#5a3a6a'), 'up': tiles('#5a3a6a')}),
+              P('cawnL', (-W - 4, 55, -L + 2), (-W - 1, 61, L - 2), stripes('#e06a1e')), P('cawnR', (W + 1, 55, -L + 2), (W + 4, 61, L - 2), stripes('#e06a1e'))]
+    for k, zz in enumerate(range(-L + 4, L - 4, 8)):
+        parts.append(P('scal%d' % k, (W + 1, 52, zz + 2), (W + 4, 55, zz + 6), stripes('#e06a1e')))
+    for k, zz in enumerate((-56, -16, 24, 64)):
+        parts += lantern('lan%d' % k, 0, 48, zz, s=6) + [P('lan%d_ch' % k, (0, 54, zz), (1, 58, zz + 1), IRON_D)]
+    # 行き先の板（屋根から吊る、真ん中）：トロッコのアイコンと★
     parts += [P('dboard', (-12, 40, -2), (12, 52, 0), {'*': DARK, 'north': compose(wood('#3a2416'), icon_face('minecart')),
                                                         'south': compose(wood('#3a2416'), icon_face('minecart'))}),
               P('dboard_ch1', (-10, 52, -1), (-9, 58, 0), IRON_D), P('dboard_ch2', (9, 52, -1), (10, 58, 0), IRON_D)]
-    # 長椅子と荷物（待つ人の場所）
-    parts += [P('bseat', (-14, 10, 24), (-4, 15, 40), wood('#6a4428')), P('bback', (-15, 15, 24), (-13, 22, 40), wood('#6a4428'))]
-    parts += sack('bag1', -8, 18, y=10, s=7) + crate('box1', -9, -30, 9, y=10) + mug('m1', -7, 15, 30)
-    parts += [P('pack', (-12, 10, 6), (-4, 22, 12), {'*': LEATHER, 'up': LEATHER_D}), P('packflap', (-13, 18, 5), (-3, 23, 13), LEATHER_D)]
+    # 長椅子と荷物（待つ人の場所。後ろの手すり沿い）
+    parts += [P('bseat', (-W + 2, 10, 30), (-W + 12, 15, 50), wood('#6a4428')), P('bback', (-W + 1, 15, 30), (-W + 3, 22, 50), wood('#6a4428'))]
+    parts += sack('bag1', -W + 8, 60, y=10, s=7) + crate('box1', -W + 7, -70, 9, y=10) + mug('m1', -W + 9, 15, 40)
+    parts += [P('pack', (-W + 3, 10, 66), (-W + 11, 22, 72), {'*': LEATHER, 'up': LEATHER_D}), P('packflap', (-W + 2, 18, 65), (-W + 12, 23, 73), LEATHER_D)]
     # 時刻表の貼り紙（後ろの手すりに）
-    parts += [P('poster', (-14, 16, -20), (-13, 22, -10), {'*': paper(False), 'east': compose(paper(False), icon_face('scroll'))}, outline=False)]
+    parts += [P('poster', (-W + 2, 16, -40), (-W + 3, 22, -30), {'*': paper(False), 'east': compose(paper(False), icon_face('scroll'))}, outline=False)]
     return parts
 
 

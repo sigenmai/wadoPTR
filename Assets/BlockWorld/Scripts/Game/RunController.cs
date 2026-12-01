@@ -77,6 +77,7 @@ namespace BlockWorld
         float lastHurt = -100f, rockTimer;
         int[] feet = new int[3];
         int[] rngRock = new int[1];
+        float outsideFor;
 
         public bool InMine() { return inMine; }
 
@@ -228,6 +229,18 @@ namespace BlockWorld
                 if (inMine) { VRCPlayerApi.TrackingData h = lp.GetTrackingData(VRCPlayerApi.TrackingDataType.Head); headLamp.SetPositionAndRotation(h.position, h.rotation); }
             }
             if (caveLoop != null && caveLoop.isPlaying != inMine) { if (inMine) caveLoop.Play(); else caveLoop.Stop(); }
+            // 鉱山にいるはずなのに鉱山の外（落ちて拠点へ戻された・リスポーンした・席を降りた所へ出た）：入口へ戻す
+            if (inMine && !downed)
+            {
+                Vector3 lpos = world.mineRoot.InverseTransformPoint(lp.GetPosition());
+                bool inside = lpos.x > -4f && lpos.z > -4f && lpos.x < MineGen.SX + 4f && lpos.z < MineGen.SZ + 4f && lpos.y > -8f && lpos.y < MineGen.SY + 8f;
+                if (inside) outsideFor = 0f;
+                else
+                {
+                    outsideFor += Time.deltaTime;
+                    if (outsideFor > 1.0f) { outsideFor = 0f; lp.TeleportTo(world.EntryPosition(), world.EntryRotation()); }
+                }
+            }
             float speedMul = 1f;
             if (inMine && world.IsReady())
             {

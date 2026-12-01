@@ -53,9 +53,6 @@ namespace BlockWorld
         /// <summary>攻撃を始める距離（持ち主が決める）。一撃は溜めのあとなので、離れれば避けられる。</summary>
         public static float AttackStartRange(int t) { return t == NUSHI ? 2.8f : t == GUARDIAN ? 2.0f : t == SLUG ? 1.3f : 1.6f; }
 
-        /// <summary>今の EnemyManager が使う当たりの距離（溜めのある攻撃に切り替えるまで）。</summary>
-        public static float AttackRange(int t) { return t == NUSHI ? 1.6f : t == GUARDIAN ? 2.0f : 1.3f; }
-
         /// <summary>一撃が届く距離（踏み込み・飛びかかり・銛の長さの分だけ始める距離より長い）。</summary>
         public static float HitRange(int t) { return t == NUSHI ? 3.6f : t == GUARDIAN ? 2.6f : t == SLUG ? 1.8f : 2.1f; }
 
@@ -78,6 +75,13 @@ namespace BlockWorld
             if (dist > HitRange(t)) return false;
             if (dist < 0.6f) return true;   // 足元
             return Vector3.Dot(Forward(yawDeg), d / dist) >= HitArc(t);
+        }
+
+        /// <summary>近づいてから一撃までの溜め（秒。anims.py の攻撃クリップの一撃の時刻と同じ）。この間に離れれば当たらない。</summary>
+        public static float WindupSeconds(int t)
+        {
+            switch (t) { case NUSHI: return 0.95f; case GUARDIAN: return 0.8f; case SLUG: return 0.7f; case LAMP: return 0.6f; }
+            return 0.55f;
         }
 
         /// <summary>のけぞる時間（普通の敵が叩かれたとき。その間は動かない）。</summary>

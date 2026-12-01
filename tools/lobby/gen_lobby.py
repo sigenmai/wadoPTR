@@ -304,9 +304,9 @@ def bottom_level(w):
         w.set(x, F0 + 7, 6, 'stone_trim')
     for y in range(F0, F0 + 7):
         w.set(gx0 - 1, y, 6, 'stone_trim'); w.set(gx1 + 1, y, 6, 'stone_trim')
-    for z in range(0, 30):                     # 2 本のレール
-        w.set(39, F0, z, 'rail_z'); w.set(43, F0, z, 'rail_z')
-    w.set(39, F0, 29, 'crate'); w.set(43, F0, 29, 'crate')        # 車止め
+    for z in range(0, 30):                     # 2 本のレール（ホームを広げたので 2 本目は外側へ）
+        w.set(39, F0, z, 'rail_z'); w.set(45, F0, z, 'rail_z')
+    w.set(39, F0, 29, 'crate'); w.set(45, F0, 29, 'crate')        # 車止め
     w.set(gx0 - 1, F0 + 3, 7, 'lantern'); w.set(gx1 + 1, F0 + 3, 7, 'lantern')
     w.set(gx0 - 2, F0, 7, 'crystal_lamp'); w.set(gx1 + 2, F0, 7, 'crystal_lamp')
     w.light(41, F0 + 4, 8, WARM, 12, 1.6)
@@ -463,8 +463,8 @@ def place_props(w):
     w.prop('gate_sign', 41, F0 + 7.6, 7.15, 2, light=[(-2.9, -0.1, 0.2, WARM, 6, 0.8), (2.9, -0.1, 0.2, WARM, 6, 0.8)])
     departure(w)
     w.prop('lamp_post', 34.5, F0, 9.5, 2, light=[(-0.5, 2.4, 0, WARM, 9, 1.2)])
-    w.prop('crate_stack', 33.5, F0, 13.5); w.prop('barrel', 47.5, F0, 13.5); w.prop('sack_pile', 35.5, F0, 15.5)
-    w.prop('minecart_gold', 43.5, F0, 24.5, 0)
+    w.prop('crate_stack', 33.0, F0, 13.5); w.prop('barrel', 48.5, F0, 13.5); w.prop('sack_pile', 34.5, F0, 17.5)
+    w.prop('minecart_gold', 45.5, F0, 25.5, 0)
     w.prop('training_dummy', 3.5, F0, 25, 3)
 
 
@@ -476,8 +476,8 @@ TRAIN_PATH = [(TRAIN_X, F0, TRAIN_Z), (TRAIN_X, F0, 1.0), (TRAIN_X, F0, -28.0)]
 def departure(w):
     """みんなで乗る出動トロッコの乗り場：トロッコ・ホーム（2 本のレールの間）・遮断の棒・信号・ランクの台・坑道の続き。"""
     w.prop('mine_train', TRAIN_X, F0, TRAIN_Z, 0, light=[(0, 1.7, -3.2, (1.0, 0.85, 0.6), 7, 0.8), (0, 1.0, 6.0, (1.0, 0.3, 0.3), 3, 0.4)])
-    w.prop('boarding_platform', 41.5, F0, 14.5, 2, light=[(0, 3.0, -1.5, WARM, 7, 0.9), (0, 3.0, 1.25, WARM, 7, 0.9)])
-    w.key(40.5, F0, 14.5, 2, inten=1.0, dist=5.5, height=3.6, aim_y=1.0, side=0)
+    w.prop('boarding_platform', 42.0, F0, 16.0, 2, light=[(0, 3.0, -3.5, WARM, 7, 0.9), (0, 3.0, 1.0, WARM, 7, 0.9), (0, 3.0, 4.0, WARM, 7, 0.9)])   # 3 両に合わせて長く広く
+    w.key(41.0, F0, 16.0, 2, inten=1.0, dist=5.5, height=3.6, aim_y=1.0, side=0)
     w.prop('gate_post', 40.7, F0, 22.4, 0); w.prop('gate_arm_up', 40.7, F0 + 1.15, 22.4, 0)   # 3 両の後ろ
     w.prop('signal_post', 37.8, F0, 8.4, 2)
     w.prop('signal_lamp_red', 37.8, F0 + 47 / 16, 8.4 + 4.5 / 16, 2, light=[(0, 0.15, 0.2, (1.0, 0.25, 0.2), 4, 0.6)])
@@ -490,7 +490,7 @@ def departure(w):
                'lever': [0.56, 1.5, -2.5], 'crystal': [-0.78, 2.2, -2.8],
                'gate': [40.7, F0 + 1.15, 22.4], 'signal': [37.8, F0, 8.4],
                'lamps': [[37.8, F0 + 47 / 16, 8.4 + 4.5 / 16], [37.8, F0 + 39 / 16, 8.4 + 4.5 / 16], [37.8, F0 + 31 / 16, 8.4 + 4.5 / 16]],
-               'selector': [41.5, F0 + 10 / 16, 12.2], 'board': [41.5, F0 + 2.9, 14.5]}
+               'selector': [41.5, F0 + 10 / 16, 12.2], 'board': [42.0, F0 + 2.9, 16.0]}
 
 
 def build():
@@ -525,7 +525,7 @@ LOCATIONS = [
     ('09_bottom_smith', '下の段：鍛冶屋', (19.2, F0 + 1.9, 39.6), (12, F0 + 1.5, 38)),
     ('10_bottom_gate', '下の段：出動口', (36.2, F0 + 2.3, 22.0), (41.0, F0 + 3.0, 5)),
     ('11_mid_lookout', '中の段：見張り台から鍛冶場を見下ろす', (41.5, F1 + 2.4, AZ0 + 4.7), (41.5, F0, 34)),
-    ('12_departure', '下の段：出動トロッコの乗り場', (34.6, F0 + 2.6, 21.5), (40.2, F0 + 0.8, 13.8)),
+    ('12_departure', '下の段：出動トロッコの乗り場', (33.0, F0 + 4.2, 26.5), (41.5, F0 + 0.8, 14.5)),
     ('13_ride', '出動トロッコの席から（坑道へ）', (39.3, F0 + 1.95, 12.55), (39.5, F0 + 1.2, 0)),
 ]
 

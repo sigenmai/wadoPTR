@@ -34,6 +34,7 @@ namespace BlockWorld
         public Renderer nushiXray;                              // ハンターの壁越しの結晶の光（ZTest Always）
         public AudioSource roar, hum, hitSound;
         public AudioClip dieClip;
+        public AudioClip whiffClip;                             // 一撃を避けたとき（空振り。無くてもよい）
 
         [UdonSynced] int syncedSeed = -1;
         [UdonSynced] Vector3[] pos = new Vector3[EnemyMath.SLOTS];
@@ -44,7 +45,7 @@ namespace BlockWorld
         int[] plan;
         int[] view;                 // 枠 → bodies の番号（-1 = 無し）
         Vector3[] shown;            // 表示している位置（ブロック単位）
-        float[] shownYaw, animPhase, cd;
+        float[] shownYaw, animPhase, cd, windup;   // windup：自分の手元の、一撃までの残り秒
         float[] bodyAmp, bodyPhase; int[] bodyState;
         // 持ち主だけ
         Vector3[] home, wanderTo;
@@ -69,7 +70,7 @@ namespace BlockWorld
             if (plan != null) return;
             plan = new int[(EnemyMath.SLOTS) * 4];
             view = new int[EnemyMath.SLOTS]; shown = new Vector3[EnemyMath.SLOTS]; shownYaw = new float[EnemyMath.SLOTS];
-            animPhase = new float[EnemyMath.SLOTS]; cd = new float[EnemyMath.SLOTS];
+            animPhase = new float[EnemyMath.SLOTS]; cd = new float[EnemyMath.SLOTS]; windup = new float[EnemyMath.SLOTS];
             home = new Vector3[EnemyMath.SLOTS]; wanderTo = new Vector3[EnemyMath.SLOTS];
             lastHeard = new float[EnemyMath.SLOTS]; nextThink = new float[EnemyMath.SLOTS]; nextBreak = new float[EnemyMath.SLOTS];
             target = new int[EnemyMath.SLOTS];
@@ -236,13 +237,26 @@ namespace BlockWorld
                 float dy = Mathf.Abs(w.y - me.y);
                 if (t == EnemyMath.NUSHI) nushiDist = Vector3.Distance(w, me);
                 cd[i] -= Time.deltaTime;
-                if (!inMine || run.IsDowned() || st != EnemyMath.S_CHASE || cd[i] > 0f) continue;
-                if (d < EnemyMath.AttackRange(t) && dy < 2.2f)
+                // 溜め：近づかれたら一撃まで少し間がある（その間に離れれば当たらない＝避けられる）
+                if (windup[i] > 0f)
                 {
+                    windup[i] -= Time.deltaTime;
+                    if (windup[i] > 0f) continue;
+                    windup[i] = 0f;
                     cd[i] = EnemyMath.AttackCooldown(t);
+                    if (!inMine || run.IsDowned()) continue;
+                    Vector3 ml = world.mineRoot.InverseTransformPoint(me);
+                    if (!EnemyMath.InStrike(t, shown[i], shownYaw[i], ml)) { if (hitSound != null && whiffClip != null) hitSound.PlayOneShot(whiffClip, 0.5f); continue; }
                     if (t == EnemyMath.NUSHI) run.Down("ハンターに捕まった！");
                     else if (t == EnemyMath.LAMP) run.DimLamp(4f);
                     else run.Hurt(EnemyMath.Damage(t), EnemyMath.Name(t) + "に襲われた！");
+                    continue;
+                }
+                if (!inMine || run.IsDowned() || st != EnemyMath.S_CHASE || cd[i] > 0f) continue;
+                if (d < EnemyMath.AttackStartRange(t) && dy < 2.2f)
+                {
+                    windup[i] = EnemyMath.WindupSeconds(t);
+                    if (t != EnemyMath.LAMP && hud != null) hud.Message("<color=#ff6a4a>" + EnemyMath.Name(t) + "が構えた！ 離れろ！</color>", 0.8f);
                 }
             }
             // ハンターの前触れ
@@ -488,7 +502,7 @@ namespace BlockWorld
                     Vector3 dir = to / dist;
                     yaw[i] = Mathf.Atan2(-dir.x, -dir.z) * Mathf.Rad2Deg;
                     float stepLen = Mathf.Min(dist, speed * dt);
-                    if (chasing && dist < EnemyMath.AttackRange(t) * 0.8f) stepLen = 0f;
+                    if (chasing && dist < EnemyMath.AttackStartRange(t) * 0.7f) stepLen = 0f;
                     Move(i, t, b, p, dir, stepLen, dt, rank);
                 }
                 else if (!EnemyMath.Flies(t)) Fall(i, b);

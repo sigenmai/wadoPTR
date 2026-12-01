@@ -259,13 +259,12 @@ namespace BlockWorld
             if (titleText != null)
             {
                 int pct = Mathf.RoundToInt((1f - BackpackMath.SpeedFactor(state.UsedCells(), state.TotalCells(), state.HasModule(BackpackMath.MOD_LIGHT_FRAME))) * 100f);
-                titleText.text = "バックパック  " + state.UsedCells() + " / " + state.TotalCells() + " マス" + (pct > 0 ? "   <size=80%><color=#ffb04a>重さ：足 −" + pct + "%</color></size>" : "");
-            }
-            int slots = BackpackMath.ModuleSlots(state.packLevel);
-            for (int m = 0; m < 10; m++)
-            {
-                if (modR != null && m < modR.Length && modR[m] != null) modR[m].SetActive(m == (slots >= 1 ? state.modR : 0));
-                if (modL != null && m < modL.Length && modL[m] != null) modL[m].SetActive(m == (slots >= 2 ? state.modL : 0));
+                int slots = BackpackMath.ModuleSlots(state.packLevel);
+                string mods = "";
+                if (slots >= 1 && state.modR > 0) mods += GadgetMath.ModuleName(state.modR);
+                if (slots >= 2 && state.modL > 0) mods += (mods.Length > 0 ? "・" : "") + GadgetMath.ModuleName(state.modL);
+                titleText.text = "バックパック  " + state.UsedCells() + " / " + state.TotalCells() + " マス" + (pct > 0 ? "   <size=80%><color=#ffb04a>重さ：足 −" + pct + "%</color></size>" : "")
+                               + (mods.Length > 0 ? "\n<size=70%><color=#9ad8ff>モジュール：" + mods + "</color></size>" : "");
             }
         }
     }

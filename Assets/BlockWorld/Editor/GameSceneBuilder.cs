@@ -196,6 +196,10 @@ namespace BlockWorld.EditorTools
             foreach (var b in new UdonSharpBehaviour[] { world, hud, state, run, miner, rc })
             { UdonSharpEditorUtility.CopyProxyToUdon(b); EditorUtility.SetDirty(b); }
 
+            // 落ちたら拠点へ戻る高さ：鉱山（拠点の 260m 下）より下に。拠点の -20 のままだと、鉱山へ送った瞬間に「落ちた」と見なされて拠点へ戻される
+            foreach (var desc in Object.FindObjectsOfType<VRC.SDK3.Components.VRCSceneDescriptor>(true))
+            { desc.RespawnHeightY = MINE_ORIGIN.y - 60f; EditorUtility.SetDirty(desc); }
+
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, SCENE_PATH);
             Debug.Log("[BlockWorld] ゲームのシーンを作りました：" + SCENE_PATH + "。光を焼いてから（Lighting の Generate Lighting）Build & Test で。");
