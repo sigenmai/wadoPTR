@@ -322,6 +322,7 @@ def main():
     bar('bar_back', 64, 6, '#1a1514', '#2a2220'); bar('bar_fill', 64, 6, '#e0b040', '#fff0a0'); bar('bar_red', 64, 6, '#c81c24', '#ff5a4a')
     bar('bar_dig', 64, 6, '#7dd8ff', '#e0f8ff')
     ribbon(); banner()
+    t = C(16, 16); t.rect(0, 0, 15, 15, hx('#8a6a4a')); t.rect(1, 1, 14, 14, hx('#4a3628')); t.rect(1, 1, 14, 1, hx('#a07e5a')); put('tile', t)
     for name, (rows, pal) in ICON.items():
         c = C(16, 16); c.art(rows, pal); put(name, c)
     for t in range(12):

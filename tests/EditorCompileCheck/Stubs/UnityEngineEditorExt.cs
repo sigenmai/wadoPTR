@@ -219,7 +219,6 @@ namespace UnityEngine
         public Material(Shader shader) { }
         public Material(Material source) { }
         public Shader shader { get; set; }
-        public Color color { get; set; }
         public Texture mainTexture { get; set; }
         public void SetVector(string name, Vector4 value) { }
         public bool enableInstancing { get; set; }

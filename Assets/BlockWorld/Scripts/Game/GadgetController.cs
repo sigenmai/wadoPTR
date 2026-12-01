@@ -42,7 +42,9 @@ namespace BlockWorld
         float[] bombTimer; Vector3[] bombPos; int[] bombOwner;
         float[] smokeTimer;
         Vector3[] zipA, zipB;
-        int[] nuggetOre;
+        int[] nuggetOre, nuggetKind, nuggetCount;
+        float[] nuggetReady;
+        public BackpackView bag;           // 開いている間は道具を使わない
         Vector3 pendingZip; bool zipStarted;
         bool hooking; Vector3 hookTo; float hookTime;
         int riding = -1; float rideT; float rideDir;
@@ -55,7 +57,7 @@ namespace BlockWorld
             bombTimer = new float[Len(bombs)]; bombPos = new Vector3[Len(bombs)]; bombOwner = new int[Len(bombs)];
             smokeTimer = new float[Len(smokes)];
             zipA = new Vector3[Len(zipRopes)]; zipB = new Vector3[Len(zipRopes)];
-            nuggetOre = new int[Len(nuggets)];
+            nuggetOre = new int[Len(nuggets)]; nuggetKind = new int[Len(nuggets)]; nuggetCount = new int[Len(nuggets)]; nuggetReady = new float[Len(nuggets)];
             for (int i = 0; i < bombTimer.Length; i++) bombTimer[i] = -1f;
             HideAll();
         }
@@ -80,6 +82,7 @@ namespace BlockWorld
             if (args.handType != HandType.LEFT || !value) return;
             VRCPlayerApi lp = Networking.LocalPlayer;
             if (lp == null || !lp.IsUserInVR()) return;
+            if (bag != null && bag.IsOpen()) return;
             UseSelected();
         }
 
@@ -88,6 +91,7 @@ namespace BlockWorld
             if (args.handType != HandType.LEFT || !value) return;
             VRCPlayerApi lp = Networking.LocalPlayer;
             if (lp == null || !lp.IsUserInVR() || run == null || !run.InMine()) return;
+            if (bag != null && (bag.IsOpen() || bag.ReachingBack())) return;   // 肩の後ろへ手を回したらバックパックを開く方
             Cycle();
         }
 
@@ -110,7 +114,7 @@ namespace BlockWorld
             VRCPlayerApi lp = Networking.LocalPlayer;
             if (lp == null || world == null || run == null) return;
             bool inMine = run.InMine() && world.IsReady();
-            if (inMine && !lp.IsUserInVR())
+            if (inMine && !lp.IsUserInVR() && (bag == null || !bag.IsOpen()))
             {
                 if (Input.GetKeyDown(KeyCode.Q)) Cycle();
                 if (Input.GetKeyDown(KeyCode.F)) UseSelected();
@@ -154,7 +158,7 @@ namespace BlockWorld
             // ジップライン
             if (riding >= 0) Ride(lp, me);
             // 磁石・探知機
-            if (state.HasModule(BackpackMath.MOD_MAGNET)) Magnet(me);
+            PickUp(me, state.HasModule(BackpackMath.MOD_MAGNET));
             detectorTimer -= Time.deltaTime;
             if (detectorTimer <= 0f) { detectorTimer = 1.5f; Detector(me, state.HasModule(BackpackMath.MOD_DETECTOR)); }
         }
@@ -426,41 +430,39 @@ namespace BlockWorld
             return false;
         }
 
-        // ---- 落ちた鉱石（バックパックがいっぱいのとき。自分の手元だけ）----
-        public void DropOre(int ore, Vector3 at)
+        // ---- 落ちた物（バックパックがいっぱいの鉱石・開いて捨てた物。自分の手元だけ）----
+        public void DropOre(int ore, Vector3 at) { DropStack(BackpackMath.OreItemKind(ore), ore, 1, at); }
+
+        /// <summary>落とす（種類・鉱石・数）。3 秒たつと、そばを歩くか磁石で拾える。</summary>
+        public void DropStack(int kind, int ore, int count, Vector3 at)
         {
-            if (nuggets == null || nuggets.Length == 0) return;
+            if (nuggets == null || nuggets.Length == 0 || count <= 0) return;
             int k = nNugget % nuggets.Length;
-            nuggets[k].gameObject.SetActive(true); nuggets[k].position = at; nuggetOre[k] = ore;
+            nuggets[k].gameObject.SetActive(true); nuggets[k].position = at;
+            nuggetKind[k] = kind; nuggetOre[k] = ore; nuggetCount[k] = count; nuggetReady[k] = Time.time + 3f;
             nNugget++;
         }
 
-        /// <summary>落ちた鉱石を拾う（そばで道具を使う・磁石なら自動）。</summary>
-        void Magnet(Vector3 me)
+        /// <summary>落ちた物を拾う：そば（1.2m）を歩けば拾う。磁石なら 4m から吸い寄せる。</summary>
+        void PickUp(Vector3 me, bool magnet)
         {
             for (int k = 0; k < Len(nuggets); k++)
             {
-                if (!nuggets[k].gameObject.activeSelf) continue;
+                if (!nuggets[k].gameObject.activeSelf || Time.time < nuggetReady[k]) continue;
                 Vector3 d = me + Vector3.up * 0.8f - nuggets[k].position;
-                if (d.magnitude > GadgetMath.MAGNET_RANGE) continue;
-                if (d.magnitude < 0.9f)
+                float dist = d.magnitude;
+                if (dist > (magnet ? GadgetMath.MAGNET_RANGE : 1.2f)) continue;
+                if (dist < 1.2f)
                 {
-                    if (state.AddOre(nuggetOre[k])) { nuggets[k].gameObject.SetActive(false); hud.Message("磁石で拾った：" + PlayerState.OreName(nuggetOre[k]), 1f); }
+                    int left = state.PutBack(nuggetKind[k], nuggetOre[k], nuggetCount[k]);
+                    if (left == nuggetCount[k]) { nuggetReady[k] = Time.time + 2f; continue; }   // 入らない：少し待つ
+                    string n = nuggetOre[k] != 0 ? PlayerState.OreName(nuggetOre[k]) : GadgetMath.ItemName(nuggetKind[k]);
+                    hud.Feed(nuggetOre[k] != 0 ? hud.oreIcons[nuggetOre[k]] : hud.itemIcons[nuggetKind[k]], "+" + (nuggetCount[k] - left) + " " + n);
+                    nuggetCount[k] = left;
+                    if (left == 0) nuggets[k].gameObject.SetActive(false);
                 }
                 else nuggets[k].position += d.normalized * Time.deltaTime * 4f;
             }
-        }
-
-        public bool PickNugget(Vector3 me)
-        {
-            for (int k = 0; k < Len(nuggets); k++)
-            {
-                if (!nuggets[k].gameObject.activeSelf || Vector3.Distance(nuggets[k].position, me) > 2f) continue;
-                if (!state.AddOre(nuggetOre[k])) return false;
-                nuggets[k].gameObject.SetActive(false);
-                return true;
-            }
-            return false;
         }
 
         // ---- 探知機：近くの珍しい鉱石が壁越しに光る ----

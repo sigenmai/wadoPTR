@@ -22,6 +22,7 @@ namespace BlockWorld
         public Transform headLamp;          // 鉱山で頭につけるランプ
         public EnemyManager enemies;
         public GadgetController gadgets;
+        public BackpackView bag;
         public AudioSource caveLoop;        // 鉱山の中の環境音（風・しずく）
         public float baseWalk = 2f, baseRun = 4f;
 
@@ -221,6 +222,7 @@ namespace BlockWorld
                 }
             }
             if (downed) speedMul = 0f;
+            if (bag != null && bag.IsOpen()) speedMul *= 0.5f;   // 開いている間は遅い
             state.ApplySpeed(baseWalk * speedMul, baseRun * speedMul);
             // ランプ：灯り食いに吸われている間・縛り「電池が半分」で暗い
             if (lampLight == null && headLamp != null) lampLight = headLamp.GetComponent<Light>();

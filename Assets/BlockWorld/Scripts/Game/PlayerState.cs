@@ -187,6 +187,72 @@ namespace BlockWorld
                 if (itemKind[i] >= 0 && IsOreKind(itemKind[i])) { BackpackMath.Remove(cells, i); itemKind[i] = -1; itemOre[i] = 0; itemCount[i] = 0; }
         }
 
+        // ---- バックパックを開いたとき（BackpackView）----
+        public int ItemKindOf(int id) { return id >= 0 && id < MAX_ITEMS ? itemKind[id] : -1; }
+        public int ItemOreOf(int id) { return id >= 0 && id < MAX_ITEMS ? itemOre[id] : 0; }
+        public int ItemCountOf(int id) { return id >= 0 && id < MAX_ITEMS ? itemCount[id] : 0; }
+        public int MaxItems() { return MAX_ITEMS; }
+
+        /// <summary>物 id が入っているマスの四角（out4 = x, y, 幅, 高さ）。無ければ false。</summary>
+        public bool ItemRect(int id, int[] out4)
+        {
+            int x0 = 999, y0 = 999, x1 = -1, y1 = -1;
+            for (int i = 0; i < cells.Length; i++)
+            {
+                if (cells[i] != id) continue;
+                int x = i % gridW, y = i / gridW;
+                if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y;
+            }
+            if (x1 < 0) return false;
+            out4[0] = x0; out4[1] = y0; out4[2] = x1 - x0 + 1; out4[3] = y1 - y0 + 1;
+            return true;
+        }
+
+        /// <summary>物 id を (x, y) へ動かせるか（w×h。自分のいたマスは空きとみなす）。</summary>
+        public bool CanMoveTo(int id, int x, int y, int w, int h)
+        {
+            if (x < 0 || y < 0 || x + w > gridW || y + h > gridH) return false;
+            for (int yy = y; yy < y + h; yy++)
+                for (int xx = x; xx < x + w; xx++)
+                {
+                    int c = cells[yy * gridW + xx];
+                    if (c != BackpackMath.EMPTY && c != id) return false;
+                }
+            return true;
+        }
+
+        /// <summary>物 id を (x, y) へ動かす。rotated なら幅と高さを入れ替える。動かせたら true。</summary>
+        public bool MoveItem(int id, int x, int y, bool rotated)
+        {
+            int k = ItemKindOf(id);
+            if (k < 0) return false;
+            int w = BackpackMath.ItemW(k), h = BackpackMath.ItemH(k);
+            if (rotated) { int t = w; w = h; h = t; }
+            if (!CanMoveTo(id, x, y, w, h)) return false;
+            BackpackMath.Remove(cells, id);
+            BackpackMath.Place(cells, gridW, x, y, w, h, id);
+            return true;
+        }
+
+        /// <summary>物 id を取り出す（捨てる）。out3 = 種類, 鉱石, 数。</summary>
+        public bool TakeOut(int id, int[] out3)
+        {
+            int k = ItemKindOf(id);
+            if (k < 0) return false;
+            out3[0] = k; out3[1] = itemOre[id]; out3[2] = itemCount[id];
+            BackpackMath.Remove(cells, id);
+            itemKind[id] = -1; itemOre[id] = 0; itemCount[id] = 0;
+            return true;
+        }
+
+        /// <summary>落ちていた物を戻す（種類・鉱石・数）。全部入れば true（入らなかった分は残り数を返す）。</summary>
+        public int PutBack(int kind, int ore, int count)
+        {
+            int left = count;
+            while (left > 0 && Put(kind, ore)) left--;
+            return left;
+        }
+
         /// <summary>マス目の中身の説明（HUD 用。種類ごとの数）。</summary>
         public string ToolsText()
         {

@@ -21,6 +21,7 @@ namespace BlockWorld
         public Transform highlight;
         public EnemyManager enemies;
         public GadgetController gadgets;
+        public BackpackView bag;               // 開いている間は掘らない
         public AudioSource digSource;          // 掘っているブロックの所で鳴る
         public AudioClip digClip, breakClip;
         float digTick;
@@ -39,6 +40,7 @@ namespace BlockWorld
         public override void InputUse(bool value, UdonInputEventArgs args)
         {
             if (args.handType == HandType.LEFT) return;
+            if (bag != null && bag.IsOpen()) { holding = false; return; }
             holding = value;
             // 押した瞬間：前に敵がいれば叩く（掘るより先）
             if (value && enemies != null && run != null && run.InMine() && !run.IsDowned() && hitCooldown <= 0f)
@@ -56,7 +58,7 @@ namespace BlockWorld
         {
             hitCooldown -= Time.deltaTime;
             VRCPlayerApi lp = Networking.LocalPlayer;
-            if (lp == null || world == null || run == null || !run.InMine() || !world.IsReady() || run.IsDowned())
+            if (lp == null || world == null || run == null || !run.InMine() || !world.IsReady() || run.IsDowned() || (bag != null && bag.IsOpen()))
             {
                 if (highlight != null) highlight.gameObject.SetActive(false);
                 if (hud != null) { hud.progressLine = ""; hud.digProgress = -1f; }

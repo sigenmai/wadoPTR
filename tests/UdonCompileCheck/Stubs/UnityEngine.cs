@@ -116,7 +116,7 @@ namespace UnityEngine
 
     public enum QueryTriggerInteraction { UseGlobal = 0, Ignore = 1, Collide = 2 }
 
-    public enum KeyCode { None = 0, Space = 32, A = 97, D = 100, E = 101, F = 102, Q = 113, R = 114, Delete = 127, Insert = 277, Home = 278, End = 279, PageUp = 280, PageDown = 281, LeftShift = 304, RightShift = 303 }
+    public enum KeyCode { None = 0, Space = 32, A = 97, D = 100, E = 101, F = 102, Q = 113, R = 114, Tab = 9, Delete = 127, Insert = 277, Home = 278, End = 279, PageUp = 280, PageDown = 281, LeftShift = 304, RightShift = 303 }
 
     public partial class Object
     {
@@ -251,6 +251,7 @@ namespace UnityEngine
     public partial class Material : Object
     {
         public void SetFloat(string name, float value) { }
+        public Color color { get; set; }
     }
 
     public partial class Texture : Object

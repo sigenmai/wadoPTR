@@ -106,6 +106,92 @@ namespace BlockWorld.EditorTools
             AssetDatabase.SaveAssets();
         }
 
+        // ---- 開いたバックパック（BackpackView）----
+        public static BackpackView BuildBag(Transform game, PlayerState state, RunController run, GadgetController gadgets, Hud hud,
+                                            System.Func<Transform, string, Vector3, float, TMPro.TextMeshPro> text, System.Func<string, AudioClip> clip)
+        {
+            const float CELL = 0.07f;
+            var holder = new GameObject("BackpackView"); holder.transform.SetParent(game, false);
+            var view = UdonSharpEditor.UdonSharpUndo.AddComponent<BackpackView>(holder);
+            view.state = state; view.run = run; view.gadgets = gadgets; view.hud = hud; view.cell = CELL;
+            var root = new GameObject("OpenBag").transform; root.SetParent(holder.transform, false);
+            view.root = root;
+            // 後ろに置いたバックパック（大きく）と、横のモジュール
+            var model = WorkshopBuilder.Prop(root, "worn_backpack", "BagModel");
+            model.transform.localPosition = new Vector3(0f, 0.02f, 0.14f); model.transform.localScale = Vector3.one * 2.6f;
+            view.modR = new GameObject[10]; view.modL = new GameObject[10];
+            for (int m = 0; m < 10; m++)
+            {
+                var r = WorkshopBuilder.Prop(model.transform, GadgetMath.ModuleModel(m), "R" + m); r.transform.localPosition = new Vector3(8f / 16f, 0f, 0f); r.SetActive(m == 0); view.modR[m] = r;
+                var l = WorkshopBuilder.Prop(model.transform, GadgetMath.ModuleModel(m), "L" + m); l.transform.localPosition = new Vector3(-8f / 16f, 0f, 0f); l.transform.localScale = new Vector3(-1f, 1f, 1f); l.SetActive(m == 0); view.modL[m] = l;
+            }
+            // 板（いちばん大きいマス目 8×8 が入る木の板）
+            var bg = Quad(root, "Board", "plate_board", 0.002f);
+            float bs = (8 * CELL + 0.06f) / (64 * data.px); bg.localScale = new Vector3(bs, bs, 1f); bg.localPosition = new Vector3(0f, 0f, 0.006f);
+            var board = new GameObject("Grid").transform; board.SetParent(root, false); view.board = board;
+            float slotScale = CELL / (28 * data.px) * 0.98f, iconScale = CELL * 0.8f / (16 * data.px);
+            view.cellQuads = new Transform[64]; view.cellRenderers = new Renderer[64];
+            for (int i = 0; i < 64; i++)
+            {
+                var q = Quad(board, "Cell" + i, "slot", 0.002f); q.localScale = Vector3.one * slotScale;
+                view.cellQuads[i] = q; view.cellRenderers[i] = q.GetComponent<MeshRenderer>();
+                q.gameObject.SetActive(false);
+            }
+            view.tiles = new Transform[48]; view.tileIcons = new MeshFilter[48]; view.tileCounts = new TMPro.TextMeshPro[48]; view.tileBacks = new Transform[48];
+            float backScale = CELL * 0.96f / (16 * data.px);
+            view.iconBase = Vector3.one * iconScale; view.backBase = new Vector3(backScale, backScale, 1f);
+            for (int i = 0; i < 48; i++)
+            {
+                var t = new GameObject("Tile" + i).transform; t.SetParent(board, false);
+                var back = Quad(t, "Back", "tile", 0.001f); back.localScale = new Vector3(backScale, backScale, 1f); view.tileBacks[i] = back;
+                var ic = Quad(t, "Icon", "ore_11", 0f); ic.localScale = Vector3.one * iconScale;
+                var cnt = text(t, "Count", Vector3.zero, 0.3f);
+                cnt.transform.SetParent(t, false); cnt.transform.localPosition = new Vector3(CELL * 0.28f, -CELL * 0.3f, -0.003f); cnt.transform.localRotation = Quaternion.identity;
+                cnt.rectTransform.sizeDelta = new Vector2(CELL, 0.04f); cnt.alignment = TMPro.TextAlignmentOptions.Right; cnt.fontStyle = TMPro.FontStyles.Bold;
+                if (textMat != null) cnt.fontSharedMaterial = textMat;
+                view.tiles[i] = t; view.tileIcons[i] = ic.GetComponent<MeshFilter>(); view.tileCounts[i] = cnt;
+                t.gameObject.SetActive(false);
+            }
+            var cur = new GameObject("Cursor").transform; cur.SetParent(board, false); view.cursor = cur;
+            var cq = Quad(cur, "Frame", "slot_sel", -0.002f); cq.localScale = Vector3.one * (CELL / (28 * data.px));
+            view.cursorRenderer = cq.GetComponent<MeshRenderer>();
+            var held = new GameObject("Held").transform; held.SetParent(root, false); view.held = held;
+            var hq = Quad(held, "Icon", "ore_11", 0f); hq.localScale = Vector3.one * iconScale * 1.1f; view.heldIcon = hq.GetComponent<MeshFilter>();
+            held.gameObject.SetActive(false);
+            // 文字（板の上と下）
+            view.titleText = text(root, "Title", Vector3.zero, 0.42f);
+            view.titleText.transform.SetParent(root, false); view.titleText.transform.localPosition = new Vector3(0f, 4 * CELL + 0.06f, -0.004f); view.titleText.transform.localRotation = Quaternion.identity;
+            view.titleText.rectTransform.sizeDelta = new Vector2(0.8f, 0.06f); view.titleText.fontStyle = TMPro.FontStyles.Bold;
+            view.helpText = text(root, "Help", Vector3.zero, 0.26f);
+            view.helpText.transform.SetParent(root, false); view.helpText.transform.localPosition = new Vector3(0f, -4 * CELL - 0.05f, -0.004f); view.helpText.transform.localRotation = Quaternion.identity;
+            view.helpText.rectTransform.sizeDelta = new Vector2(0.9f, 0.05f);
+            if (textMat != null) { view.titleText.fontSharedMaterial = textMat; view.helpText.fontSharedMaterial = textMat; }
+            // VR の右手の光線
+            var laser = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            laser.name = "BagLaser"; Object.DestroyImmediate(laser.GetComponent<BoxCollider>());
+            laser.transform.SetParent(holder.transform, false);
+            var lm = new Material(Shader.Find("BlockWorld/HudSprite")); lm.mainTexture = Texture2D.whiteTexture; lm.color = new Color(0.5f, 0.9f, 1f, 0.7f);
+            AssetDatabase.CreateAsset(lm, MAT + "/BagLaser.mat");
+            laser.GetComponent<MeshRenderer>().sharedMaterial = lm; laser.SetActive(false);
+            view.laser = laser.transform;
+            // 音
+            var sfx = new GameObject("Sound").AddComponent<AudioSource>(); sfx.transform.SetParent(root, false); sfx.playOnAwake = false; sfx.spatialBlend = 0f; sfx.volume = 0.7f;
+            view.sfx = sfx; view.pickClip = clip("click"); view.placeClip = clip("dig_hit"); view.dropClip = clip("whoosh"); view.openClip = clip("chest_open");
+            root.gameObject.SetActive(false);
+            UdonSharpEditor.UdonSharpEditorUtility.CopyProxyToUdon(view); EditorUtility.SetDirty(view);
+            return view;
+        }
+
+        static Transform Quad(Transform parent, string name, string sprite, float z)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = new Vector3(0f, 0f, z);
+            go.AddComponent<MeshFilter>().sharedMesh = SpriteMesh(sprite, false);
+            var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = spriteMat; r.shadowCastingMode = ShadowCastingMode.Off;
+            return go.transform;
+        }
+
         static bool Has(string name) { return System.Array.IndexOf(data.spriteNames, name) >= 0; }
 
         static int[] Rect(string name)

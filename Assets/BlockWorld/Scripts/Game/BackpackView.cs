@@ -1,0 +1,272 @@
+using UdonSharp;
+using UnityEngine;
+using VRC.SDKBase;
+using VRC.Udon.Common;
+
+namespace BlockWorld
+{
+    /// <summary>
+    /// バックパックを開く（設計書「5.」：鉱山の中でも開いて並べ替え・捨てる）。HUD ではなく、目の前に下ろした物として出す。
+    ///   開く・閉じる：VR は左手を肩の後ろへ回してグリップ、デスクトップは Tab（離れすぎても閉じる）
+    ///   選ぶ・置く：VR は右手の光線＋引き金、デスクトップは見ている所＋クリック
+    ///   回す：VR は右手のグリップ、デスクトップは R
+    ///   捨てる：持ったまま板の外で置く（鉱山の中だけ。足もとに落ち、あとで拾える）
+    ///   開いている間は歩きが遅い（ヌシから逃げながらの整理は危ない）
+    /// </summary>
+    [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
+    public class BackpackView : UdonSharpBehaviour
+    {
+        public PlayerState state;
+        public RunController run;
+        public GadgetController gadgets;
+        public Hud hud;
+
+        [Header("見た目（HudBuilder が作る）")]
+        public Transform root;              // 開いたバックパック（目の前に置く）
+        public Transform board;             // マス目の板（マスの原点 = 左上）
+        public Transform[] cellQuads;       // マス（最大 64）
+        public Renderer[] cellRenderers;
+        public Transform[] tiles;           // 物（最大 64）
+        public MeshFilter[] tileIcons;
+        public Transform[] tileBacks;       // 物の下地（占めているマス全体）
+        public TMPro.TextMeshPro[] tileCounts;
+        public Transform cursor;            // 置こうとしている所（緑 = 置ける・赤 = 置けない）
+        public Renderer cursorRenderer;
+        public Transform held;              // 持っている物（光線の先について来る）
+        public MeshFilter heldIcon;
+        public Transform laser;             // VR の右手の光線
+        public TMPro.TextMeshPro titleText, helpText;
+        public GameObject[] modR, modL;     // 横のモジュールの見た目（番号ごと、0 = ふた）
+        public AudioSource sfx;
+        public AudioClip pickClip, placeClip, dropClip, openClip;
+        public float cell = 0.07f;          // 1 マスの大きさ（m）
+        public Vector3 iconBase = Vector3.one, backBase = Vector3.one;   // 1 マスのときのアイコンと下地の大きさ
+
+        bool open;
+        int heldId = -1; bool heldRot;
+        int hoverX = -1, hoverY = -1; bool onBoard;
+        float refresh;
+        int[] r4 = new int[4];
+        int[] out3 = new int[3];
+        Color ok = new Color(0.45f, 1f, 0.5f, 0.55f), bad = new Color(1f, 0.3f, 0.25f, 0.55f), blockedCol = new Color(0.4f, 0.1f, 0.1f, 1f), freeCol = Color.white;
+
+        public bool IsOpen() { return open; }
+
+        /// <summary>VR で左手が肩の後ろにあるか（グリップで開く合図）。</summary>
+        public bool ReachingBack()
+        {
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp == null || !lp.IsUserInVR()) return false;
+            VRCPlayerApi.TrackingData head = lp.GetTrackingData(VRCPlayerApi.TrackingDataType.Head);
+            VRCPlayerApi.TrackingData hand = lp.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand);
+            Vector3 d = hand.position - head.position;
+            Vector3 f = head.rotation * Vector3.forward; f.y = 0f; f = f.normalized;
+            return Vector3.Dot(d, f) < -0.02f && d.y > -0.45f;
+        }
+
+        public override void InputGrab(bool value, UdonInputEventArgs args)
+        {
+            if (!value) return;
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp == null || !lp.IsUserInVR()) return;
+            if (args.handType == HandType.LEFT && (open || ReachingBack())) { Toggle(); return; }
+            if (args.handType == HandType.RIGHT && open) Rotate();
+        }
+
+        public override void InputUse(bool value, UdonInputEventArgs args)
+        {
+            if (!value || !open) return;
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp == null) return;
+            if (lp.IsUserInVR() && args.handType != HandType.RIGHT) return;
+            Click();
+        }
+
+        public void Toggle()
+        {
+            if (state == null) return;
+            open = !open;
+            heldId = -1;
+            root.gameObject.SetActive(open);
+            if (open)
+            {
+                // 胸の前 0.55m、少し下に、こちらへ傾けて置く
+                VRCPlayerApi lp = Networking.LocalPlayer;
+                VRCPlayerApi.TrackingData h = lp.GetTrackingData(VRCPlayerApi.TrackingDataType.Head);
+                Vector3 f = h.rotation * Vector3.forward; f.y = 0f; f = f.normalized;
+                root.position = h.position + f * 0.55f + Vector3.down * 0.35f;
+                root.rotation = Quaternion.LookRotation(f, Vector3.up) * Quaternion.Euler(35f, 0f, 0f);
+                if (sfx != null && openClip != null) sfx.PlayOneShot(openClip);
+                refresh = 0f;
+            }
+            if (laser != null) laser.gameObject.SetActive(false);
+        }
+
+        void Rotate()
+        {
+            if (heldId < 0) return;
+            heldRot = !heldRot;
+            if (sfx != null && pickClip != null) sfx.PlayOneShot(pickClip);
+        }
+
+        void Click()
+        {
+            if (heldId < 0)
+            {
+                if (!onBoard) return;
+                int id = state.cells[hoverY * state.gridW + hoverX];
+                if (id < 0) return;
+                heldId = id;
+                state.ItemRect(id, r4);
+                heldRot = r4[2] != BackpackMath.ItemW(state.ItemKindOf(id)) || r4[3] != BackpackMath.ItemH(state.ItemKindOf(id));
+                if (sfx != null && pickClip != null) sfx.PlayOneShot(pickClip);
+                return;
+            }
+            if (onBoard)
+            {
+                int w = HeldW(), h = HeldH();
+                int x = hoverX - (w - 1) / 2, y = hoverY - (h - 1) / 2;
+                if (state.MoveItem(heldId, x, y, heldRot))
+                {
+                    heldId = -1;
+                    if (sfx != null && placeClip != null) sfx.PlayOneShot(placeClip);
+                    refresh = 0f;
+                }
+                return;
+            }
+            // 板の外：捨てる
+            if (run == null || !run.InMine()) { hud.Message("拠点では捨てられない（売るか、預けるか、棚へ戻す）", 2f); return; }
+            if (state.TakeOut(heldId, out3))
+            {
+                VRCPlayerApi lp = Networking.LocalPlayer;
+                Vector3 at = lp.GetPosition() + lp.GetRotation() * new Vector3(0f, 0.3f, 0.7f);
+                if (gadgets != null) gadgets.DropStack(out3[0], out3[1], out3[2], at);
+                if (sfx != null && dropClip != null) sfx.PlayOneShot(dropClip);
+            }
+            heldId = -1; refresh = 0f;
+        }
+
+        // 持っている物の幅と高さ（回していれば入れ替え）
+        int HeldW() { int k = state.ItemKindOf(heldId); return heldRot ? BackpackMath.ItemH(k) : BackpackMath.ItemW(k); }
+        int HeldH() { int k = state.ItemKindOf(heldId); return heldRot ? BackpackMath.ItemW(k) : BackpackMath.ItemH(k); }
+
+        void Update()
+        {
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp == null || state == null || root == null) return;
+            bool vr = lp.IsUserInVR();
+            if (!vr && Input.GetKeyDown(KeyCode.Tab)) Toggle();
+            if (!open) return;
+            if (!vr && Input.GetKeyDown(KeyCode.R)) Rotate();
+            if (Vector3.Distance(lp.GetPosition(), root.position) > 2.2f) { Toggle(); return; }   // 離れたら閉じる
+
+            // 光線（VR は右手、デスクトップは頭）と板の面の交わり
+            VRCPlayerApi.TrackingData td = lp.GetTrackingData(vr ? VRCPlayerApi.TrackingDataType.RightHand : VRCPlayerApi.TrackingDataType.Head);
+            Vector3 dir = td.rotation * (vr ? new Vector3(0f, -0.6f, 1f).normalized : Vector3.forward);
+            Vector3 n = board.forward, o = board.position;
+            float den = Vector3.Dot(dir, n);
+            onBoard = false; hoverX = -1; hoverY = -1;
+            Vector3 hit = td.position + dir * 1.5f;
+            if (Mathf.Abs(den) > 1e-4f)
+            {
+                float t = Vector3.Dot(o - td.position, n) / den;
+                if (t > 0f && t < 3f)
+                {
+                    hit = td.position + dir * t;
+                    Vector3 l = board.InverseTransformPoint(hit);
+                    int cx = Mathf.FloorToInt(l.x / cell), cy = Mathf.FloorToInt(-l.y / cell);
+                    if (cx >= 0 && cy >= 0 && cx < state.gridW && cy < state.gridH) { onBoard = true; hoverX = cx; hoverY = cy; }
+                }
+            }
+            if (laser != null)
+            {
+                laser.gameObject.SetActive(vr);
+                if (vr)
+                {
+                    Vector3 d = hit - td.position;
+                    laser.position = td.position + d * 0.5f;
+                    laser.rotation = Quaternion.LookRotation(d);
+                    laser.localScale = new Vector3(0.004f, 0.004f, d.magnitude);
+                }
+            }
+
+            refresh -= Time.deltaTime;
+            if (refresh <= 0f) { refresh = 0.1f; Layout(); }
+
+            // 置こうとしている所
+            if (cursor != null)
+            {
+                int w = heldId >= 0 ? HeldW() : 1, h = heldId >= 0 ? HeldH() : 1;
+                cursor.gameObject.SetActive(onBoard);
+                if (onBoard)
+                {
+                    int x = heldId >= 0 ? hoverX - (w - 1) / 2 : hoverX, y = heldId >= 0 ? hoverY - (h - 1) / 2 : hoverY;
+                    cursor.localPosition = new Vector3((x + w * 0.5f) * cell, -(y + h * 0.5f) * cell, -0.004f);
+                    cursor.localScale = new Vector3(w, h, 1f);
+                    if (cursorRenderer != null) cursorRenderer.material.color = heldId < 0 || state.CanMoveTo(heldId, x, y, w, h) ? ok : bad;
+                }
+            }
+            if (held != null)
+            {
+                held.gameObject.SetActive(heldId >= 0);
+                if (heldId >= 0)
+                {
+                    held.position = hit - board.forward * 0.03f;
+                    held.rotation = board.rotation * Quaternion.Euler(0f, 0f, heldRot ? 90f : 0f);
+                }
+            }
+            if (helpText != null)
+                helpText.text = heldId >= 0
+                    ? (vr ? "引き金：置く　右グリップ：回す　板の外で引き金：捨てる" : "クリック：置く　R：回す　板の外でクリック：捨てる")
+                    : (vr ? "引き金：つかむ　左手を肩の後ろでグリップ：閉じる" : "クリック：つかむ　Tab：閉じる");
+        }
+
+        /// <summary>マスと物を並べ直す。</summary>
+        void Layout()
+        {
+            int W = state.gridW, H = state.gridH;
+            for (int i = 0; i < cellQuads.Length; i++)
+            {
+                bool on = i < W * H;
+                cellQuads[i].gameObject.SetActive(on);
+                if (!on) continue;
+                cellQuads[i].localPosition = new Vector3(((i % W) + 0.5f) * cell, -((i / W) + 0.5f) * cell, 0.002f);
+                if (cellRenderers != null && i < cellRenderers.Length) cellRenderers[i].material.color = state.cells[i] == -2 ? blockedCol : freeCol;
+            }
+            int used = 0;
+            for (int id = 0; id < state.MaxItems() && used < tiles.Length; id++)
+            {
+                int k = state.ItemKindOf(id);
+                if (k < 0 || !state.ItemRect(id, r4)) continue;
+                Transform t = tiles[used];
+                t.gameObject.SetActive(true);
+                t.localPosition = new Vector3((r4[0] + r4[2] * 0.5f) * cell, -(r4[1] + r4[3] * 0.5f) * cell, -0.001f);
+                float s = Mathf.Min(r4[2], r4[3]);
+                tileIcons[used].transform.localScale = iconBase * s;
+                if (tileBacks != null && used < tileBacks.Length) tileBacks[used].localScale = new Vector3(backBase.x * r4[2], backBase.y * r4[3], 1f);
+                int ore = state.ItemOreOf(id);
+                Mesh m = ore != 0 && hud.oreIcons != null ? hud.oreIcons[ore] : hud.itemIcons != null && k < hud.itemIcons.Length ? hud.itemIcons[k] : null;
+                tileIcons[used].sharedMesh = m;
+                int c = state.ItemCountOf(id);
+                tileCounts[used].text = c > 1 ? "" + c : "";
+                // 持っている物は薄く
+                tileIcons[used].gameObject.SetActive(id != heldId);
+                if (id == heldId && heldIcon != null) heldIcon.sharedMesh = m;
+                used++;
+            }
+            for (int i = used; i < tiles.Length; i++) tiles[i].gameObject.SetActive(false);
+            board.localPosition = new Vector3(-W * cell * 0.5f, H * cell * 0.5f, 0f);
+            if (titleText != null)
+            {
+                int pct = Mathf.RoundToInt((1f - BackpackMath.SpeedFactor(state.UsedCells(), state.TotalCells(), state.HasModule(BackpackMath.MOD_LIGHT_FRAME))) * 100f);
+                titleText.text = "バックパック  " + state.UsedCells() + " / " + state.TotalCells() + " マス" + (pct > 0 ? "   <size=80%><color=#ffb04a>重さ：足 −" + pct + "%</color></size>" : "");
+            }
+            int slots = BackpackMath.ModuleSlots(state.packLevel);
+            for (int m = 0; m < 10; m++)
+            {
+                if (modR != null && m < modR.Length && modR[m] != null) modR[m].SetActive(m == (slots >= 1 ? state.modR : 0));
+                if (modL != null && m < modL.Length && modL[m] != null) modL[m].SetActive(m == (slots >= 2 ? state.modL : 0));
+            }
+        }
+    }
+}

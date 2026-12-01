@@ -20,7 +20,7 @@ namespace BlockWorld.EditorTools
         static readonly Vector3 MOD_RACK = new Vector3(7.0f, 16f, 33.0f);
         static readonly Vector3 TABLE = new Vector3(9.8f, 16f, 33.0f);
 
-        static GameObject Prop(Transform parent, string model, string name)
+        public static GameObject Prop(Transform parent, string model, string name)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);

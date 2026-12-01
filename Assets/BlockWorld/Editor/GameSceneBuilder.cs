@@ -152,6 +152,10 @@ namespace BlockWorld.EditorTools
             foreach (var lc in chests) lc.openSound = Audio(lc.transform, "chest_open", false, 1f, 0.8f);
             UdonSharpEditorUtility.CopyProxyToUdon(gadgets); EditorUtility.SetDirty(gadgets);
             var wear = WorkshopBuilder.BuildWear(game.transform, state);
+            // バックパックを開く（目の前に下ろしてマス目を並べ替える）
+            var bag = HudBuilder.BuildBag(game.transform, state, run, gadgets, hud, (p, n, lp, size) => Text(p, n, lp, size), Clip);
+            run.bag = bag; miner.bag = bag; gadgets.bag = bag;
+            UdonSharpEditorUtility.CopyProxyToUdon(gadgets); EditorUtility.SetDirty(gadgets);
             WorkshopBuilder.BuildWorkshop(lobby.transform, game.transform, state, hud, wear, (p, n, wp, size) =>
             {
                 var t = Text(p, n, Vector3.zero, size); t.transform.position = wp; return t;
