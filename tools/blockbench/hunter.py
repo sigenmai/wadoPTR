@@ -184,7 +184,8 @@ def hunter():
                   E.cube('knuckle_' + side, (el[0] - 7.5, el[1] - 23, el[2] - 8), (el[0] + 7.5, el[1] - 19, el[2] - 6.5), 'skin_dark')]
         for k, dx in enumerate((-5, -1.5, 2, 5.5)):
             parts.append(E.cube('nail%d_%s' % (k, side), (el[0] + dx - 1, el[1] - 28, el[2] - 8), (el[0] + dx + 1, el[1] - 25, el[2] - 6), 'bone'))
-        parts += extra_fn(E, el)
+        gname, gpiv, gparts = extra_fn(E, el)
+        parts.append(G(gname, tuple(E.point(gpiv)), gparts))   # 持ち物は別の節（手首で振る・振り子で揺れる）
         return G('arm_' + side, tuple(sh), parts)
 
     def harpoon(E, el):
@@ -202,7 +203,7 @@ def hunter():
                S.cube('grip1', (g[0] - 2, g[1] + 28, g[2] - 2), (g[0] + 2, g[1] + 31, g[2] + 2), 'leather'),
                S.cube('grip2', (g[0] - 2, g[1] + 46, g[2] - 2), (g[0] + 2, g[1] + 49, g[2] + 2), 'leather')]
         out += chain_line(S, 'wrap', (g[0] + 2, g[1] + 34, g[2]), (g[0] + 2, g[1] + 44, g[2]), 4)
-        return out
+        return 'harpoon', g, out
 
     def lantern(E, el):
         g = (el[0], el[1] - 28, el[2] - 2)
@@ -213,7 +214,7 @@ def hunter():
                 E.cube('lanframe1', (L[0] - 3, L[1] - 7, L[2] - 3), (L[0] - 2, L[1] - 2, L[2] - 2), 'iron'),
                 E.cube('lanframe2', (L[0] + 2, L[1] - 7, L[2] + 2), (L[0] + 3, L[1] - 2, L[2] + 3), 'iron'),
                 E.cube('lanbase', (L[0] - 3, L[1] - 8, L[2] - 3), (L[0] + 3, L[1] - 7, L[2] + 3), 'iron')]
-        return out
+        return 'lantern', g, out
 
     arm_r = arm('r', 1, (32, 0, 16), (38, 0, 0), harpoon)
     arm_l = arm('l', -1, (14, 0, -20), (6, 0, 0), lantern)

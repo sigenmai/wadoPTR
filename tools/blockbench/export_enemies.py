@@ -1,8 +1,10 @@
-"""敵のモデルを Unity 用に書き出す（部品ごとのメッシュ。動きは U# の EnemyManager がつける）。
+"""敵のモデルを Unity 用に書き出す（部品ごとのメッシュと、アニメーションのキー）。
 
 python3 tools/blockbench/export_enemies.py Assets/BlockWorld/Models/Enemies
   enemies.json … JsonUtility で読める形 {"enemies":[{name, texture, emission, groups:[{name, parent, pivot, v, n, uv, t}]}]}
   pivot はブロック単位の絶対位置、v はその部品の pivot からの位置（ブロック単位）。テクスチャは gen_enemies.py と同じ種で同じ物。
+  clips … anims.py のクリップを 1 秒 15 コマで：{name, length, loop, hit, stride, curves:[{path（体の下の節の道）, kind 0 回転(度)・1 位置のずれ(ブロック), t, v(x,y,z…)}]}
+  EnemyBuilder が AnimationClip と AnimatorController にする。
 """
 import json, os, sys
 import numpy as np
@@ -10,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'props'))
 from enemy_lib import Cube, Group, all_cubes, build_texture, box_faces, face_geo
 from gen_enemies import ENEMIES
+from anims import CLIPS, CLIP_NAMES, sample
 
 
 def cube_quads(c, W, H, pivot):
@@ -61,7 +64,19 @@ def main():
             glow = [round(v / 16, 4) for v in gp]
         else:
             glow = [0, 1.2, 0]
-        data.append({'name': key, 'title': jp, 'texture': key + '.png', 'emission': key + '_emission.png', 'glow': glow, 'groups': groups})
+        paths = {}
+        for g in groups:
+            paths[g['name']] = '' if g['parent'] < 0 else (paths[groups[g['parent']]['name']] + '/' + g['name']).lstrip('/')
+        clips = []
+        for cn in CLIP_NAMES:
+            c = CLIPS[key].get(cn)
+            if c is None: continue
+            curves = []
+            for bone, kind, ts, vs in sample(c):
+                assert bone in paths, key + ': 節が無い ' + bone
+                curves.append({'path': paths[bone], 'kind': 0 if kind == 'rot' else 1, 't': ts, 'v': vs})
+            clips.append({'name': cn, 'length': c['length'], 'loop': 1 if c['loop'] else 0, 'hit': c['hit'], 'stride': c['stride'], 'curves': curves})
+        data.append({'name': key, 'title': jp, 'texture': key + '.png', 'emission': key + '_emission.png', 'glow': glow, 'groups': groups, 'clips': clips})
         print(key, len(groups), 'groups', sum(len(g['t']) // 6 for g in groups), 'quads')
     json.dump({'enemies': data}, open(os.path.join(out, 'enemies.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 

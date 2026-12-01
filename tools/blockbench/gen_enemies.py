@@ -417,6 +417,7 @@ def crystal_guardian():
 
 
 from hunter import hunter as hunter2
+from anims import CLIPS, CLIP_NAMES, to_bbmodel
 
 ENEMIES = [
     ('nushi', '坑道のハンター', hunter2, 101),
@@ -433,7 +434,8 @@ def main():
     os.makedirs(out, exist_ok=True); os.makedirs(prev, exist_ok=True)
     shots = []
     for key, jp, fn, seed in ENEMIES:
-        root, anims = fn()
+        root, _ = fn()
+        anims = [to_bbmodel(CLIPS[key][cn], cn) for cn in CLIP_NAMES if cn in CLIPS[key]]   # 本番の動き（anims.py）
         cubes = list(all_cubes(root))
         names = [c.name for c in cubes]
         assert len(names) == len(set(names)), key + ': 立方体の名前が重なっている'

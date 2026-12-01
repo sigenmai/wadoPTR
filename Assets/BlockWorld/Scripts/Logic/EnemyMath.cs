@@ -16,7 +16,74 @@ namespace BlockWorld
         public const int SLOTS = MAX_NORMAL + 1;        // 0 番はハンター
 
         // 状態
-        public const int S_NONE = 0, S_WANDER = 1, S_CHASE = 2, S_ATTACK = 3, S_DEAD = 4, S_NOTICE = 5;
+        public const int S_NONE = 0, S_WANDER = 1, S_CHASE = 2, S_ATTACK = 3, S_DEAD = 4, S_NOTICE = 5, S_HIT = 6, S_STAGGER = 7;
+
+        // アニメーションのクリップ（tools/blockbench/anims.py の CLIP_NAMES と同じ順）
+        public const int A_IDLE = 0, A_WALK = 1, A_RUN = 2, A_ATTACK = 3, A_HIT = 4, A_DEATH = 5, A_NOTICE = 6, A_STAGGER = 7;
+        public const int CLIPS = 8;
+
+        public static string ClipName(int c)
+        {
+            switch (c) { case A_WALK: return "walk"; case A_RUN: return "run"; case A_ATTACK: return "attack"; case A_HIT: return "hit"; case A_DEATH: return "death"; case A_NOTICE: return "notice"; case A_STAGGER: return "stagger"; }
+            return "idle";
+        }
+
+        /// <summary>状態と動く速さ（ブロック/秒）から、くり返すクリップ（待機・歩く・走る）。走るのは追っているときだけ。</summary>
+        public static int LoopClip(int state, float speed)
+        {
+            if (speed < 0.25f) return A_IDLE;
+            return state == S_CHASE && speed > 1.2f ? A_RUN : A_WALK;
+        }
+
+        /// <summary>足が滑らない再生の速さ：1 周で stride ブロック進むクリップを、speed で動くときの倍率（0.5〜2.5）。</summary>
+        public static float PlayRate(float speed, float length, float stride)
+        {
+            if (stride <= 0f || length <= 0f) return 1f;
+            float r = speed * length / stride;
+            return r < 0.5f ? 0.5f : r > 2.5f ? 2.5f : r;
+        }
+
+        /// <summary>状態に入ったときに 1 回だけ流すクリップ（-1 = 無し）。</summary>
+        public static int OneShotClip(int state)
+        {
+            switch (state) { case S_ATTACK: return A_ATTACK; case S_HIT: return A_HIT; case S_DEAD: return A_DEATH; case S_NOTICE: return A_NOTICE; case S_STAGGER: return A_STAGGER; }
+            return -1;
+        }
+
+        /// <summary>攻撃を始める距離（持ち主が決める）。一撃は溜めのあとなので、離れれば避けられる。</summary>
+        public static float AttackStartRange(int t) { return t == NUSHI ? 2.8f : t == GUARDIAN ? 2.0f : t == SLUG ? 1.3f : 1.6f; }
+
+        /// <summary>今の EnemyManager が使う当たりの距離（溜めのある攻撃に切り替えるまで）。</summary>
+        public static float AttackRange(int t) { return t == NUSHI ? 1.6f : t == GUARDIAN ? 2.0f : 1.3f; }
+
+        /// <summary>一撃が届く距離（踏み込み・飛びかかり・銛の長さの分だけ始める距離より長い）。</summary>
+        public static float HitRange(int t) { return t == NUSHI ? 3.6f : t == GUARDIAN ? 2.6f : t == SLUG ? 1.8f : 2.1f; }
+
+        /// <summary>一撃が届く前の向きの広さ（向きと相手への方向の内積の下限）。ハンターの銛は広く薙ぐ。</summary>
+        public static float HitArc(int t) { return t == NUSHI ? 0.2f : t == GUARDIAN ? 0.3f : 0.45f; }
+
+        /// <summary>yaw（度）の敵の前（モデルの前は -z）。</summary>
+        public static Vector3 Forward(float yawDeg)
+        {
+            float r = yawDeg * Mathf.Deg2Rad;
+            return new Vector3(-Mathf.Sin(r), 0f, -Mathf.Cos(r));
+        }
+
+        /// <summary>一撃の瞬間に、敵（位置 e・向き yaw）の前の届く所に p がいるか（ブロック単位）。上下は 2.2 まで。</summary>
+        public static bool InStrike(int t, Vector3 e, float yawDeg, Vector3 p)
+        {
+            if (Mathf.Abs(p.y - e.y) > (t == NUSHI ? 3.2f : 2.2f)) return false;
+            Vector3 d = new Vector3(p.x - e.x, 0f, p.z - e.z);
+            float dist = d.magnitude;
+            if (dist > HitRange(t)) return false;
+            if (dist < 0.6f) return true;   // 足元
+            return Vector3.Dot(Forward(yawDeg), d / dist) >= HitArc(t);
+        }
+
+        /// <summary>のけぞる時間（普通の敵が叩かれたとき。その間は動かない）。</summary>
+        public const float HIT_STUN = 0.35f;
+        /// <summary>ハンターが吼えて止まる時間（気づいてから追い始めるまで）。</summary>
+        public const float NOTICE_SECONDS = 1.7f;
 
         public static string ModelName(int t)
         {
@@ -44,7 +111,6 @@ namespace BlockWorld
             return 0f;
         }
 
-        public static float AttackRange(int t) { return t == NUSHI ? 1.6f : t == GUARDIAN ? 2.0f : 1.3f; }
         public static float AttackCooldown(int t) { return t == GUARDIAN ? 2.0f : t == SLUG ? 1.6f : 1.2f; }
 
         /// <summary>歩き回る速さと追う速さ（m/秒）。プレイヤーは歩き 2、走り 4。</summary>
