@@ -187,7 +187,8 @@ namespace BlockWorld.EditorTools
             // ---- 鉱山の入口の帰りのトロッコ ----
             var back = new GameObject("ReturnCart");
             back.transform.SetParent(mineRoot.transform, false);
-            back.transform.localPosition = entryLocal + new Vector3(0f, 0f, 3.2f);
+            back.transform.localPosition = entryLocal + new Vector3(-3.0f, 0f, 1.0f);   // 部屋の横（+z の出口は大階段の入口なのでふさがない）
+            back.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
             MeshFromProp(back, "minecart_gold");
             back.AddComponent<BoxCollider>().size = new Vector3(1.2f, 1.2f, 1.6f);
             var rc = UdonSharpUndo.AddComponent<ShopCounter>(back);
