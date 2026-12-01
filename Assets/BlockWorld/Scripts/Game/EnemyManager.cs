@@ -96,7 +96,7 @@ namespace BlockWorld
         {
             Ensure();
             spawnedSeed = world.currentSeed;
-            for (int i = 0; i < EnemyMath.SLOTS; i++) { info[i] = -1; target[i] = -1; if (view[i] >= 0 && bodies[view[i]] != null) bodies[view[i]].gameObject.SetActive(false); view[i] = -1; }
+            for (int i = 0; i < EnemyMath.SLOTS; i++) { info[i] = -1; target[i] = -1; windup[i] = 0f; cd[i] = 0f; if (view[i] >= 0 && bodies[view[i]] != null) bodies[view[i]].gameObject.SetActive(false); view[i] = -1; }
             bool more = false;   // 縛り「敵が 1.5 倍」（RunController が決める）
             if (run != null) more = run.MoreEnemies();
             int n = EnemyMath.PlanSpawns(world.Blocks(), world.currentSeed, Rank(), more, world.Centers(), plan);
@@ -231,7 +231,7 @@ namespace BlockWorld
             {
                 if (info[i] < 0 || view[i] < 0) continue;
                 int t = TypeOf(info[i]), st = StateOf(info[i]);
-                if (st == EnemyMath.S_DEAD) continue;
+                if (st == EnemyMath.S_DEAD) { windup[i] = 0f; continue; }   // 溜めの途中で倒れたら取り消す
                 Vector3 w = world.mineRoot.TransformPoint(shown[i]);
                 float d = Vector3.Distance(new Vector3(w.x, 0f, w.z), new Vector3(me.x, 0f, me.z));
                 float dy = Mathf.Abs(w.y - me.y);
@@ -453,6 +453,7 @@ namespace BlockWorld
                 {
                     float forget = EnemyMath.NushiForgetSeconds(rank);
                     if (st == EnemyMath.S_CHASE && (tp == null || Time.time - lastHeard[i] > forget)) { st = EnemyMath.S_WANDER; target[i] = -1; tp = null; }
+                    if (st == EnemyMath.S_CHASE && tp != null && IsDowned(tp.playerId)) { st = EnemyMath.S_WANDER; target[i] = -1; tp = null; }   // 倒れた人は狙わない（起こしに来た仲間まで倒さない）
                     if (st == EnemyMath.S_CHASE && tp != null)
                     {
                         Vector3 lpPos = world.mineRoot.InverseTransformPoint(tp.GetPosition());
@@ -550,6 +551,12 @@ namespace BlockWorld
             Vector3 p = pos[i];
             int x = Mathf.FloorToInt(p.x), y = Mathf.FloorToInt(p.y + 0.01f), z = Mathf.FloorToInt(p.z);
             if (y > 1 && EnemyMath.Free(b, x, y - 1, z, 1)) pos[i] = new Vector3(p.x, y - 1, p.z);
+        }
+
+        bool IsDowned(int playerId)
+        {
+            for (int k = 0; k < 16; k++) if (downedId[k] == playerId) return true;
+            return false;
         }
 
         // ---- 倒れた仲間 ----

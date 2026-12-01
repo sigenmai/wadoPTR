@@ -216,7 +216,7 @@ namespace BlockWorld
             for (int leg = 0; leg < STAIR_LEGS; leg++)
             {
                 int dx = StairDX(leg), dz = StairDZ(leg);
-                for (int k = 0; k < STAIR_LEG; k++) { if (leg > 0 || k > 0) { x += dx; z += dz; } s++; if ((s & 1) == 0) y--; }
+                for (int k = 0; k < STAIR_LEG; k++) { if (leg > 0 || k > 0) { x += dx; z += dz; } if (!(k == 0 && leg > 0)) { s++; if ((s & 1) == 0) y--; } }
             }
             out3[0] = x; out3[1] = y + 1; out3[2] = z;
         }
@@ -234,8 +234,31 @@ namespace BlockWorld
                 if (!Inside(xx, fy, zz) || IsBorder(xx, fy, zz)) continue;
                 int i = Index(xx, fy, zz);
                 b[i] = PLANKS;   // 踏み板（どこが階段か分かるように、いつも板）
-                for (int y = fy + 1; y <= fy + 4; y++) if (Inside(xx, y, zz) && !IsBorder(xx, y, zz)) b[Index(xx, y, zz)] = AIR;
+                for (int y = fy + 1; y <= fy + 4; y++)
+                {
+                    if (!Inside(xx, y, zz) || IsBorder(xx, y, zz)) continue;
+                    int j = Index(xx, y, zz);
+                    if (landing && y == fy + 1 && b[j] == PLANKS) continue;   // 曲がり角：前の辺の 1 段上の踏み板は残す（2 段の壁にしない）
+                    b[j] = AIR;
+                }
+                // 下が深い穴（橋になっている所）：横に低い壁、4 マスおきに下へ支えの柱
+                if (!landing && (a == -1 || a == 1))
+                {
+                    int ox = xx + (dz != 0 ? a : 0), oz = zz + (dx != 0 ? a : 0);
+                    if (Inside(ox, fy + 1, oz) && !IsBorder(ox, fy + 1, oz) && b[Index(ox, fy + 1, oz)] == AIR && DropBelow(b, ox, fy + 1, oz) >= 3)
+                    { b[Index(ox, fy + 1, oz)] = DARK_BRICK; if (Inside(ox, fy, oz)) b[Index(ox, fy, oz)] = DARK_BRICK; }
+                }
+                if (!landing && a == 0 && ((xx + zz) & 3) == 0 && DropBelow(b, xx, fy, zz) >= 2)
+                    for (int y = fy - 1; y > 1 && y > fy - 24 && b[Index(xx, y, zz)] == AIR; y--) b[Index(xx, y, zz)] = DARK_BRICK;
             }
+        }
+
+        /// <summary>(x, y, z) の下に空気が何段続くか（最大 8）。</summary>
+        static int DropBelow(byte[] b, int x, int y, int z)
+        {
+            int n = 0;
+            for (int yy = y - 1; yy > 0 && n < 8; yy--) { if (b[Index(x, yy, z)] != AIR) break; n++; }
+            return n;
         }
 
         static void CarveStairs(byte[] b)
@@ -247,8 +270,9 @@ namespace BlockWorld
                 for (int k = 0; k < STAIR_LEG; k++)
                 {
                     if (leg > 0 || k > 0) { x += dx; z += dz; }
-                    StairCell(b, x, fy, z, dx, dz, k == 0 && leg > 0);   // 曲がり角は 3×3 の踊り場
-                    s++; if ((s & 1) == 0) fy--;
+                    bool landing = k == 0 && leg > 0;
+                    StairCell(b, x, fy, z, dx, dz, landing);   // 曲がり角は 3×3 の踊り場（前の段と同じ高さ）
+                    if (!landing) { s++; if ((s & 1) == 0) fy--; }
                 }
             }
         }

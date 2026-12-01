@@ -13,7 +13,7 @@ python3 tools/lobby/gen_lobby.py <出力 json>
 import json, math, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from blocks import BLOCKS
+from blocks import BLOCKS, is_full_opaque
 
 X, Y, Z = 80, 62, 64
 F0, F1, F2 = 4, 16, 28          # 各段の床の上（立つ高さ）
@@ -263,6 +263,13 @@ def stairs_flights(w):
         for x in range(AX1 - 2, AX1 + 1): w.set(x, F1 - 1, z, 'planks_dark')
     for z in range(34 + (F2 - F1), AZ1 + 1):   # 上の段への渡り
         for x in range(AX1 - 2, AX1 + 1): w.set(x, F2 - 1, z, 'planks_dark')
+    # 階段の外側に手すり（横から落ちると炉の池に入って出られない）
+    for i in range(F1 - F0):
+        z = AZ1 - 1 - i; y = F0 + i
+        if w.get(AX0 + 3, y + 1, z) == 'air': w.set(AX0 + 3, y + 1, z, 'fence_z')
+    for i in range(F2 - F1):
+        z = 34 + i; y = F1 + i
+        if w.get(AX1 - 3, y + 1, z) == 'air': w.set(AX1 - 3, y + 1, z, 'fence_z')
     # 階段の出入口の手すりを外す（吹き抜けのふちの手すりが階段の出口をふさいでいた）
     for z in range(zl - 2, zl + 1): w.set(AX0 - 1, F1, z, 'air')                 # 下→中：踊り場から中の段の左へ
     for z in range(30, 34): w.set(AX1 + 1, F1, z, 'air')                        # 中→上：中の段の右から渡り板へ
@@ -355,6 +362,7 @@ def middle_level(w):
     # 見張り台は中の段の床から張り出す（下に柱を立てない。真下が出動トロッコの乗り場なので）
     for x in (38, 45): w.set(x, F1 - 3, AZ0 + 3, 'log_dark'); w.set(x, F1 - 3, AZ0 + 2, 'log_dark')   # 床下の腕木
     w.light(41.5, F1 + 2, AZ0 + 3, WARM, 9, 1.1)
+    for x in range(38, 46): w.set(x, F1, AZ0 - 1, 'air')   # 中の段から見張り台へ入る口（吹き抜けのふちの手すりを外す）
     # 番人の石像（奥の回廊、門の両わき）と奥の門
     for x in range(38, 45):
         for y in range(F1, F1 + 8): w.set(x, y, 58, 'stone_bricks_dark')
@@ -532,10 +540,14 @@ def fill_lights(w):
                     for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1), (2, 0), (-2, 0), (0, 2), (0, -2)):
                         wx, wz = x + dx, z + dz
                         if w.get(wx, fy, wz) != 'air' or w.get(wx, fy - 1, wz) == 'air': continue
-                        if not any(w.get(wx + ex, fy, wz + ez) not in ('air', 'lantern', 'chain') and not w.get(wx + ex, fy, wz + ez).startswith('fence')
-                                   for ex, ez in ((1, 0), (-1, 0), (0, 1), (0, -1))): continue
+                        if not any(w.get(wx + ex, fy, wz + ez) != 'air' and is_full_opaque(BLOCKS[w.get(wx + ex, fy, wz + ez)])
+                                   for ex, ez in ((1, 0), (-1, 0), (0, 1), (0, -1))): continue   # 壁（不透明の箱）のそばだけ。レール・手すりは壁ではない
                         w.set(wx, fy, wz, 'lantern'); w.light(wx + 0.5, fy + 0.9, wz + 0.5, WARM, 8, 0.9)
                         break
+                    else:
+                        # 壁も天井も無い広い所：街灯を立てる（まわり 1 マスが空いている所だけ）
+                        if all(w.get(x + ex, fy, z + ez) == 'air' and w.get(x + ex, fy - 1, z + ez) != 'air' for ex in (-1, 0, 1) for ez in (-1, 0, 1)):
+                            w.prop('lamp_post', x + 0.5, fy, z + 0.5, 0, light=[(0.5, 2.4, 0, WARM, 9, 1.0)])
                     continue
                 for y in range(fy + 4, top + 1): w.set(x, y, z, 'chain')        # 天井から鎖で
                 w.set(x, fy + 3, z, 'lantern')                                 # 頭より上に吊ったランタン

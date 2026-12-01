@@ -46,7 +46,7 @@ namespace BlockWorld
         {
             switch (m)
             {
-                case MODEL_SUPPORT: return 120; case MODEL_WALL_LANTERN: return 90; case MODEL_RAIL: return 120;
+                case MODEL_SUPPORT: return 120; case MODEL_WALL_LANTERN: return 130; case MODEL_RAIL: return 120;   // ランタンは大階段の分（約 40）を足して多め
                 case MODEL_STALACTITE: case MODEL_STALAGMITE: return 120; case MODEL_COBWEB: return 90;
                 case MODEL_MUSHROOM_SMALL: case MODEL_GLOW_MOSS: return 90;
                 case MODEL_CRYSTAL_TEAL: case MODEL_CRYSTAL_RED: case MODEL_CRYSTAL_PURPLE: return 90;
@@ -211,6 +211,7 @@ namespace BlockWorld
                 // 階段のまわりで、浮いた（下が空気）・埋まった（その場所がブロック）小物だけ捨てる
                 bool hangs = props[o] == MODEL_STALACTITE;   // つららは天井から下がる
                 if (inStair && (Solid(b, px, py, pz) || (hangs ? !Solid(b, px, py + 1, pz) : !Solid(b, px, py - 1, pz)))) continue;
+                if (inStair && props[o] != MODEL_WALL_LANTERN && OnStairs(px, py, pz)) continue;   // 通り道の中の小物（通り抜けてしまう）
                 if (w != i) for (int k = 0; k < PROP_STRIDE; k++) props[w * PROP_STRIDE + k] = props[o + k];
                 w++;
             }
@@ -229,9 +230,27 @@ namespace BlockWorld
                         int d = WallDir(b, sx, fy + 1, sz);
                         if (d >= 0) AddProp(props, count, MODEL_WALL_LANTERN, sx + 0.5f, fy + 1, sz + 0.5f, d);
                     }
-                    s++; if ((s & 1) == 0) fy--;
+                    if (!(k == 0 && leg > 0)) { s++; if ((s & 1) == 0) fy--; }
                 }
             }
+        }
+
+        /// <summary>(x, y, z) が大階段の通り道（踏み板の上 1〜4 段、幅 3）の中か。</summary>
+        public static bool OnStairs(int px, int py, int pz)
+        {
+            if (px < MineGen.STAIR_X0 || px > MineGen.STAIR_X1 || pz < MineGen.STAIR_Z0 || pz > MineGen.STAIR_Z1) return false;
+            int x = MineGen.ENTRY_X, z = MineGen.ENTRY_Z + MineGen.ENTRY_HALF + 1, fy = MineGen.ENTRY_FLOOR_Y - 1, s = 0;
+            for (int leg = 0; leg < MineGen.STAIR_LEGS; leg++)
+            {
+                int dx = MineGen.StairDX(leg), dz = MineGen.StairDZ(leg);
+                for (int k = 0; k < MineGen.STAIR_LEG; k++)
+                {
+                    if (leg > 0 || k > 0) { x += dx; z += dz; }
+                    if (px >= x - 1 && px <= x + 1 && pz >= z - 1 && pz <= z + 1 && py > fy && py <= fy + 4) return true;
+                    if (!(k == 0 && leg > 0)) { s++; if ((s & 1) == 0) fy--; }
+                }
+            }
+            return false;
         }
 
         public static bool Solid(byte[] b, int x, int y, int z) { return !MineGen.Inside(x, y, z) || b[MineGen.Index(x, y, z)] != MineGen.AIR; }

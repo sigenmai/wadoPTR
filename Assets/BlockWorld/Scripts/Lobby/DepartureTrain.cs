@@ -66,11 +66,18 @@ namespace BlockWorld
 
         public const float RETURN_AFTER = 6f;   // 着いてから乗り場へ戻るまで
 
-        void Start()
+        /// <summary>席の配列（途中参加で、Start より先に OnStationEntered が来ても動くように）。</summary>
+        void Ensure()
         {
+            if (riders != null) return;
             riders = new int[TrainMath.SEATS];
             for (int i = 0; i < riders.Length; i++) riders[i] = -1;
             buf6 = new float[6];
+        }
+
+        void Start()
+        {
+            Ensure();
             int n = pathPoints.Length;
             px = new float[n]; py = new float[n]; pz = new float[n];
             // 道の点もトロッコも、同じ親（拠点の根。z を −1 倍にした右手系のデータの空間）の中のローカル座標で扱う
@@ -85,6 +92,7 @@ namespace BlockWorld
         // ---- 席（TrainSeat から呼ばれる）----
         public void SeatEntered(int seat, int playerId)
         {
+            Ensure();
             if (seat < 0 || seat >= riders.Length) return;
             riders[seat] = playerId;
             VRCPlayerApi lp = Networking.LocalPlayer;
@@ -93,6 +101,7 @@ namespace BlockWorld
 
         public void SeatExited(int seat, int playerId)
         {
+            Ensure();
             if (seat < 0 || seat >= riders.Length) return;
             if (riders[seat] == playerId) riders[seat] = -1;
             VRCPlayerApi lp = Networking.LocalPlayer;
@@ -101,6 +110,7 @@ namespace BlockWorld
 
         public bool IsLocalLeader()
         {
+            Ensure();
             int s = TrainMath.LeaderSeat(riders);
             VRCPlayerApi lp = Networking.LocalPlayer;
             return s >= 0 && lp != null && riders[s] == lp.playerId;

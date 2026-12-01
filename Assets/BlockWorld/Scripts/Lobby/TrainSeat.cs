@@ -5,7 +5,7 @@ using VRC.SDKBase;
 namespace BlockWorld
 {
     /// <summary>トロッコの席（VRCStation と同じ GameObject）。座る・降りるを DepartureTrain に伝える。Use で座る。</summary>
-    [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
+    [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]   // 席（VRCStation）の着席がほかの人へ伝わるように、同期なしにはしない
     public class TrainSeat : UdonSharpBehaviour
     {
         public DepartureTrain train;

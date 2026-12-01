@@ -182,6 +182,7 @@ namespace BlockWorld
             while (got < n && guard++ < 500)
             {
                 int pick = Next(rng) % RESTRICTION_TYPES;
+                if (pick == R_NO_MAP) continue;   // 地図はまだ無いので、効き目の無い縛りは引かない
                 int w = RestrictionWeight(pick);
                 if (got < heavy) { if (w != 2) continue; }
                 else if (w == 2) continue;

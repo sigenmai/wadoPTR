@@ -106,7 +106,6 @@ namespace UnityEngine
         public Vector3 lossyScale => Vector3.one;
         public Matrix4x4 localToWorldMatrix => default(Matrix4x4);
         public Matrix4x4 worldToLocalMatrix => default(Matrix4x4);
-        public Vector3 InverseTransformVector(Vector3 vector) => vector;
         public Transform root => this;
         public void SetSiblingIndex(int index) { }
         public IEnumerator GetEnumerator() { yield break; }

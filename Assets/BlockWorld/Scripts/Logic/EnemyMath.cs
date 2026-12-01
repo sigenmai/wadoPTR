@@ -241,6 +241,9 @@ namespace BlockWorld
 
         static int Put(int[] o, int n, int type, int[] p)
         {
+            // 入口の大階段の上とそのすぐ横には出さない（帰り道で待ち伏せにならないように）
+            if (MineDeco.OnStairs(p[0], p[1], p[2]) || MineDeco.OnStairs(p[0] + 2, p[1], p[2]) || MineDeco.OnStairs(p[0] - 2, p[1], p[2])
+                || MineDeco.OnStairs(p[0], p[1], p[2] + 2) || MineDeco.OnStairs(p[0], p[1], p[2] - 2)) return n;
             o[n * 4] = type; o[n * 4 + 1] = p[0]; o[n * 4 + 2] = p[1]; o[n * 4 + 3] = p[2];
             return n + 1;
         }

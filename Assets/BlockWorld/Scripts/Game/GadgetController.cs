@@ -123,7 +123,7 @@ namespace BlockWorld
             Vector3 me = lp.GetPosition();
             UpdateBombs();
             UpdateSmokes();
-            if (!inMine) { riding = -1; hooking = false; return; }
+            if (!inMine) { riding = -1; hooking = false; if (hookRope != null && hookRope.gameObject.activeSelf) hookRope.gameObject.SetActive(false); return; }
             // フック
             if (hooking)
             {

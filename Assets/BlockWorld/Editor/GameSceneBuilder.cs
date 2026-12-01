@@ -142,7 +142,7 @@ namespace BlockWorld.EditorTools
             enemies.world = world; enemies.run = run; enemies.state = state; enemies.hud = hud; enemies.train = train;
             enemies.roar = Audio(hudRoot.transform, "nushi_roar", false, 0f, 1f);
             enemies.hum = Audio(hudRoot.transform, "nushi_hum_loop", true, 0f, 0.6f);
-            enemies.hitSound = Audio(game.transform, "hit_enemy", false, 1f, 0.9f); enemies.dieClip = Clip("enemy_die");
+            enemies.hitSound = Audio(game.transform, "hit_enemy", false, 1f, 0.9f); enemies.dieClip = Clip("enemy_die"); enemies.whiffClip = Clip("whoosh");
             run.enemies = enemies; miner.enemies = enemies;
             UdonSharpEditorUtility.CopyProxyToUdon(enemies); EditorUtility.SetDirty(enemies);
             // 道具（鉱山で置く物）・工房（道具棚・モジュール）・背中のバックパック
