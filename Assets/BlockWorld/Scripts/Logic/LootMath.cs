@@ -45,7 +45,7 @@ namespace BlockWorld
 
         /// <summary>
         /// structure：箱のある生成物（MineDeco.StructureAt、無ければ -1）。firstInStructure：その生成物で最初に開けた箱か。
-        /// eventsMask：その回のイベント（ビット）。イベントの遺物（星の鉄の欠片・虹の羽根・ヌシの涙）は、そのイベントの回の箱からも出る。
+        /// eventsMask：その回のイベント（ビット）。イベントの遺物（星の鉄の欠片・虹の羽根・ハンターの涙）は、そのイベントの回の箱からも出る。
         /// </summary>
         public static void Roll(int seed, int x, int y, int z, int rank, int structure, bool firstInStructure, int eventsMask, int[] out4)
         {

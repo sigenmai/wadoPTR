@@ -336,7 +336,7 @@ LOBBY_BLOCKS[-2] = ('moss_stone', t_moss_stone)
 LOBBY_BLOCKS[-1] = ('magma', t_magma)
 
 def t_bone(rng):
-    """大きな骨：白っぽい黄の面に、長い向きの筋と、ところどころの小さな穴（骨の谷・ヌシの巣）。"""
+    """大きな骨：白っぽい黄の面に、長い向きの筋と、ところどころの小さな穴（骨の谷・ハンターの巣）。"""
     pal = ramp('#b8b0a0', '#d6cfc0', '#e8e2d4', '#f6f2e8')
     idx = speck(rng, 2, 3, 0.8)
     for y in range(N):

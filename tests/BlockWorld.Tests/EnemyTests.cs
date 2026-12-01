@@ -33,7 +33,7 @@ namespace BlockWorld.Tests
                 var plan2 = new int[EnemyMath.SLOTS * 4];
                 Assert.AreEqual(n, EnemyMath.PlanSpawns(b, seed, rank, false, centers, plan2));
                 Assert.AreEqual(plan, plan2);
-                // ヌシは入口から離れている
+                // ハンターは入口から離れている
                 int dx = plan[1] - MineGen.ENTRY_X, dz = plan[3] - MineGen.ENTRY_Z;
                 Assert.Greater(dx * dx + dz * dz + (MineGen.ENTRY_FLOOR_Y - plan[2]) * (MineGen.ENTRY_FLOOR_Y - plan[2]), 300);
             }
@@ -48,7 +48,7 @@ namespace BlockWorld.Tests
                 float v = EnemyMath.NushiChaseSpeed(rank, false);
                 Assert.Greater(v, walk);
                 Assert.Less(v, run, "★" + rank + " で走っても離せない");
-                Assert.Greater(EnemyMath.NushiChaseSpeed(rank, true), run * fullBag, "縛り「ヌシが速い」なら満杯のバックパックでは離せない");
+                Assert.Greater(EnemyMath.NushiChaseSpeed(rank, true), run * fullBag, "縛り「ハンターが速い」なら満杯のバックパックでは離せない");
             }
             Assert.Greater(EnemyMath.NushiForgetSeconds(3), EnemyMath.NushiForgetSeconds(1));
             Assert.Less(EnemyMath.NushiBreakSeconds(4), EnemyMath.NushiBreakSeconds(3));

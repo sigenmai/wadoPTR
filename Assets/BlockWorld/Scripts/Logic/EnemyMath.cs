@@ -3,9 +3,9 @@ using UnityEngine;
 namespace BlockWorld
 {
     /// <summary>
-    /// 敵とヌシの数値と、出る場所の決め方（設計書「3. 敵」）。Static only (UdonSharp-safe)。
+    /// 敵とハンターの数値と、出る場所の決め方（設計書「3. 敵」）。Static only (UdonSharp-safe)。
     ///   普通の敵：鉱山全体で同時に 8 体まで。種類ごとに出る層が決まっている。
-    ///   ヌシ：毎回 1 体だけ。倒せない。音（掘る・走る）で気づき、走れば少しずつ離せる。見失って一定時間で追うのをやめる。
+    ///   ハンター：毎回 1 体だけ。倒せない。音（掘る・走る）で気づき、走れば少しずつ離せる。見失って一定時間で追うのをやめる。
     /// 出る場所は鉱山の種で決まる（全員同じ）。動きはマスター（EnemyManager の持ち主）が決めて同期する。
     /// </summary>
     public class EnemyMath : UdonSharp.UdonSharpBehaviour
@@ -13,7 +13,7 @@ namespace BlockWorld
         public const int NUSHI = 0, GUARDIAN = 1, SPIDER = 2, SLUG = 3, TICK = 4, LAMP = 5;
         public const int TYPES = 6;
         public const int MAX_NORMAL = 16;   // 鉱山が広くなったので 16 体まで
-        public const int SLOTS = MAX_NORMAL + 1;        // 0 番はヌシ
+        public const int SLOTS = MAX_NORMAL + 1;        // 0 番はハンター
 
         // 状態
         public const int S_NONE = 0, S_WANDER = 1, S_CHASE = 2, S_ATTACK = 3, S_DEAD = 4, S_NOTICE = 5;
@@ -26,18 +26,18 @@ namespace BlockWorld
 
         public static string Name(int t)
         {
-            switch (t) { case NUSHI: return "坑道のヌシ"; case GUARDIAN: return "結晶の番人"; case SPIDER: return "巣グモ"; case SLUG: return "溶岩ナメクジ"; case TICK: return "苔ダニ"; }
+            switch (t) { case NUSHI: return "坑道のハンター"; case GUARDIAN: return "結晶の番人"; case SPIDER: return "巣グモ"; case SLUG: return "溶岩ナメクジ"; case TICK: return "苔ダニ"; }
             return "灯り食い";
         }
 
-        /// <summary>ツルハシで叩く回数（ヌシは倒せない = -1）。</summary>
+        /// <summary>ツルハシで叩く回数（ハンターは倒せない = -1）。</summary>
         public static int Hp(int t)
         {
             switch (t) { case NUSHI: return -1; case GUARDIAN: return 12; case SPIDER: return 2; case SLUG: return 4; case TICK: return 3; }
             return 1;
         }
 
-        /// <summary>1 回の攻撃のダメージ（ヌシは一撃で倒れる）。灯り食いはダメージなし（ランプを暗くする）。</summary>
+        /// <summary>1 回の攻撃のダメージ（ハンターは一撃で倒れる）。灯り食いはダメージなし（ランプを暗くする）。</summary>
         public static float Damage(int t)
         {
             switch (t) { case NUSHI: return 999f; case GUARDIAN: return 30f; case SPIDER: return 12f; case SLUG: return 10f; case TICK: return 14f; }
@@ -61,11 +61,11 @@ namespace BlockWorld
         /// <summary>空を飛ぶか（灯り食い）。飛ぶ物は落ちず、段差も気にしない。</summary>
         public static bool Flies(int t) { return t == LAMP; }
 
-        // ---- ヌシ（設計書「坑道のヌシ」と「4. ヌシの強さ」）----
+        // ---- ハンター（設計書「坑道のハンター」と「4. ハンターの強さ」）----
         public static float NushiChaseSpeed(int rank, bool fast)
         {
             float v = 3.2f + 0.15f * (rank - 1);    // ★1 3.2 … ★5 3.8（走り 4 より少し遅い）
-            if (fast) v += 0.5f;                    // 縛り「ヌシが速い」：満杯のバックパックだと離せない
+            if (fast) v += 0.5f;                    // 縛り「ハンターが速い」：満杯のバックパックだと離せない
             return v;
         }
         public static float NushiWanderSpeed() { return 1.0f; }
@@ -113,8 +113,8 @@ namespace BlockWorld
         }
 
         /// <summary>
-        /// その回の敵の出る場所を決める（out に (種類, x, y, z) を 4 つずつ、数を返す。0 番は必ずヌシ）。
-        /// 巣グモはクモの巣窟・巣だまりの近くを優先、ヌシは入口から遠い深い所。
+        /// その回の敵の出る場所を決める（out に (種類, x, y, z) を 4 つずつ、数を返す。0 番は必ずハンター）。
+        /// 巣グモはクモの巣窟・巣だまりの近くを優先、ハンターは入口から遠い深い所。
         /// </summary>
         public static int PlanSpawns(byte[] b, int seed, int rank, bool more, int[] centers, int[] outPlan)
         {
@@ -122,11 +122,11 @@ namespace BlockWorld
             MineGen.Seed(rng, seed * 31 + 7);
             int[] p = new int[3];
             int n = 0;
-            // ヌシの巣のイベント：寝床で眠っている
+            // ハンターの巣のイベント：寝床で眠っている
             int ncs = centers != null ? centers[MineDeco.MAX_CENTERS * 4] : 0;
             for (int i = 0; i < ncs; i++)
                 if (centers[i * 4] == MineDeco.ST_NUSHI_DEN) { p[0] = centers[i * 4 + 1]; p[1] = centers[i * 4 + 2]; p[2] = centers[i * 4 + 3]; n = Put(outPlan, n, NUSHI, p); break; }
-            // ヌシ：入口から横に 20 ブロック以上、地底湖より深い所
+            // ハンター：入口から横に 20 ブロック以上、地底湖より深い所
             for (int t = 0; t < 60 && n == 0; t++)
             {
                 if (!MineDeco.FindFloor(b, rng, 1 + MineGen.Range(rng, 3), p)) continue;

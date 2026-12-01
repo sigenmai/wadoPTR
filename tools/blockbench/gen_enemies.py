@@ -18,7 +18,7 @@ from enemy_lib import Cube as C, Group as G, all_cubes, build_texture, write_bbm
 
 
 # ---------------------------------------------------------------------------
-# 坑道のヌシ（倒せない。背の高い苔むした石像、約 3m）
+# 坑道のハンター（倒せない。背の高い苔むした石像、約 3m）
 # ---------------------------------------------------------------------------
 def nushi():
     leg_l = G('leg_l', (-4, 13, 0), [C('leg_l', (-7, 0, -3), (-1, 13, 4), 'stone_dark')])
@@ -277,7 +277,7 @@ def crystal_guardian():
 
 
 ENEMIES = [
-    ('nushi', '坑道のヌシ', nushi, 101),
+    ('nushi', '坑道のハンター', nushi, 101),
     ('crystal_guardian', '結晶の番人', crystal_guardian, 102),
     ('nest_spider', '巣グモ', nest_spider, 103),
     ('lava_slug', '溶岩ナメクジ', lava_slug, 104),

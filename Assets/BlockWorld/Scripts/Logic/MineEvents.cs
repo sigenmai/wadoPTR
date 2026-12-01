@@ -6,7 +6,7 @@ namespace BlockWorld
     /// その回のイベント（RunRules.DrawEvents）を鉱山に反映する（設計書「4. イベント」）。Static only (UdonSharp-safe)。
     /// 鉱脈を置いたあと、入口を掘り直す前に呼ぶ（MineGen.GenerateAll と MineWorld の順は同じ）。
     ///   0 金が多い／1 水が多い／2 石炭の大鉱脈／3 宝箱が多い／4 青緑の結晶の洞窟／5 相場の良い鉱石が多い
-    ///   6 隠し宝物庫／7 銀の地底湖／8 結晶の大空洞／9 流れ星の穴／10 虹色の鉱脈／11 ヌシの巣（★5）
+    ///   6 隠し宝物庫／7 銀の地底湖／8 結晶の大空洞／9 流れ星の穴／10 虹色の鉱脈／11 ハンターの巣（★5）
     /// </summary>
     public class MineEvents : UdonSharp.UdonSharpBehaviour
     {
@@ -22,7 +22,7 @@ namespace BlockWorld
                 case SILVER_LAKE: return "銀の地底湖"; case CRYSTAL_HALL: return "結晶の大空洞"; case STAR_CRATER: return "流れ星の穴";
                 case RAINBOW_VEIN: return "虹色の鉱脈";
             }
-            return "ヌシの巣";
+            return "ハンターの巣";
         }
 
         public static int Mask(int[] events, int n)

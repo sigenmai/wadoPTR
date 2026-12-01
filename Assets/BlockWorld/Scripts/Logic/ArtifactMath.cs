@@ -25,7 +25,7 @@ namespace BlockWorld
         public const int GEAR_CROWN = 8;      // 古代の歯車の王冠（古代寺院）
         public const int EMPIRE_SEAL = 9;     // 地底帝国の印章（地下帝国の都）
         public const int RAINBOW_FEATHER = 10;// 虹の羽根（虹色の鉱脈）
-        public const int NUSHI_TEAR = 11;     // ヌシの涙（ヌシの巣・★5 だけ）
+        public const int NUSHI_TEAR = 11;     // ハンターの涙（ハンターの巣・★5 だけ）
 
         public static string Name(int a)
         {
@@ -33,7 +33,7 @@ namespace BlockWorld
             {
                 case 0: return "古い坑夫のランプ"; case 1: return "苔むした歯車"; case 2: return "青緑の羅針盤"; case 3: return "地底湖の真珠";
                 case 4: return "溶岩の心臓"; case 5: return "熱の層の金槌"; case 6: return "深淵の目"; case 7: return "星の鉄の欠片";
-                case 8: return "古代の歯車の王冠"; case 9: return "地底帝国の印章"; case 10: return "虹の羽根"; case 11: return "ヌシの涙";
+                case 8: return "古代の歯車の王冠"; case 9: return "地底帝国の印章"; case 10: return "虹の羽根"; case 11: return "ハンターの涙";
             }
             return "";
         }
@@ -69,7 +69,7 @@ namespace BlockWorld
             {
                 case STAR_SHARD: return 9;      // 流れ星の穴
                 case RAINBOW_FEATHER: return 10;// 虹色の鉱脈
-                case NUSHI_TEAR: return 11;     // ヌシの巣
+                case NUSHI_TEAR: return 11;     // ハンターの巣
             }
             return -1;
         }
@@ -126,7 +126,7 @@ namespace BlockWorld
 
         /// <summary>
         /// 出動ランクの許可証（拠点レベルに加えて、ランクを上げるのに要る。ランク上げは難しくしてよい）。
-        /// ★2 は要らない。★3 地底湖の真珠×3、★4 溶岩の心臓×3 ＋ 古代の歯車の王冠、★5 深淵の目×3 ＋ 地底帝国の印章×2（ヌシの涙は ★5 の中で手に入る）。
+        /// ★2 は要らない。★3 地底湖の真珠×3、★4 溶岩の心臓×3 ＋ 古代の歯車の王冠、★5 深淵の目×3 ＋ 地底帝国の印章×2（ハンターの涙は ★5 の中で手に入る）。
         /// </summary>
         public static int RankReqA(int rank)
         {

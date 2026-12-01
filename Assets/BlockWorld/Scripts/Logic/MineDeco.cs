@@ -148,7 +148,7 @@ namespace BlockWorld
                 case 5: return "光るキノコの森"; case 6: return "クモの巣だまり"; case 7: return "結晶の晶洞"; case 8: return "祭壇の間"; case 9: return "光る苔の泉";
                 case 10: return "地下帝国の都"; case 11: return "古代寺院"; case 12: return "巨大クモの巣窟"; case 13: return "結晶の大聖堂"; case 14: return "沈んだ地底村";
                 case 15: return "鍛冶場の跡"; case 16: return "溶岩の滝の大空洞"; case 17: return "巨大な骨の谷"; case 18: return "地下墓地"; case 19: return "地底の砦";
-                case 20: return "吊り橋の大峡谷"; case 21: return "ヌシの寝床";
+                case 20: return "吊り橋の大峡谷"; case 21: return "ハンターの寝床";
             }
             return "";
         }
@@ -359,7 +359,7 @@ namespace BlockWorld
             return true;
         }
 
-        /// <summary>イベントの生成物（ヌシの寝床など）を 1 つ置く。置けたら true。</summary>
+        /// <summary>イベントの生成物（ハンターの寝床など）を 1 つ置く。置けたら true。</summary>
         public static bool PlaceSpecial(int st, byte[] b, int[] rng, int rank, int[] props, int[] count, int[] outPlaced, int[] centers)
         {
             int[] each = new int[STRUCTURES]; int[] st3 = new int[3]; st3[0] = 99; int[] p3 = new int[3];
@@ -848,7 +848,7 @@ namespace BlockWorld
             }
             if (st == ST_NUSHI_DEN)
             {
-                // ヌシの寝床：低い丸天井の巣。床に宝石の山（虹色・ダイヤ）と宝箱。ヌシがここで眠っている
+                // ハンターの寝床：低い丸天井の巣。床に宝石の山（虹色・ダイヤ）と宝箱。ハンターがここで眠っている
                 for (int y = fy; y <= fy + 6; y++) for (int z = cz - 7; z <= cz + 7; z++) for (int x = cx - 7; x <= cx + 7; x++)
                 {
                     float dx = (x - cx) / 7.5f, dz = (z - cz) / 7.5f, dy = (y - fy) / 6.5f;
@@ -857,7 +857,7 @@ namespace BlockWorld
                 for (int k = 0; k < 16; k++)
                 {
                     int x = cx - 5 + MineGen.Range(rng, 11), z = cz - 5 + MineGen.Range(rng, 11);
-                    if ((x - cx) * (x - cx) + (z - cz) * (z - cz) < 4) continue;   // 真ん中はヌシの寝る所
+                    if ((x - cx) * (x - cx) + (z - cz) * (z - cz) < 4) continue;   // 真ん中はハンターの寝る所
                     Set(b, x, fy, z, MineGen.Range(rng, 3) == 0 ? MineGen.RAINBOW : MineGen.DIAMOND);
                 }
                 for (int k = 0; k < 10; k++) Set(b, cx - 6 + MineGen.Range(rng, 13), fy - 1, cz - 6 + MineGen.Range(rng, 13), MineGen.BONE);

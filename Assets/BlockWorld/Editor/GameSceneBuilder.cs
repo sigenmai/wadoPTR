@@ -133,7 +133,7 @@ namespace BlockWorld.EditorTools
                 train.bell = Audio(train.train, "bell", false, 1f, 0.9f);
                 train.rumble = Audio(train.train, "rumble_loop", true, 1f, 0.7f);
             }
-            // 敵とヌシ（持ち主が動きを決めて同期する。部品ごとのモデルは EnemyBuilder）
+            // 敵とハンター（持ち主が動きを決めて同期する。部品ごとのモデルは EnemyBuilder）
             var enemyGo = new GameObject("EnemyManager");
             enemyGo.transform.SetParent(game.transform, false);
             var enemies = UdonSharpUndo.AddComponent<EnemyManager>(enemyGo);

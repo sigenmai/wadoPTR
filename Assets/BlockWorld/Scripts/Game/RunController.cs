@@ -55,9 +55,9 @@ namespace BlockWorld
                 case RunRules.R_TIMER: return "時間 −20%"; case RunRules.R_LAMP_HALF: return "ランプの電池が半分"; case RunRules.R_PACK_SMALL: return "バックパックが 1 列少ない";
                 case RunRules.R_NO_FOOD: return "弁当なし"; case RunRules.R_MORE_ENEMIES: return "敵が 1.5 倍"; case RunRules.R_NO_TORCH: return "松明なし";
                 case RunRules.R_NO_MAP: return "地図が見えない"; case RunRules.R_NO_WHISTLE: return "帰還の笛なし"; case RunRules.R_ONE_MODULE: return "モジュールは 1 個だけ";
-                case RunRules.R_NO_REVIVE: return "倒れたら復活なし"; case RunRules.R_FAST_NUSHI: return "ヌシが速い";
+                case RunRules.R_NO_REVIVE: return "倒れたら復活なし"; case RunRules.R_FAST_NUSHI: return "ハンターが速い";
             }
-            return "ヌシの前触れが小さい";
+            return "ハンターの前触れが小さい";
         }
 
         public string RestrictionsText()

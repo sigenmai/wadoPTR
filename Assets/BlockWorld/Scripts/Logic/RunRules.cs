@@ -93,7 +93,7 @@ namespace BlockWorld
                 case 3: case 4: case 5: return 1;      // 宝箱が多い・青緑の結晶の洞窟・相場の良い鉱石が多い
                 case 6: case 7: return 2;              // 隠し宝物庫・銀の地底湖
                 case 8: case 9: return 3;              // 結晶の大空洞・流れ星の穴
-                case 10: case 11: return 4;            // 虹色の鉱脈・ヌシの巣
+                case 10: case 11: return 4;            // 虹色の鉱脈・ハンターの巣
             }
             return 0;
         }
@@ -125,7 +125,7 @@ namespace BlockWorld
 
         /// <summary>
         /// その回のイベントを outEvents に書く（数を返す）。レア度の上限はランク − 1（★1 はコモンだけ）。
-        /// ヌシの巣（11）は ★5 だけ。同じ種（seed）なら全員同じ結果。
+        /// ハンターの巣（11）は ★5 だけ。同じ種（seed）なら全員同じ結果。
         /// </summary>
         public static int DrawEvents(int seed, int rank, int[] outEvents)
         {

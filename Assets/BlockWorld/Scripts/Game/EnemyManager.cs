@@ -7,11 +7,11 @@ using VRC.Udon.Common.Interfaces;
 namespace BlockWorld
 {
     /// <summary>
-    /// 鉱山の敵とヌシ（設計書「3. 敵」）。
+    /// 鉱山の敵とハンター（設計書「3. 敵」）。
     ///   出る場所：鉱山ができたら全員の手元で同じ計画（EnemyMath.PlanSpawns）を作る
     ///   動き：この物の持ち主（ふつうはマスター）だけが考え、位置・向き・状態を 4 回/秒 同期。ほかの人はなめらかに追いかけて表示
     ///   攻撃：近くにいる人の手元で当たりを判定（自分の体力だけ減らす）。叩く：持ち主へ NetHit を送り、倒れたら全員へ NetKilled
-    ///   ヌシ：音（掘る・走る）で気づく。前触れ（うなり・振動・壁越しの結晶の光）は各自の手元
+    ///   ハンター：音（掘る・走る）で気づく。前触れ（うなり・振動・壁越しの結晶の光）は各自の手元
     ///   倒れた仲間：NetDowned / NetRevived（近くで 3 秒待つと起こせる）
     /// </summary>
     [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
@@ -31,7 +31,7 @@ namespace BlockWorld
         public Transform[] limbs;
         public int[] limbOwner;
         public int[] limbKind;
-        public Renderer nushiXray;                              // ヌシの壁越しの結晶の光（ZTest Always）
+        public Renderer nushiXray;                              // ハンターの壁越しの結晶の光（ZTest Always）
         public AudioSource roar, hum, hitSound;
         public AudioClip dieClip;
 
@@ -239,12 +239,12 @@ namespace BlockWorld
                 if (d < EnemyMath.AttackRange(t) && dy < 2.2f)
                 {
                     cd[i] = EnemyMath.AttackCooldown(t);
-                    if (t == EnemyMath.NUSHI) run.Down("ヌシに捕まった！");
+                    if (t == EnemyMath.NUSHI) run.Down("ハンターに捕まった！");
                     else if (t == EnemyMath.LAMP) run.DimLamp(4f);
                     else run.Hurt(EnemyMath.Damage(t), EnemyMath.Name(t) + "に襲われた！");
                 }
             }
-            // ヌシの前触れ
+            // ハンターの前触れ
             float warn = EnemyMath.WarnRadius(run.QuietNushi(), state != null ? state.FacilityLevel(RunRules.F_LOOKOUT) : 1);
             bool near = inMine && nushiDist < warn;
             if (nushiXray != null) nushiXray.enabled = near;
@@ -271,9 +271,9 @@ namespace BlockWorld
                 if (ns == EnemyMath.S_CHASE && inMine && nushiDist < 48f)
                 {
                     if (roar != null) roar.Play();
-                    hud.Message("<color=#d070ff><size=130%>ヌシに気づかれた！</size></color>\n走って逃げろ（しゃがんで静かにしても見失う）", 3.5f);
+                    hud.Message("<color=#d070ff><size=130%>ハンターに気づかれた！</size></color>\n走って逃げろ（しゃがんで静かにしても見失う）", 3.5f);
                 }
-                if (ns == EnemyMath.S_WANDER && lastNushiState == EnemyMath.S_CHASE && inMine && nushiDist < 48f) hud.Message("ヌシが追うのをやめた…", 2f);
+                if (ns == EnemyMath.S_WANDER && lastNushiState == EnemyMath.S_CHASE && inMine && nushiDist < 48f) hud.Message("ハンターが追うのをやめた…", 2f);
                 lastNushiState = ns;
             }
             // 走る音（持ち主へ）
@@ -302,7 +302,7 @@ namespace BlockWorld
             }
             if (best < 0) return false;
             if (hitSound != null) { hitSound.transform.position = origin + dir * bestT; hitSound.Play(); }
-            if (TypeOf(info[best]) == EnemyMath.NUSHI) { hud.Message("ヌシには効かない！ 逃げろ！", 1.5f); return true; }
+            if (TypeOf(info[best]) == EnemyMath.NUSHI) { hud.Message("ハンターには効かない！ 逃げろ！", 1.5f); return true; }
             int pid = Networking.LocalPlayer != null ? Networking.LocalPlayer.playerId : 0;
             if (Networking.IsOwner(gameObject)) NetHit(best, pid);
             else SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(NetHit), best, pid);
@@ -345,7 +345,7 @@ namespace BlockWorld
         }
 
         // ---- 煙玉・爆薬（持ち主の手元で）----
-        /// <summary>煙玉：中の敵とヌシが見失う（持ち主だけが呼ぶ）。</summary>
+        /// <summary>煙玉：中の敵とハンターが見失う（持ち主だけが呼ぶ）。</summary>
         public void Smoke(Vector3 worldPos, float radius)
         {
             if (info == null || world == null) return;
@@ -377,7 +377,7 @@ namespace BlockWorld
             }
         }
 
-        // ---- 音（ヌシが気づく）----
+        // ---- 音（ハンターが気づく）----
         public void Noise(Vector3 worldPos, int kind)
         {
             if (state != null && kind != EnemyMath.NOISE_BLAST && state.HasModule(BackpackMath.MOD_SILENCER)) kind += 10;   // 防音材：音が半分の距離
@@ -492,7 +492,7 @@ namespace BlockWorld
             }
             float ny = EnemyMath.StepHeight(b, p.x, p.y, p.z, np.x, np.z, h);
             if (ny > -900f) { pos[i] = new Vector3(np.x, ny, np.z); return; }
-            // ふさがれた：ヌシは壊して進む、ほかは横へよける
+            // ふさがれた：ハンターは壊して進む、ほかは横へよける
             if (t == EnemyMath.NUSHI && StateOf(info[i]) == EnemyMath.S_CHASE)
             {
                 nextBreak[i] -= dt;

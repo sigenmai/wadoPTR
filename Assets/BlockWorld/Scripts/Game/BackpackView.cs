@@ -11,7 +11,7 @@ namespace BlockWorld
     ///   選ぶ・置く：VR は右手の光線＋引き金、デスクトップは見ている所＋クリック
     ///   回す：VR は右手のグリップ、デスクトップは R
     ///   捨てる：持ったまま板の外で置く（鉱山の中だけ。足もとに落ち、あとで拾える）
-    ///   開いている間は歩きが遅い（ヌシから逃げながらの整理は危ない）
+    ///   開いている間は歩きが遅い（ハンターから逃げながらの整理は危ない）
     /// </summary>
     [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
     public class BackpackView : UdonSharpBehaviour

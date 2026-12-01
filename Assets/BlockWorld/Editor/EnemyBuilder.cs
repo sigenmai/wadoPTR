@@ -23,7 +23,7 @@ namespace BlockWorld.EditorTools
         [System.Serializable] class EModel { public string name; public string title; public string texture; public string emission; public EGroup[] groups; }
         [System.Serializable] class EFile { public EModel[] enemies; }
 
-        /// <summary>種類ごとの数（EnemyMath の種類の順）：ヌシ 1・番人 2・巣グモ 8・溶岩ナメクジ 4・苔ダニ 6・灯り食い 6。</summary>
+        /// <summary>種類ごとの数（EnemyMath の種類の順）：ハンター 1・番人 2・巣グモ 8・溶岩ナメクジ 4・苔ダニ 6・灯り食い 6。</summary>
         static readonly int[] POOL = { 1, 3, 14, 6, 10, 10 };
 
         public static void Build(EnemyManager mgr, Transform mineRoot)
