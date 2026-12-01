@@ -73,16 +73,19 @@ namespace BlockWorld.EditorTools
         }
 
         [MenuItem("BlockWorld/拠点を作る")]
-        public static void Build()
+        public static void Build() { BuildAt(SCENE_PATH); }
+
+        /// <summary>拠点を scenePath のシーンに作って保存する。作った拠点の根を返す（失敗したら null）。ゲームのシーンを作るときも使う。</summary>
+        public static GameObject BuildAt(string scenePath)
         {
-            if (!File.Exists(DATA)) { EditorUtility.DisplayDialog("BlockWorld", DATA + " がありません。", "OK"); return; }
-            if (!PerfTestBuilder.EnsurePrograms()) return;   // 出動トロッコの UdonSharp（DepartureTrain など）
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            if (!File.Exists(DATA)) { EditorUtility.DisplayDialog("BlockWorld", DATA + " がありません。", "OK"); return null; }
+            if (!PerfTestBuilder.EnsurePrograms()) return null;   // 出動トロッコの UdonSharp（DepartureTrain など）
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return null;
             LData d = JsonUtility.FromJson<LData>(File.ReadAllText(DATA));
 
             Directory.CreateDirectory("Assets/Scenes");
-            var scene = File.Exists(SCENE_PATH)
-                ? EditorSceneManager.OpenScene(SCENE_PATH, OpenSceneMode.Single)
+            var scene = File.Exists(scenePath)
+                ? EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single)
                 : EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var old = GameObject.Find(ROOT);
             if (old != null) UnityEngine.Object.DestroyImmediate(old);
@@ -126,9 +129,13 @@ namespace BlockWorld.EditorTools
 
             AssetDatabase.SaveAssets();
             EditorSceneManager.MarkSceneDirty(scene);
-            EditorSceneManager.SaveScene(scene, SCENE_PATH);
-            Debug.Log("[BlockWorld] 拠点を作りました：" + SCENE_PATH + "。光の焼き込みは Window > Rendering > Lighting の Generate Lighting で。");
+            EditorSceneManager.SaveScene(scene, scenePath);
+            Debug.Log("[BlockWorld] 拠点を作りました：" + scenePath + "。光の焼き込みは Window > Rendering > Lighting の Generate Lighting で。");
+            return root;
         }
+
+        /// <summary>拠点のデータを読む（ゲームのシーンの組み立てで、置き場所を使う）。</summary>
+        public static LData LoadData() { return File.Exists(DATA) ? JsonUtility.FromJson<LData>(File.ReadAllText(DATA)) : null; }
 
         static byte[] Decode(LData d)
         {
@@ -376,6 +383,7 @@ namespace BlockWorld.EditorTools
             var train = MeshObj("mine_train", "Train", holder.transform, new Vector3(t.pos[0], t.pos[1], t.pos[2]), Quaternion.identity);
             dep.train = train.transform;
             // 席
+            var stations = new VRC.SDK3.Components.VRCStation[4];
             for (int i = 0; i < 4; i++)
             {
                 var seat = new GameObject("Seat_" + i);
@@ -390,11 +398,13 @@ namespace BlockWorld.EditorTools
                 exit.transform.SetParent(holder.transform, false);
                 exit.transform.localPosition = new Vector3(t.pos[0] + 2.0f, t.pos[1] + 0.65f, t.seats[i * 3 + 2] + t.pos[2]);   // ホームの上へ降りる
                 st.stationExitPlayerLocation = exit.transform;
+                stations[i] = st;
                 var ts = UdonSharpUndo.AddComponent<TrainSeat>(seat);
                 ts.train = dep; ts.seatIndex = i; ts.station = st;
                 UdonSharpEditorUtility.CopyProxyToUdon(ts);
                 var ub = UdonSharpEditorUtility.GetBackingUdonBehaviour(ts); if (ub != null) ub.interactText = "トロッコに乗る";
             }
+            dep.stations = stations;
             // 隊長のレバー
             var lever = new GameObject("Lever");
             lever.transform.SetParent(train.transform, false);

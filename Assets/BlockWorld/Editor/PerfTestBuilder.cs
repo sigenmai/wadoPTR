@@ -48,27 +48,8 @@ namespace BlockWorld.EditorTools
             mine.transform.SetParent(root.transform, false);
 
             // ---- 区画 128 個 ----
-            int n = MineGen.CX * MineGen.CY * MineGen.CZ;
-            var filters = new MeshFilter[n];
-            var colliders = new MeshCollider[n];
-            for (int i = 0; i < n; i++)
-            {
-                int cx = MineMesher.ChunkX(i), cy = MineMesher.ChunkY(i), cz = MineMesher.ChunkZ(i);
-                var go = new GameObject("Chunk_" + cx + "_" + cy + "_" + cz);
-                go.transform.SetParent(mine.transform, false);
-                go.transform.localPosition = new Vector3(cx * MineGen.CS, cy * MineGen.CS, cz * MineGen.CS);
-                var mf = go.AddComponent<MeshFilter>();
-                var m = new Mesh();
-                m.name = go.name;
-                mf.sharedMesh = m;   // シーンに入る空のメッシュ（実行時に MeshFilter.mesh で中身を入れる）
-                var mr = go.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = mat;
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                mr.receiveShadows = false;
-                var mc = go.AddComponent<MeshCollider>();
-                mc.sharedMesh = null;
-                filters[i] = mf; colliders[i] = mc;
-            }
+            MeshFilter[] filters; MeshCollider[] colliders;
+            MakeChunks(mine.transform, mat, out filters, out colliders);
 
             // ---- 入口 ----
             Vector3 entry = new Vector3(MineGen.ENTRY_X + 0.5f, MineGen.ENTRY_FLOOR_Y, MineGen.ENTRY_Z + 0.5f);
@@ -142,6 +123,32 @@ namespace BlockWorld.EditorTools
                 + "。Play（ClientSim）か VRChat SDK の Build & Test で入ると、看板とログ（[BlockWorld]）に時間が出ます。");
         }
 
+        /// <summary>鉱山の区画 128 個（空のメッシュ・材質・当たり判定）を parent の下に作る。ゲームのシーンでも使う。</summary>
+        public static void MakeChunks(Transform parent, Material mat, out MeshFilter[] filters, out MeshCollider[] colliders)
+        {
+            int n = MineGen.CX * MineGen.CY * MineGen.CZ;
+            filters = new MeshFilter[n];
+            colliders = new MeshCollider[n];
+            for (int i = 0; i < n; i++)
+            {
+                int cx = MineMesher.ChunkX(i), cy = MineMesher.ChunkY(i), cz = MineMesher.ChunkZ(i);
+                var go = new GameObject("Chunk_" + cx + "_" + cy + "_" + cz);
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = new Vector3(cx * MineGen.CS, cy * MineGen.CS, cz * MineGen.CS);
+                var mf = go.AddComponent<MeshFilter>();
+                var m = new Mesh();
+                m.name = go.name;
+                mf.sharedMesh = m;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = mat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                var mc = go.AddComponent<MeshCollider>();
+                mc.sharedMesh = null;
+                filters[i] = mf; colliders[i] = mc;
+            }
+        }
+
         static void EnsureDescriptor(Transform spawn)
         {
             VRCSceneDescriptor desc = null;
@@ -156,7 +163,7 @@ namespace BlockWorld.EditorTools
             EditorUtility.SetDirty(desc);
         }
 
-        static Material EnsureMaterial()
+        public static Material EnsureMaterial()
         {
             var ti = AssetImporter.GetAtPath(ATLAS) as TextureImporter;
             if (ti != null)

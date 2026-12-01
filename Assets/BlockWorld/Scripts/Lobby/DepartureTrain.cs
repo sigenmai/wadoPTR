@@ -29,6 +29,9 @@ namespace BlockWorld
         public AudioSource bell;
         public AudioSource rumble;
 
+        [Header("席（降ろすため）")]
+        public VRC.SDK3.Components.VRCStation[] stations;
+
         [Header("着いたら")]
         public Transform arrival;
         public UdonSharpBehaviour onArrive;
@@ -195,9 +198,17 @@ namespace BlockWorld
         {
             VRCPlayerApi lp = Networking.LocalPlayer;
             if (lp == null) return;
-            if (onArrive != null) onArrive.SendCustomEvent(onArriveEvent);
-            if (arrival != null) lp.TeleportTo(arrival.position, arrival.rotation);
+            // 席に座ったままでは瞬間移動できないので、先に降ろしてから数フレーム後に送る
+            if (stations != null && mySeat >= 0 && mySeat < stations.Length && stations[mySeat] != null) stations[mySeat].ExitStation(lp);
+            if (onArrive != null) onArrive.SendCustomEventDelayedFrames(onArriveEvent, 3);
+            else if (arrival != null) SendCustomEventDelayedFrames(nameof(TeleportToArrival), 3);
             mySeat = -1;
+        }
+
+        public void TeleportToArrival()
+        {
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp != null && arrival != null) lp.TeleportTo(arrival.position, arrival.rotation);
         }
 
         void UpdateBoard(int st, float since)

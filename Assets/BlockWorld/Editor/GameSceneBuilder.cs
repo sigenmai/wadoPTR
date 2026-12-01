@@ -1,0 +1,171 @@
+using System.Collections.Generic;
+using UdonSharp;
+using UdonSharpEditor;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace BlockWorld.EditorTools
+{
+    /// <summary>
+    /// メニュー「BlockWorld/ゲームのシーンを作る」：最初に遊べる版のシーン Assets/Scenes/BlockWorld_Game.unity。
+    ///   拠点（LobbyBuilder と同じ）＋ 拠点の下の深い所に鉱山（区画 128 個、Udon が実行時に作る）＋ 動く仕組み：
+    ///   PlayerState（持ち物・保存）・PlayerMiner（掘る）・RunController（1 回の潜り）・MineWorld（鉱山）・Hud（頭について来る表示）・
+    ///   拠点の窓口（売る・預ける・ツルハシ・バックパック）・鉱山の入口の帰りのトロッコ・頭のランプ。
+    /// 出動トロッコ（DepartureTrain）が出発すると鉱山を作り始め、着くと鉱山の入口へ。時間内に帰りのトロッコで拠点へ戻る。
+    /// </summary>
+    public static class GameSceneBuilder
+    {
+        public const string SCENE_PATH = "Assets/Scenes/BlockWorld_Game.unity";
+        static readonly Vector3 MINE_ORIGIN = new Vector3(-32f, -260f, -32f);   // 鉱山のブロック (0,0,0) の角（拠点のずっと下）
+
+        [MenuItem("BlockWorld/ゲームのシーンを作る（最初に遊べる版）")]
+        public static void Build()
+        {
+            GameObject lobby = LobbyBuilder.BuildAt(SCENE_PATH);
+            if (lobby == null) return;
+            var d = LobbyBuilder.LoadData();
+            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            var old = GameObject.Find("BlockWorld_Game");
+            if (old != null) Object.DestroyImmediate(old);
+            var game = new GameObject("BlockWorld_Game");
+
+            // ---- 鉱山 ----
+            var mineRoot = new GameObject("Mine");
+            mineRoot.transform.SetParent(game.transform, false);
+            mineRoot.transform.position = MINE_ORIGIN;
+            MeshFilter[] filters; MeshCollider[] colliders;
+            PerfTestBuilder.MakeChunks(mineRoot.transform, PerfTestBuilder.EnsureMaterial(), out filters, out colliders);
+            Vector3 entryLocal = new Vector3(MineGen.ENTRY_X + 0.5f, MineGen.ENTRY_FLOOR_Y, MineGen.ENTRY_Z + 0.5f);
+            var floor = new GameObject("EntrySafetyFloor");                   // 入口の板の床ができるまで落ちないように
+            floor.transform.SetParent(mineRoot.transform, false);
+            floor.transform.localPosition = entryLocal + new Vector3(0f, -0.1f, 0f);
+            floor.AddComponent<BoxCollider>().size = new Vector3(MineGen.ENTRY_HALF * 2 + 1, 0.2f, MineGen.ENTRY_HALF * 2 + 1);
+
+            var gameObj = new GameObject("GameLogic");
+            gameObj.transform.SetParent(game.transform, false);
+            var world = UdonSharpUndo.AddComponent<MineWorld>(mineRoot);
+            world.chunkFilters = filters; world.chunkColliders = colliders; world.mineRoot = mineRoot.transform;
+
+            // ---- HUD（頭について来る 4 つの文字）----
+            var hudRoot = new GameObject("HudRoot");
+            hudRoot.transform.SetParent(game.transform, false);
+            var hud = UdonSharpUndo.AddComponent<Hud>(gameObj);
+            hud.root = hudRoot.transform;
+            hud.topText = Text(hudRoot.transform, "Timer", new Vector3(0f, 0.32f, 0f), 0.9f);
+            hud.bottomText = Text(hudRoot.transform, "Status", new Vector3(0f, -0.36f, 0f), 0.55f);
+            hud.centerText = Text(hudRoot.transform, "Progress", new Vector3(0f, -0.1f, 0f), 0.6f);
+            hud.messageText = Text(hudRoot.transform, "Message", new Vector3(0f, 0.16f, 0f), 0.6f);
+
+            var state = UdonSharpUndo.AddComponent<PlayerState>(gameObj); state.hud = hud;
+            var run = UdonSharpUndo.AddComponent<RunController>(gameObj);
+            var miner = UdonSharpUndo.AddComponent<PlayerMiner>(gameObj);
+
+            // 掘っているブロックの枠（当たり判定なし、半透明）
+            var hl = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            hl.name = "MiningHighlight";
+            Object.DestroyImmediate(hl.GetComponent<BoxCollider>());
+            hl.transform.SetParent(game.transform, false);
+            var hm = new Material(Shader.Find("Sprites/Default")); hm.color = new Color(1f, 0.95f, 0.7f, 0.18f);
+            System.IO.Directory.CreateDirectory("Assets/BlockWorld/Materials");
+            AssetDatabase.CreateAsset(hm, "Assets/BlockWorld/Materials/MiningHighlight.mat");
+            hl.GetComponent<MeshRenderer>().sharedMaterial = hm;
+            hl.SetActive(false);
+
+            // 頭のランプ（鉱山の中だけ点く）
+            var lampGo = new GameObject("HeadLamp");
+            lampGo.transform.SetParent(game.transform, false);
+            var lamp = lampGo.AddComponent<Light>();
+            lamp.type = LightType.Point; lamp.range = 14f; lamp.intensity = 1.4f; lamp.color = new Color(1f, 0.86f, 0.66f); lamp.shadows = LightShadows.None;
+            lampGo.SetActive(false);
+
+            // ---- つなぐ ----
+            var train = Object.FindObjectOfType<DepartureTrain>();
+            var spawn = GameObject.Find("Spawn");
+            run.train = train; run.world = world; run.state = state; run.hud = hud; run.headLamp = lampGo.transform;
+            run.lobbySpawn = spawn != null ? spawn.transform : null;
+            miner.world = world; miner.state = state; miner.run = run; miner.hud = hud; miner.highlight = hl.transform;
+            if (train != null)
+            {
+                train.onArrive = run; train.onArriveEvent = "OnTrainArrived"; train.arrival = null;   // 鉱山の入口へは RunController が送る
+                UdonSharpEditorUtility.CopyProxyToUdon(train); EditorUtility.SetDirty(train);
+            }
+
+            // ---- 拠点の窓口（専用モデルの前に、Use で話しかける見えない箱）----
+            Counter(lobby.transform, d, "market_stall", 1.4f, 1.1f, ShopCounter.SELL, "鉱石を売る（今日の相場）", state, run, hud, new Vector3(4f, 1.4f, 0.8f));
+            Counter(lobby.transform, d, "warehouse_stall", 1.6f, 1.1f, ShopCounter.DEPOSIT, "倉庫に預ける（強化の材料）", state, run, hud, new Vector3(3f, 1.4f, 0.8f));
+            Counter(lobby.transform, d, "smith_stall", 1.6f, 1.1f, ShopCounter.PICKAXE, "ツルハシを強化する", state, run, hud, new Vector3(3.5f, 1.4f, 0.8f));
+            Counter(lobby.transform, d, "workshop_bench", 1.6f, 1.1f, ShopCounter.BACKPACK, "バックパックを強化する", state, run, hud, new Vector3(3f, 1.4f, 0.8f));
+
+            // ---- 鉱山の入口の帰りのトロッコ ----
+            var back = new GameObject("ReturnCart");
+            back.transform.SetParent(mineRoot.transform, false);
+            back.transform.localPosition = entryLocal + new Vector3(0f, 0f, 3.2f);
+            MeshFromProp(back, "minecart_gold");
+            back.AddComponent<BoxCollider>().size = new Vector3(1.2f, 1.2f, 1.6f);
+            var rc = UdonSharpUndo.AddComponent<ShopCounter>(back);
+            rc.mode = ShopCounter.RETURN; rc.state = state; rc.run = run; rc.hud = hud;
+            Interact(rc, "帰りのトロッコ（拠点へ戻る）");
+
+            foreach (var b in new UdonSharpBehaviour[] { world, hud, state, run, miner, rc })
+            { UdonSharpEditorUtility.CopyProxyToUdon(b); EditorUtility.SetDirty(b); }
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene, SCENE_PATH);
+            Debug.Log("[BlockWorld] ゲームのシーンを作りました：" + SCENE_PATH + "。光を焼いてから（Lighting の Generate Lighting）Build & Test で。");
+        }
+
+        static TMPro.TextMeshPro Text(Transform parent, string name, Vector3 lp, float size)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = lp;
+            var t = go.AddComponent<TMPro.TextMeshPro>();
+            var font = HorseRace.EditorTools.GenUtil.Font(); if (font != null) t.font = font;
+            t.fontSize = size; t.alignment = TMPro.TextAlignmentOptions.Center;
+            t.rectTransform.sizeDelta = new Vector2(1.6f, 0.3f);
+            t.text = "";
+            return t;
+        }
+
+        /// <summary>専用モデル model の最初の置き場所の前（その向きの前へ front ブロック）に、Use で話しかける箱を置く。</summary>
+        static void Counter(Transform lobbyRoot, LobbyBuilder.LData d, string model, float front, float height, int mode, string label,
+                            PlayerState state, RunController run, Hud hud, Vector3 size)
+        {
+            if (d == null || d.propInstances == null) return;
+            foreach (var pi in d.propInstances)
+            {
+                if (pi.model != model) continue;
+                // 前（モデルの -Z）を rot 回だけ (x, z) → (z, −x) で回す（gen_lobby.py の rot_xz と同じ）
+                float fx = 0f, fz = -1f;
+                for (int k = 0; k < pi.rot % 4; k++) { float t = fx; fx = fz; fz = -t; }
+                var go = new GameObject("Counter_" + model);
+                go.transform.SetParent(lobbyRoot, false);
+                go.transform.localPosition = new Vector3(pi.pos[0] + fx * front, pi.pos[1] + height, pi.pos[2] + fz * front);
+                go.transform.localRotation = Quaternion.Euler(0f, 90f * pi.rot, 0f);
+                go.AddComponent<BoxCollider>().size = size;
+                var c = UdonSharpUndo.AddComponent<ShopCounter>(go);
+                c.mode = mode; c.state = state; c.run = run; c.hud = hud;
+                Interact(c, label);
+                UdonSharpEditorUtility.CopyProxyToUdon(c); EditorUtility.SetDirty(c);
+                return;
+            }
+        }
+
+        static void Interact(UdonSharpBehaviour b, string text)
+        {
+            UdonSharpEditorUtility.CopyProxyToUdon(b);
+            var ub = UdonSharpEditorUtility.GetBackingUdonBehaviour(b);
+            if (ub != null) ub.interactText = text;
+        }
+
+        static void MeshFromProp(GameObject go, string model)
+        {
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/BlockWorld/Generated/Lobby/Prop_" + model + ".asset");
+            var mat = AssetDatabase.LoadAssetAtPath<Material>("Assets/BlockWorld/Materials/Props/" + model + ".mat");
+            if (mesh == null || mat == null) return;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+        }
+    }
+}

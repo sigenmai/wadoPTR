@@ -42,3 +42,12 @@ namespace UdonSharp
         public virtual void PostLateUpdate() { }
     }
 }
+
+namespace VRC.SDKBase
+{
+    public partial class VRCPlayerApi
+    {
+        public void SetWalkSpeed(float speed) { }
+        public void SetRunSpeed(float speed) { }
+    }
+}
