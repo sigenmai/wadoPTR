@@ -29,8 +29,9 @@ namespace BlockWorld.EditorTools
         public static void Build(EnemyManager mgr, Transform mineRoot)
         {
             string path = DIR + "/enemies.json";
-            if (!File.Exists(path)) { Debug.LogWarning("[BlockWorld] 敵のデータがありません：" + path + "（python3 tools/blockbench/export_enemies.py " + DIR + "）"); return; }
-            var file = JsonUtility.FromJson<EFile>(File.ReadAllText(path));
+            string json = BWData.ReadText(path);
+            if (json == null) { Debug.LogWarning("[BlockWorld] 敵のデータがありません：" + path + "（python3 tools/blockbench/export_enemies.py " + DIR + "）"); return; }
+            var file = JsonUtility.FromJson<EFile>(json);
             Directory.CreateDirectory(OUT); Directory.CreateDirectory(MAT);
             var parent = new GameObject("Enemies"); parent.transform.SetParent(mineRoot, false);
             var bodies = new List<Transform>(); var limbs = new List<Transform>(); var owner = new List<int>(); var kinds = new List<int>();

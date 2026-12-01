@@ -27,8 +27,9 @@ namespace BlockWorld.EditorTools
 
         public static void Build(Transform hudRoot, Hud hud, System.Func<Transform, string, Vector3, float, TMPro.TextMeshPro> text)
         {
-            if (!File.Exists(JSON)) { Debug.LogWarning("[BlockWorld] HUD の配置がありません：" + JSON + "（python3 tools/ui/gen_hud.py Assets/BlockWorld/Textures）"); return; }
-            data = JsonUtility.FromJson<Data>(File.ReadAllText(JSON));
+            string json = BWData.ReadText(JSON);
+            if (json == null) { Debug.LogWarning("[BlockWorld] HUD の配置がありません：" + JSON + "（python3 tools/ui/gen_hud.py Assets/BlockWorld/Textures）"); return; }
+            data = JsonUtility.FromJson<Data>(json);
             meshes = new Dictionary<string, Mesh>();
             Directory.CreateDirectory(OUT); Directory.CreateDirectory(MAT);
             var ti = AssetImporter.GetAtPath(TEX) as TextureImporter;

@@ -26,7 +26,7 @@ namespace BlockWorld.EditorTools
         {
             return AssetDatabase.IsValidFolder("Assets/BlockWorld/Scripts")
                 && AssetDatabase.IsValidFolder("Assets/BlockWorld/Models")
-                && AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/BlockWorld/Lobby/lobby_unity.json") != null
+                && (AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/BlockWorld/Lobby/lobby_unity.json") != null || File.Exists(Path.Combine(Path.GetDirectoryName(Application.dataPath), "Assets/BlockWorld/Lobby/lobby_unity.json")))
                 && AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/BlockWorld/Textures/atlas.png") != null
                 && AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/BlockWorld/Models/Props/props.json") != null;
         }

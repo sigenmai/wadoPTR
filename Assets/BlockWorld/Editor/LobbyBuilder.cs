@@ -78,10 +78,11 @@ namespace BlockWorld.EditorTools
         /// <summary>拠点を scenePath のシーンに作って保存する。作った拠点の根を返す（失敗したら null）。ゲームのシーンを作るときも使う。</summary>
         public static GameObject BuildAt(string scenePath)
         {
-            if (!File.Exists(DATA)) { EditorUtility.DisplayDialog("BlockWorld", DATA + " がありません。", "OK"); return null; }
+            string json = BWData.ReadText(DATA);
+            if (json == null) { EditorUtility.DisplayDialog("BlockWorld", DATA + " がありません。\n\nzip の Assets_folder の中の BlockWorld フォルダを、このプロジェクトの Assets フォルダへコピーしてから、もう一度メニュー「BlockWorld/★ ワンボタンで全部作る」。\n\n（このプロジェクト：" + Application.dataPath + "）", "OK"); return null; }
             if (!PerfTestBuilder.EnsurePrograms()) return null;   // 出動トロッコの UdonSharp（DepartureTrain など）
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return null;
-            LData d = JsonUtility.FromJson<LData>(File.ReadAllText(DATA));
+            LData d = JsonUtility.FromJson<LData>(json);
 
             Directory.CreateDirectory("Assets/Scenes");
             var scene = File.Exists(scenePath)
@@ -135,7 +136,7 @@ namespace BlockWorld.EditorTools
         }
 
         /// <summary>拠点のデータを読む（ゲームのシーンの組み立てで、置き場所を使う）。</summary>
-        public static LData LoadData() { return File.Exists(DATA) ? JsonUtility.FromJson<LData>(File.ReadAllText(DATA)) : null; }
+        public static LData LoadData() { string j = BWData.ReadText(DATA); return j != null ? JsonUtility.FromJson<LData>(j) : null; }
 
         static byte[] Decode(LData d)
         {
