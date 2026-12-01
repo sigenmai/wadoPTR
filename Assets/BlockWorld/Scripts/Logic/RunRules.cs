@@ -13,7 +13,12 @@ namespace BlockWorld
         public const float REVIVE_SECONDS = 30f;
 
         // ---- ノルマ（出動のたびに変わる。帰りのトロッコに積んだ鉱石の値打ちで数える。達成するまで帰れない）----
-        static readonly int[] QUOTA_PER = { 60, 110, 180, 280, 420 };   // ★ ごとの 1 人分（鉱石の基本の値段の合計）
+        /// <summary>★ ごとの 1 人分（鉱石の基本の値段の合計）。U# は static の配列が使えないので switch。</summary>
+        public static int QuotaPer(int rank)
+        {
+            switch (rank) { case 1: return 60; case 2: return 110; case 3: return 180; case 4: return 280; }
+            return 420;
+        }
 
         /// <summary>その回のノルマ（種・ランク・潜った人数。人数が多いほど 1 人分は少し軽い）。10 の倍数に切り上げ。</summary>
         public static int Quota(int seed, int rank, int miners)
@@ -21,7 +26,7 @@ namespace BlockWorld
             int r = rank < 1 ? 1 : rank > RANKS ? RANKS : rank;
             int n = miners < 1 ? 1 : miners;
             float jitter = 0.8f + 0.45f * ((((seed ^ 0x2c1b3c6d) * 0x27d4eb2d) >> 8 & 0xffff) / 65535f);   // 0.8〜1.25
-            float v = QUOTA_PER[r - 1] * (1f + 0.75f * (n - 1)) * jitter;
+            float v = QuotaPer(r) * (1f + 0.75f * (n - 1)) * jitter;
             return ((int)(v + 9.999f) / 10) * 10;
         }
 

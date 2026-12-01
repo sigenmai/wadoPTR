@@ -1,0 +1,39 @@
+using System.IO;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+
+namespace BlockWorld.Tests
+{
+    /// <summary>UdonSharp が受け付けない書き方が、U# のスクリプトに入っていないか（Unity で初めて分かるので先に調べる）。</summary>
+    public class UdonRulesTests
+    {
+        static string Scripts()
+        {
+            string d = TestContext.CurrentContext.TestDirectory;
+            while (d != null && !Directory.Exists(Path.Combine(d, "Assets", "BlockWorld", "Scripts"))) d = Path.GetDirectoryName(d);
+            Assert.IsNotNull(d, "Assets/BlockWorld/Scripts が見つからない");
+            return Path.Combine(d, "Assets", "BlockWorld", "Scripts");
+        }
+
+        [Test]
+        public void NoStaticFieldsNoOutRefNoGenerics()
+        {
+            var staticField = new Regex(@"^\s*(public |private |internal )?static (readonly )?[\w\[\]<>,]+ \w+\s*(=|;)");
+            var outRef = new Regex(@"\b(out|ref) [A-Za-z_][\w\[\]]* \w+\s*[,)]");
+            string bad = "";
+            foreach (string f in Directory.GetFiles(Scripts(), "*.cs", SearchOption.AllDirectories))
+            {
+                string[] lines = File.ReadAllLines(f);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string l = lines[i];
+                    if (l.TrimStart().StartsWith("//")) continue;
+                    if (staticField.IsMatch(l) && !l.Contains(" const ")) bad += Path.GetFileName(f) + ":" + (i + 1) + " static の変数: " + l.Trim() + "\n";
+                    if (outRef.IsMatch(l) && (l.Contains("public ") || l.Contains("static ") || l.Contains("void ") || Regex.IsMatch(l, @"^\s*(bool|int|float|string|Vector3) \w+\("))) bad += Path.GetFileName(f) + ":" + (i + 1) + " out/ref の引数: " + l.Trim() + "\n";
+                    if (Regex.IsMatch(l, @"\bList<|\bDictionary<")) bad += Path.GetFileName(f) + ":" + (i + 1) + " ジェネリクス: " + l.Trim() + "\n";
+                }
+            }
+            Assert.IsEmpty(bad, bad);
+        }
+    }
+}
