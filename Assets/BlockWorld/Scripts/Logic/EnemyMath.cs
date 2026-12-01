@@ -97,17 +97,18 @@ namespace BlockWorld
             return "灯り食い";
         }
 
-        /// <summary>体力（ハンターは倒せない = -1）。ツルハシは 2、剣は WeaponMath.Damage。</summary>
+        /// <summary>体力（ハンターは倒せない = -1）。ツルハシは 2、剣は WeaponMath.Damage。どれも硬く、倒すのに時間がかかる。</summary>
         public static int Hp(int t)
         {
-            switch (t) { case NUSHI: return -1; case GUARDIAN: return 45; case SPIDER: return 6; case SLUG: return 14; case TICK: return 9; }
-            return 2;
+            switch (t) { case NUSHI: return -1; case GUARDIAN: return 80; case SPIDER: return 16; case SLUG: return 30; case TICK: return 22; }
+            return 6;
         }
 
-        /// <summary>1 回の攻撃のダメージ（ハンターは一撃で倒れる）。灯り食いはダメージなし（ランプを暗くする）。</summary>
+        /// <summary>1 回の攻撃のダメージ（ハンターは一撃で倒れる）。灯り食いはダメージなし（ランプを暗くする）。
+        /// 倒せるが割に合わない：2〜3 発で倒れる強さ・硬い体・落とす物は少ない。避けて掘るのが得策。</summary>
         public static float Damage(int t)
         {
-            switch (t) { case NUSHI: return 999f; case GUARDIAN: return 30f; case SPIDER: return 12f; case SLUG: return 10f; case TICK: return 14f; }
+            switch (t) { case NUSHI: return 999f; case GUARDIAN: return 70f; case SPIDER: return 35f; case SLUG: return 34f; case TICK: return 40f; }
             return 0f;
         }
 
@@ -171,10 +172,10 @@ namespace BlockWorld
         /// <summary>倒したときに出る鉱石（0 なら無し）。</summary>
         public static int Drop(int t, int roll100)
         {
-            if (t == TICK) return roll100 < 25 ? MineGen.IRON : 0;
-            if (t == SLUG) return MineGen.RED;
-            if (t == SPIDER) return roll100 < 10 ? MineGen.DIAMOND : 0;
-            if (t == GUARDIAN) return MineGen.RAINBOW;
+            if (t == TICK) return roll100 < 20 ? MineGen.COPPER : 0;
+            if (t == SLUG) return roll100 < 30 ? MineGen.IRON : 0;
+            if (t == SPIDER) return roll100 < 15 ? MineGen.SILVER : 0;
+            if (t == GUARDIAN) return roll100 < 40 ? MineGen.TEAL : 0;
             return 0;
         }
 

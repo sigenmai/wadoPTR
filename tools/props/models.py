@@ -1060,8 +1060,8 @@ def cushion_paint():
 
 
 def mine_train():
-    """出動トロッコ：先頭車（前照灯・鐘・排障器・ランクの結晶・隊長のレバー）＋ 後ろの車（荷台・旗・尾灯）。前 = -Z。"""
-    parts = car_body('A', -46, -4, front_h=14, back_h=8) + car_body('B', 4, 46, front_h=8, back_h=10)
+    """出動トロッコ（3 両・6 席）：先頭車（前照灯・鐘・排障器・ランクの結晶・隊長のレバー）＋ 中の車 ＋ 最後の車（荷台・旗・尾灯）。前 = -Z。"""
+    parts = car_body('A', -46, -4, front_h=14, back_h=8) + car_body('B', 4, 46, front_h=8, back_h=8) + car_body('C', 54, 96, front_h=8, back_h=10)
     # ---- 先頭車の前 ----
     parts += [P('cow1', (-13, 0, -52), (13, 3, -46), IRON_D), P('cow2', (-11, 3, -50), (11, 6, -46), IRON_D),
               P('cow3', (-8, 6, -48), (8, 8, -46), IRON), P('buffer', (-14, 8, -48), (14, 12, -46), {'*': IRON_D, 'north': hazard_paint()}),
@@ -1094,12 +1094,19 @@ def mine_train():
     parts += bench('B_', 10, 18)
     parts += [P('B_rail', (-15, 26, 8), (-13, 28, 22), BRASS), P('B_railR', (13, 26, 8), (15, 28, 22), BRASS)]
     parts += crate('B_crate1', -6, 30, 10, y=10) + crate('B_crate2', 5, 32, 8, y=10) + sack('B_sack', -7, 38, y=10, s=7)
-    parts += [P('B_pack', (2, 10, 37), (10, 22, 43), {'*': LEATHER, 'up': LEATHER_D}), P('B_packflap', (1, 18, 36), (11, 23, 44), LEATHER_D),
-              P('B_rope', (-12, 20, 28), (12, 21, 29), solid('#b89a6a')),
-              P('B_flagpole', (11, 20, 42), (13, 60, 44), DARK_V),
-              P('B_flag', (-7, 46, 42), (11, 58, 43), {'*': cloth('#e06a1e', 'trim'), 'north': compose(cloth('#e06a1e', 'trim'), icon_face('pickaxe')),
+    parts += [P('B_pole', (11, 20, 40), (13, 40, 42), IRON_D)] + lantern('B_lan', 12, 40, 41, s=5)
+    # ---- つなぎ（2 本目）----
+    parts += [P('coupler2', (-2, 5, 46), (2, 8, 54), IRON_D), P('coupler2_pin', (-1, 8, 49), (1, 10, 51), BRASS)]
+    # ---- 最後の車 ----
+    parts += bench('C_', 60, 68)
+    parts += [P('C_rail', (-15, 26, 58), (-13, 28, 72), BRASS), P('C_railR', (13, 26, 58), (15, 28, 72), BRASS)]
+    parts += crate('C_crate1', -6, 80, 10, y=10) + sack('C_sack', 6, 80, y=10, s=7)
+    parts += [P('C_pack', (2, 10, 87), (10, 22, 93), {'*': LEATHER, 'up': LEATHER_D}), P('C_packflap', (1, 18, 86), (11, 23, 94), LEATHER_D),
+              P('C_rope', (-12, 20, 78), (12, 21, 79), solid('#b89a6a')),
+              P('C_flagpole', (11, 20, 92), (13, 60, 94), DARK_V),
+              P('C_flag', (-7, 46, 92), (11, 58, 93), {'*': cloth('#e06a1e', 'trim'), 'north': compose(cloth('#e06a1e', 'trim'), icon_face('pickaxe')),
                                                          'south': compose(cloth('#e06a1e', 'trim'), icon_face('pickaxe'))}),
-              P('B_taillamp', (-3, 12, 46), (3, 17, 47), glow('#e83a3a', '#ffb0a0', core_size=0.5), outline=False)]
+              P('C_taillamp', (-3, 12, 96), (3, 17, 97), glow('#e83a3a', '#ffb0a0', core_size=0.5), outline=False)]
     return parts
 
 

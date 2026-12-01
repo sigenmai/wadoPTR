@@ -8,7 +8,9 @@ namespace BlockWorld
     /// 1 回の潜り（ラン）の進行（ローカルで計算。基準の時刻と種は DepartureTrain の同期の値）。
     ///   出発（秒読みが始まった）→ 全員の手元で同じ種の鉱山を作り始める
     ///   着いた（トロッコの席にいた人）→ 鉱山の入口へ。ここから制限時間
-    ///   帰りのトロッコ（ReturnCart）→ 拠点へ生還（バックパックの中身は持ったまま）
+    ///   ノルマ：出動のたびに変わる値打ち。帰りのトロッコ（ReturnCart）に鉱石を積んで、隊の合計がノルマに届くまで帰れない
+    ///           （届いたら積んだ人に今日の相場で払う。届かずに時間切れなら全員が崩落に巻き込まれる）
+    ///   帰りのトロッコ（ReturnCart）→ ノルマ達成後なら拠点へ生還（バックパックの中身は持ったまま）
     ///   時間切れのとき鉱山にいたら → 死亡：バックパックの中身を失って拠点へ
     /// </summary>
     [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
@@ -99,6 +101,7 @@ namespace BlockWorld
             downed = false;
             lastPhase = RunRules.PHASE_NORMAL;
             hp = SurvivalMath.MAX_HP; lastHurt = -100f;
+            quota = train.RunQuota(); pendingPay = 0; quotaDone = false;
             VRCPlayerApi lp0 = Networking.LocalPlayer;
             MineGen.Seed(rngRock, train.seed ^ (lp0 != null ? lp0.playerId * 7919 : 1));
             state.BeginRun();
@@ -110,13 +113,37 @@ namespace BlockWorld
             string ev = "";
             for (int i = 0; i < evCount; i++) ev += (i > 0 ? "・" : "") + MineEvents.Name(evs[i]);
             string rs = RestrictionsText();
-            hud.Message((world.IsReady() ? "掘れ！ 時間内に帰りのトロッコへ" : "鉱山を作っています…") + "\n<color=#ffd24a>" + ev + "</color>" + (rs.Length > 0 ? "\n<color=#ff8a7a>縛り：" + rs + "</color>" : ""), 5f);
+            hud.Message((world.IsReady() ? "掘れ！ ノルマ " + quota + " を帰りのトロッコに積んで帰れ" : "鉱山を作っています…") + "\n<color=#ffd24a>" + ev + "</color>" + (rs.Length > 0 ? "\n<color=#ff8a7a>縛り：" + rs + "</color>" : ""), 5f);
         }
 
-        /// <summary>帰りのトロッコ（ReturnCart から）。</summary>
+        // ノルマ（その回。着いたときに決まる）
+        int quota, pendingPay;
+        bool quotaDone;
+
+        public bool QuotaDone() { return quotaDone || (train != null && train.Haul() >= quota); }
+
+        /// <summary>帰りのトロッコを Use：ノルマ前なら鉱石を積む、達成後なら帰る。</summary>
+        public void UseReturnCart()
+        {
+            if (!inMine || downed) return;
+            if (QuotaDone()) { ReturnToLobby(); return; }
+            int units = state.DeliverAll();
+            if (units <= 0)
+            {
+                hud.Message("ノルマ " + train.Haul() + " / " + quota + "\n<color=#ffd24a>鉱石を積まないと帰れない</color>", 3f);
+                return;
+            }
+            pendingPay += RunRules.Payout(state.lastDeliverPrice, world.Rank());
+            train.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, "NetHaul", train.seed, units);
+            hud.PopOre(-1, "ノルマ +" + units);
+            hud.Message("トロッコに積んだ（+" + units + "）\nノルマ " + (train.Haul() + units) + " / " + quota, 2.5f);
+        }
+
+        /// <summary>帰りのトロッコ・帰還の笛から。ノルマ前は帰れない。</summary>
         public void ReturnToLobby()
         {
             if (!inMine) return;
+            if (!QuotaDone()) { hud.Message("<color=#ff8a7a>ノルマ未達成！ 帰れない</color>\n" + train.Haul() + " / " + quota + "（帰りのトロッコに鉱石を積む）", 3f); return; }
             inMine = false;
             int[] c = new int[MineGen.BLOCK_TYPES]; state.CountOres(c);
             int n = 0; for (int i = 0; i < c.Length; i++) n += c[i];
@@ -244,12 +271,22 @@ namespace BlockWorld
                 hud.lobbyTimer = world != null && world.phase != MineWorld.PH_IDLE && !world.IsReady() ? "鉱山を作っています " + (int)(world.Progress() * 100f) + "%" : "";
                 return;
             }
+            // ノルマ：隊の合計が届いた瞬間に、積んだ分を払う
+            int got = train != null ? train.Haul() : 0;
+            if (!quotaDone && got >= quota)
+            {
+                quotaDone = true;
+                hud.Celebrate("ノルマ達成！");
+                hud.Message("ノルマ達成！ 帰りのトロッコで帰れる" + (pendingPay > 0 ? "\n積んだ分 +" + pendingPay + " G" : ""), 4f);
+                if (pendingPay > 0) { state.Pay(pendingPay); hud.PopCoin("+" + pendingPay + " G"); hud.SfxCoin(); pendingPay = 0; }
+            }
+            hud.quotaLine = quotaDone ? "<color=#7dff8a>ノルマ達成</color>" : "ノルマ " + got + " / " + quota;
             float remaining = total - (Networking.GetServerTimeInMilliseconds() - arriveMs) / 1000f;
             int ph = RunRules.PhaseAt(remaining);
             hud.SetRun(true, hp / SurvivalMath.MAX_HP, remaining);
             if (ph != lastPhase)
             {
-                if (ph == RunRules.PHASE_SHAKE) hud.Message("地面が揺れている…（残り 2 分）", 3f);
+                if (ph == RunRules.PHASE_SHAKE) hud.Message("地面が揺れている…（残り 2 分）" + (quotaDone ? "" : "\n<color=#ff8a7a>ノルマ " + got + " / " + quota + "</color>"), 3f);
                 if (ph == RunRules.PHASE_ROCKS) hud.Message("岩が落ちてきた！ 急いで戻れ！（残り 1 分）", 3f);
                 lastPhase = ph;
             }
@@ -269,7 +306,7 @@ namespace BlockWorld
                 hud.Override("<color=#ffd24a>倒れている… あと " + Mathf.CeilToInt(downedUntil - Time.time) + " 秒</color>");
                 if (Time.time > downedUntil) { Die("誰にも起こしてもらえなかった…"); return; }
             }
-            if (ph == RunRules.PHASE_COLLAPSED) Die("鉱山が崩れた！");
+            if (ph == RunRules.PHASE_COLLAPSED) Die(quotaDone ? "鉱山が崩れた！" : "ノルマに届かず、鉱山が崩れた！");
         }
     }
 }

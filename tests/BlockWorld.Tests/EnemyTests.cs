@@ -82,8 +82,29 @@ namespace BlockWorld.Tests
                 Assert.Greater(EnemyMath.Hp(t), 0);
                 Assert.LessOrEqual(EnemyMath.MinLayer(t), EnemyMath.MaxLayer(t));
             }
-            Assert.AreEqual(MineGen.RAINBOW, EnemyMath.Drop(EnemyMath.GUARDIAN, 50));
+            Assert.AreEqual(MineGen.TEAL, EnemyMath.Drop(EnemyMath.GUARDIAN, 10));
             Assert.AreEqual(0, EnemyMath.Drop(EnemyMath.LAMP, 0));
+        }
+
+        [Test]
+        public void FightingIsNotWorthIt()
+        {
+            // 攻撃力が高い：普通の敵は 3 発で倒れる（番人は 2 発）
+            for (int t = 1; t < EnemyMath.TYPES; t++)
+            {
+                if (t == EnemyMath.LAMP) continue;
+                Assert.GreaterOrEqual(EnemyMath.Damage(t) * 3f, SurvivalMath.MAX_HP, EnemyMath.Name(t));
+            }
+            Assert.GreaterOrEqual(EnemyMath.Damage(EnemyMath.GUARDIAN) * 2f, SurvivalMath.MAX_HP);
+            // 硬い：最初の剣（木）で 4 回以上叩かないと倒れない
+            for (int t = 1; t < EnemyMath.TYPES; t++) if (t != EnemyMath.LAMP) Assert.GreaterOrEqual(EnemyMath.Hp(t), WeaponMath.Damage(1) * 4, EnemyMath.Name(t));
+            // 落とす物は、倒す手間に見合わない（平均の値打ちが 1 体 30 以下）
+            for (int t = 1; t < EnemyMath.TYPES; t++)
+            {
+                int sum = 0;
+                for (int r = 0; r < 100; r++) { int o = EnemyMath.Drop(t, r); if (o != 0) sum += MarketMath.BasePrice(o); }
+                Assert.LessOrEqual(sum / 100f, 30f, EnemyMath.Name(t));
+            }
         }
     }
 }

@@ -192,6 +192,7 @@ namespace BlockWorld
             if (k == BackpackMath.ITEM_WHISTLE)
             {
                 if (run.HasRestriction(RunRules.R_NO_WHISTLE)) { hud.Message("今回は帰還の笛が使えない（縛り）", 2f); return; }
+                if (!run.QuotaDone()) { run.ReturnToLobby(); return; }   // ノルマ前は帰れない（笛は使わない）
                 if (state.TakeItem(k)) run.ReturnToLobby();
                 return;
             }

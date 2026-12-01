@@ -191,7 +191,7 @@ namespace BlockWorld.EditorTools
             back.AddComponent<BoxCollider>().size = new Vector3(1.2f, 1.2f, 1.6f);
             var rc = UdonSharpUndo.AddComponent<ShopCounter>(back);
             rc.mode = ShopCounter.RETURN; rc.state = state; rc.run = run; rc.hud = hud;
-            Interact(rc, "帰りのトロッコ（拠点へ戻る）");
+            Interact(rc, "帰りのトロッコ（鉱石を積む・ノルマ達成なら帰る）");
 
             foreach (var b in new UdonSharpBehaviour[] { world, hud, state, run, miner, rc })
             { UdonSharpEditorUtility.CopyProxyToUdon(b); EditorUtility.SetDirty(b); }

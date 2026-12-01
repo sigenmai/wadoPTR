@@ -391,6 +391,27 @@ namespace BlockWorld
             return sum;
         }
 
+        /// <summary>直前の DeliverAll で積んだ鉱石の、今日の相場での値段の合計（ノルマを達成したら払う）。</summary>
+        [System.NonSerialized] public int lastDeliverPrice;
+
+        /// <summary>帰りのトロッコに鉱石を全部積む（ノルマ）。基本の値段の合計を返す（ノルマに数える値）。</summary>
+        public int DeliverAll()
+        {
+            int day = Today(), units = 0, price = 0;
+            for (int i = 0; i < MAX_ITEMS; i++)
+                if (itemKind[i] >= 0 && IsOreKind(itemKind[i]))
+                {
+                    units += MarketMath.BasePrice(itemOre[i]) * itemCount[i];
+                    price += MarketMath.Price(itemOre[i], day) * itemCount[i];
+                }
+            lastDeliverPrice = price;
+            if (units > 0) { RemoveOres(); Save(); }
+            return units;
+        }
+
+        /// <summary>ノルマを達成したときの払い（積んだ分）。</summary>
+        public void Pay(int g) { if (g <= 0) return; money += g; Save(); }
+
         /// <summary>倉庫：バックパックの鉱石を全部預ける（強化の材料になる）。預けた数を返す。</summary>
         public int DepositAll()
         {

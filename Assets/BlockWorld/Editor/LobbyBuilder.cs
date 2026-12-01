@@ -354,7 +354,7 @@ namespace BlockWorld.EditorTools
         }
 
         /// <summary>
-        /// みんなで乗る出動トロッコを組み立てる（動くので静的にしない）：トロッコ本体・4 つの席（VRCStation ＋ TrainSeat）・
+        /// みんなで乗る出動トロッコを組み立てる（動くので静的にしない）：トロッコ本体（3 両）・6 つの席（VRCStation ＋ TrainSeat）・
         /// 隊長のレバー・ランクの台の 5 つの結晶・遮断の棒・信号の 3 色・走る道の点・行き先の表示・DepartureTrain。
         /// 全部、拠点の根（z を −1 倍）の下のローカル座標＝配置データの座標で置く。
         /// </summary>
@@ -383,8 +383,9 @@ namespace BlockWorld.EditorTools
             var train = MeshObj("mine_train", "Train", holder.transform, new Vector3(t.pos[0], t.pos[1], t.pos[2]), Quaternion.identity);
             dep.train = train.transform;
             // 席
-            var stations = new VRC.SDK3.Components.VRCStation[4];
-            for (int i = 0; i < 4; i++)
+            int nSeats = Mathf.Min(TrainMath.SEATS, t.seats.Length / 3);
+            var stations = new VRC.SDK3.Components.VRCStation[nSeats];
+            for (int i = 0; i < nSeats; i++)
             {
                 var seat = new GameObject("Seat_" + i);
                 seat.transform.SetParent(train.transform, false);

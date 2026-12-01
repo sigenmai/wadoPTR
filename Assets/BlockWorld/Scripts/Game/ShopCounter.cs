@@ -60,7 +60,7 @@ namespace BlockWorld
                 if (state.packLevel > before) hud.Celebrate("バックパック " + state.gridW + "×" + state.gridH);
                 else if (c > 0) hud.Celebrate("遺物を組み直した！");
             }
-            else if (mode == RETURN) run.ReturnToLobby();
+            else if (mode == RETURN) run.UseReturnCart();
         }
     }
 }

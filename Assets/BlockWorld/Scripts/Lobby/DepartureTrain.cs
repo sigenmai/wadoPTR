@@ -6,7 +6,7 @@ using VRC.SDK3.UdonNetworkCalling;
 namespace BlockWorld
 {
     /// <summary>
-    /// みんなで乗る出動トロッコ（2 両・4 席）。ルールは TrainMath。
+    /// みんなで乗る出動トロッコ（3 両・6 席）。ルールは TrainMath。
     ///
     /// 乗り込み：席（TrainSeat の VRCStation）に座る。席の出入りは全員の手元で起きるので、だれがどの席かは各自が持つ。
     /// 出発：隊長（いちばん前の席の人）がレバー（TrainLever）を引く → 持ち主になって「出発した時刻（サーバー時刻）」と
@@ -129,6 +129,25 @@ namespace BlockWorld
             for (int i = 0; i < miners.Length; i++) if (miners[i] <= 0) { miners[i] = playerId; return; }
         }
 
+        // ---- ノルマ：帰りのトロッコに積んだ値打ちの合計（その回の種ごと。全員の手元で同じように足す）----
+        int haulSeed = int.MinValue, haul;
+
+        [NetworkCallable(10)]
+        public void NetHaul(int runSeed, int value)
+        {
+            if (runSeed != seed || value <= 0) return;
+            if (haulSeed != seed) { haulSeed = seed; haul = 0; }
+            haul += value;
+        }
+
+        /// <summary>今の回に積んだ値打ちの合計。</summary>
+        public int Haul() { return haulSeed == seed ? haul : 0; }
+
+        int runMask, runRank = 1;   // 出発のときに乗っていた席（riderMask は乗り場へ戻ると 0 になるので覚えておく）
+
+        /// <summary>今の回のノルマ（出発のときに乗っていた人数で決まる。全員同じ）。</summary>
+        public int RunQuota() { return RunRules.Quota(seed, runRank, RunRules.CountBits(runMask)); }
+
         [NetworkCallable(10)]
         public void NetMinerOut(int playerId)
         {
@@ -171,6 +190,7 @@ namespace BlockWorld
         {
             float since = state == TrainMath.STATE_BOARDING ? 0f : Since();
             int st = state;
+            if (riderMask != 0 && st != TrainMath.STATE_BOARDING) { runMask = riderMask; runRank = rank; }   // 乗り場で次の ★ を選んでも変わらない
             // 時刻から今の段階を決める（持ち主の送り直しを待たずに全員が同じに進む）
             if (st == TrainMath.STATE_COUNTDOWN && since >= TrainMath.COUNTDOWN) st = TrainMath.STATE_RIDE;
             if (st == TrainMath.STATE_RIDE && since >= TrainMath.COUNTDOWN + rideSec) st = TrainMath.STATE_ARRIVED;
@@ -259,7 +279,7 @@ namespace BlockWorld
             {
                 int my = player != null ? player.MaxRank() : 1;
                 int busy = MinersInMine();
-                if (busy > 0) { board.text = "出動トロッコ  " + stars + "\n<color=#ff8a7a>前の隊が鉱山にいます（" + busy + " 人）</color>\n帰ってくるまで出発できない"; return; }
+                if (busy > 0) { board.text = "出動トロッコ  " + stars + "\n<color=#ff8a7a>前の隊が鉱山にいます（" + busy + " 人）</color>\nノルマ " + Haul() + " / " + RunQuota() + "\n帰ってくるまで出発できない"; return; }
                 board.text = "出動トロッコ  " + stars + "\n乗っている人 " + n + " / " + TrainMath.SEATS + "\n隊長がレバーを引くと出発\n<size=70%>あなたが隊長なら ★" + my + " まで（拠点レベル " + (player != null ? player.BaseLevel() : 0) + "）</size>";
                 return;
             }
@@ -273,7 +293,7 @@ namespace BlockWorld
                 for (int i = 0; i < nr; i++) rs += (i > 0 ? "・" : "") + RunController.RestrictionName(rBuf[i]);
                 infoText = "\n<size=75%><color=#ffd24a>" + ev + "</color>" + (rs.Length > 0 ? "\n<color=#ff8a7a>縛り：" + rs + "</color>" : "") + "</size>";
             }
-            string info = infoText;
+            string info = infoText + "\n<size=75%><color=#7dd8ff>ノルマ " + RunQuota() + "（帰りのトロッコに積む）</color></size>";
             if (st == TrainMath.STATE_COUNTDOWN) board.text = "出発まで " + TrainMath.CountdownLeft(since) + "  " + stars + info;
             else board.text = "出動中 " + stars + info;
         }

@@ -12,6 +12,27 @@ namespace BlockWorld
         public const int PHASE_NORMAL = 0, PHASE_SHAKE = 1, PHASE_ROCKS = 2, PHASE_COLLAPSED = 3;
         public const float REVIVE_SECONDS = 30f;
 
+        // ---- ノルマ（出動のたびに変わる。帰りのトロッコに積んだ鉱石の値打ちで数える。達成するまで帰れない）----
+        static readonly int[] QUOTA_PER = { 60, 110, 180, 280, 420 };   // ★ ごとの 1 人分（鉱石の基本の値段の合計）
+
+        /// <summary>その回のノルマ（種・ランク・潜った人数。人数が多いほど 1 人分は少し軽い）。10 の倍数に切り上げ。</summary>
+        public static int Quota(int seed, int rank, int miners)
+        {
+            int r = rank < 1 ? 1 : rank > RANKS ? RANKS : rank;
+            int n = miners < 1 ? 1 : miners;
+            float jitter = 0.8f + 0.45f * ((((seed ^ 0x2c1b3c6d) * 0x27d4eb2d) >> 8 & 0xffff) / 65535f);   // 0.8〜1.25
+            float v = QUOTA_PER[r - 1] * (1f + 0.75f * (n - 1)) * jitter;
+            return ((int)(v + 9.999f) / 10) * 10;
+        }
+
+        /// <summary>riderMask の立っているビットの数（出発のときに乗っていた人数）。</summary>
+        public static int CountBits(int mask)
+        {
+            int n = 0;
+            for (int i = 0; i < 31; i++) if ((mask & (1 << i)) != 0) n++;
+            return n;
+        }
+
         /// <summary>残り秒から崩落の段階。</summary>
         public static int PhaseAt(float remaining)
         {

@@ -10,7 +10,7 @@ namespace BlockWorld
     /// </summary>
     public class TrainMath : UdonSharp.UdonSharpBehaviour
     {
-        public const int SEATS = 4;
+        public const int SEATS = 6;   // 最大 6 人（3 両に 2 席ずつ）
         public const int STATE_BOARDING = 0, STATE_COUNTDOWN = 1, STATE_RIDE = 2, STATE_ARRIVED = 3;
         public const float COUNTDOWN = 10f;
         public const float ACCEL = 1.2f, VMAX = 7f, DECEL = 2.0f;

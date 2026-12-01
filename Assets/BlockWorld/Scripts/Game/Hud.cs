@@ -89,6 +89,7 @@ namespace BlockWorld
 
         /// <summary>鉱山の外で上の札に出す文（「鉱山を作っています 40%」など。空なら札を隠す）。</summary>
         [System.NonSerialized] public string lobbyTimer = "";
+        [System.NonSerialized] public string quotaLine = "";   // 鉱山の中：ノルマの進み（時間の札の下）
 
         public void SetPack(int moneyNow, int usedCells, int totalCells, int pickTier)
         {
@@ -220,7 +221,7 @@ namespace BlockWorld
             // 時間の札
             if (timerText != null)
             {
-                string t = inMine ? TimerText(remaining) : lobbyTimer;
+                string t = inMine ? TimerText(remaining) + (quotaLine.Length > 0 ? "\n<size=55%>" + quotaLine + "</size>" : "") : lobbyTimer;
                 timerText.text = t;
                 timerText.color = !inMine ? new Color(0.95f, 0.92f, 0.84f) : urgency == 2 ? new Color(1f, 0.29f, 0.23f) : urgency == 1 ? new Color(1f, 0.63f, 0.19f) : new Color(0.95f, 0.92f, 0.84f);
                 if (timerPlate != null)
