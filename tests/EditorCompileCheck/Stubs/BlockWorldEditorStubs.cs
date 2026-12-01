@@ -15,3 +15,72 @@ namespace UnityEditor
         public bool sRGBTexture { get; set; }
     }
 }
+
+namespace UnityEngine.Rendering
+{
+    public enum IndexFormat { UInt16 = 0, UInt32 = 1 }
+}
+
+namespace UnityEngine
+{
+    public enum LightmapBakeType { Realtime = 4, Baked = 2, Mixed = 1 }
+    public enum LightmapsMode { NonDirectional = 0, CombinedDirectional = 1 }
+    [System.Flags] public enum MaterialGlobalIlluminationFlags { None = 0, RealtimeEmissive = 1, BakedEmissive = 2, EmissiveIsBlack = 4 }
+
+    public sealed partial class Light
+    {
+        public LightmapBakeType lightmapBakeType { get; set; }
+        public float spotAngle { get; set; }
+    }
+
+    public partial class Material
+    {
+        public MaterialGlobalIlluminationFlags globalIlluminationFlags { get; set; }
+    }
+
+    public partial class Mesh
+    {
+        public Rendering.IndexFormat indexFormat { get; set; }
+        public void SetVertices(System.Collections.Generic.List<Vector3> v) { }
+        public void SetNormals(System.Collections.Generic.List<Vector3> v) { }
+        public void SetUVs(int channel, System.Collections.Generic.List<Vector2> v) { }
+        public void SetColors(System.Collections.Generic.List<Color> v) { }
+        public void SetTriangles(System.Collections.Generic.List<int> t, int submesh) { }
+    }
+
+    public sealed class LightingSettings : Object
+    {
+        public bool bakedGI { get; set; }
+        public bool realtimeGI { get; set; }
+        public float lightmapResolution { get; set; }
+        public int lightmapMaxSize { get; set; }
+        public int lightmapPadding { get; set; }
+        public LightmapsMode directionalityMode { get; set; }
+    }
+
+    public static class JsonUtility
+    {
+        public static T FromJson<T>(string json) => default(T);
+    }
+}
+
+namespace UnityEditor
+{
+    [System.Flags]
+    public enum StaticEditorFlags { ContributeGI = 1, OccluderStatic = 2, BatchingStatic = 4, NavigationStatic = 8, OccludeeStatic = 16 }
+
+    public static class GameObjectUtility
+    {
+        public static void SetStaticEditorFlags(UnityEngine.GameObject go, StaticEditorFlags flags) { }
+    }
+
+    public static class Unwrapping
+    {
+        public static bool GenerateSecondaryUVSet(UnityEngine.Mesh src) => true;
+    }
+
+    public static class Lightmapping
+    {
+        public static UnityEngine.LightingSettings lightingSettings { get; set; }
+    }
+}

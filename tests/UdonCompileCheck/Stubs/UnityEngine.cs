@@ -393,7 +393,7 @@ namespace UnityEngine
     public enum LightType { Spot = 0, Directional = 1, Point = 2 }
     public enum LightShadows { None = 0, Hard = 1, Soft = 2 }
 
-    public sealed class Light : Behaviour
+    public sealed partial class Light : Behaviour
     {
         public LightType type { get; set; }
         public Color color { get; set; }

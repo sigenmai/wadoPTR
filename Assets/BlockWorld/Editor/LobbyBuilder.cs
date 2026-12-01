@@ -1,0 +1,366 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using VRC.SDK3.Components;
+
+namespace BlockWorld.EditorTools
+{
+    /// <summary>
+    /// メニュー「BlockWorld/拠点を作る」：拠点（地下の鍛冶の都）のシーン Assets/Scenes/BlockWorld_Lobby.unity を作り直す。
+    ///
+    /// 配置は tools/lobby/gen_lobby.py が作った Assets/BlockWorld/Lobby/lobby_unity.json（export_unity.py で変換）。
+    /// tools/lobby/mesh_lobby.py（確認画像）と同じ作り方でメッシュにする：
+    ///   立方体は見えている面だけ・角の暗がり（アンビエントオクルージョン）を頂点色に、形のあるもの（手すり・階段・ランタンなど）は箱の組、鎖は交わる 2 枚の板。
+    /// 16³ の区画ごとに「不透明」と「切り抜き」の 2 つのメッシュ（Assets/BlockWorld/Generated/Lobby/*.asset）。
+    /// 光（溶岩・ランタン・結晶・天井の穴）は焼き込み（Baked）にする。焼き込みは Lighting ウィンドウの Generate Lighting で（数分）。
+    ///
+    /// 配置のデータは右手系（three.js と同じ）なので、Unity では根の z を −1 倍にして、確認画像と同じ並びに見せる。
+    /// </summary>
+    public static class LobbyBuilder
+    {
+        public const string SCENE_PATH = "Assets/Scenes/BlockWorld_Lobby.unity";
+        const string DATA = "Assets/BlockWorld/Lobby/lobby_unity.json";
+        const string OUT_DIR = "Assets/BlockWorld/Generated/Lobby";
+        const string ATLAS = "Assets/BlockWorld/Textures/atlas.png";
+        const string ATLAS_EM = "Assets/BlockWorld/Textures/atlas_emission.png";
+        const string MAT_DIR = "Assets/BlockWorld/Materials";
+        const string ROOT = "BlockWorld_Lobby";
+        const int CS = 16;
+
+        [Serializable] public class LBlock { public string name; public int shape; public bool cutout; public int top, side, bottom; public bool topRot; public int boxStart, boxCount; }
+        [Serializable] public class LBox { public float[] min; public float[] max; public int top, side, bottom; }
+        [Serializable] public class LLight { public float[] pos; public float[] color; public float range, intensity; }
+        [Serializable]
+        public class LData
+        {
+            public int sizeX, sizeY, sizeZ, atlasCols;
+            public LBlock[] blocks; public LBox[] boxes; public int[] rle; public LLight[] lights; public float[] spawn;
+            public float skyX, skyZ;
+        }
+
+        // 方向：0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z（MineMesher と同じ）
+        static readonly int[] DX = { 1, -1, 0, 0, 0, 0 }, DY = { 0, 0, 1, -1, 0, 0 }, DZ = { 0, 0, 0, 0, 1, -1 };
+        static readonly float[] SHADE = { 0.86f, 0.86f, 1f, 0.62f, 0.76f, 0.76f };
+        static readonly float[] AO = { 0.42f, 0.62f, 0.8f, 1f };
+
+        class Buf
+        {
+            public readonly List<Vector3> v = new List<Vector3>();
+            public readonly List<Vector3> n = new List<Vector3>();
+            public readonly List<Vector2> uv = new List<Vector2>();
+            public readonly List<Color> c = new List<Color>();
+            public readonly List<int> t = new List<int>();
+
+            public void Quad(Vector3[] p, Vector3 nrm, Vector2[] u, Color[] col, bool flip)
+            {
+                int b = v.Count;
+                for (int i = 0; i < 4; i++) { v.Add(p[i]); n.Add(nrm); uv.Add(u[i]); c.Add(col[i]); }
+                if (flip) { t.Add(b); t.Add(b + 1); t.Add(b + 3); t.Add(b + 1); t.Add(b + 2); t.Add(b + 3); }
+                else { t.Add(b); t.Add(b + 1); t.Add(b + 2); t.Add(b); t.Add(b + 2); t.Add(b + 3); }
+            }
+        }
+
+        [MenuItem("BlockWorld/拠点を作る")]
+        public static void Build()
+        {
+            if (!File.Exists(DATA)) { EditorUtility.DisplayDialog("BlockWorld", DATA + " がありません。", "OK"); return; }
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            LData d = JsonUtility.FromJson<LData>(File.ReadAllText(DATA));
+
+            Directory.CreateDirectory("Assets/Scenes");
+            var scene = File.Exists(SCENE_PATH)
+                ? EditorSceneManager.OpenScene(SCENE_PATH, OpenSceneMode.Single)
+                : EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var old = GameObject.Find(ROOT);
+            if (old != null) UnityEngine.Object.DestroyImmediate(old);
+
+            byte[] a = Decode(d);
+            Material opaque, cutout;
+            Materials(out opaque, out cutout);
+
+            if (Directory.Exists(OUT_DIR)) AssetDatabase.DeleteAsset(OUT_DIR);
+            Directory.CreateDirectory(OUT_DIR);
+            AssetDatabase.Refresh();
+
+            var root = new GameObject(ROOT);
+            root.transform.position = new Vector3(0f, 0f, d.sizeZ);
+            root.transform.localScale = new Vector3(1f, 1f, -1f);   // 右手系のデータを、確認画像と同じ並びに
+
+            int nx = (d.sizeX + CS - 1) / CS, ny = (d.sizeY + CS - 1) / CS, nz = (d.sizeZ + CS - 1) / CS;
+            int built = 0;
+            try
+            {
+                for (int cy = 0; cy < ny; cy++)
+                    for (int cz = 0; cz < nz; cz++)
+                        for (int cx = 0; cx < nx; cx++)
+                        {
+                            EditorUtility.DisplayProgressBar("BlockWorld/拠点を作る", "区画 " + cx + "," + cy + "," + cz, (float)built / (nx * ny * nz));
+                            var ob = new Buf(); var cb = new Buf();
+                            MeshChunk(d, a, cx, cy, cz, ob, cb);
+                            Emit(root.transform, "Chunk_" + cx + "_" + cy + "_" + cz, ob, opaque, true);
+                            Emit(root.transform, "Chunk_" + cx + "_" + cy + "_" + cz + "_cutout", cb, cutout, false);
+                            built++;
+                        }
+            }
+            finally { EditorUtility.ClearProgressBar(); }
+
+            Lights(d, root.transform);
+            Environment(d);
+            var spawn = new GameObject("Spawn");
+            spawn.transform.position = new Vector3(d.spawn[0], d.spawn[1] + 0.05f, d.sizeZ - d.spawn[2]);
+            EnsureDescriptor(spawn.transform);
+
+            AssetDatabase.SaveAssets();
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene, SCENE_PATH);
+            Debug.Log("[BlockWorld] 拠点を作りました：" + SCENE_PATH + "。光の焼き込みは Window > Rendering > Lighting の Generate Lighting で。");
+        }
+
+        static byte[] Decode(LData d)
+        {
+            var a = new byte[d.sizeX * d.sizeY * d.sizeZ];
+            int p = 0;
+            for (int k = 0; k + 1 < d.rle.Length; k += 2)
+            {
+                byte v = (byte)d.rle[k];
+                for (int i = 0; i < d.rle[k + 1]; i++) a[p++] = v;
+            }
+            return a;
+        }
+
+        static int Idx(LData d, int x, int y, int z) { return x + z * d.sizeX + y * d.sizeX * d.sizeZ; }
+
+        static bool FullOpaque(LData d, byte[] a, int x, int y, int z)
+        {
+            if (x < 0 || y < 0 || z < 0 || x >= d.sizeX || y >= d.sizeY || z >= d.sizeZ) return true;   // 外は岩
+            LBlock b = d.blocks[a[Idx(d, x, y, z)]];
+            return b.shape == 0 && !b.cutout;
+        }
+
+        static int Corner(int dir, int c, int axis)
+        {
+            int[] bits = { 0x9BD, 0x2D0, 0x4FE, 0x129, 0xBD9, 0x0B4 };   // MineMesher.CornerBits と同じ
+            return (bits[dir] >> (11 - (c * 3 + axis))) & 1;
+        }
+
+        static void TileRect(LData d, int tile, out float u0, out float v0, out float u1, out float v1)
+        {
+            float s = 1f / d.atlasCols, e = 0.0005f;
+            int col = tile % d.atlasCols, row = tile / d.atlasCols;
+            u0 = col * s + e; u1 = (col + 1) * s - e;
+            v0 = 1f - (row + 1) * s + e; v1 = 1f - row * s - e;
+        }
+
+        static void MeshChunk(LData d, byte[] a, int cx, int cy, int cz, Buf ob, Buf cb)
+        {
+            int x0 = cx * CS, y0 = cy * CS, z0 = cz * CS;
+            var p = new Vector3[4]; var u = new Vector2[4]; var col = new Color[4];
+            for (int y = y0; y < Mathf.Min(y0 + CS, d.sizeY); y++)
+                for (int z = z0; z < Mathf.Min(z0 + CS, d.sizeZ); z++)
+                    for (int x = x0; x < Mathf.Min(x0 + CS, d.sizeX); x++)
+                    {
+                        byte id = a[Idx(d, x, y, z)];
+                        if (id == 0) continue;
+                        LBlock b = d.blocks[id];
+                        if (b.shape == 0)
+                        {
+                            for (int dir = 0; dir < 6; dir++)
+                            {
+                                if (FullOpaque(d, a, x + DX[dir], y + DY[dir], z + DZ[dir])) continue;
+                                int tile = dir == 2 ? b.top : dir == 3 ? b.bottom : b.side;
+                                float u0, v0, u1, v1; TileRect(d, tile, out u0, out v0, out u1, out v1);
+                                int axis = DX[dir] != 0 ? 0 : DY[dir] != 0 ? 1 : 2;
+                                int t1 = axis == 0 ? 1 : 0, t2 = axis == 2 ? 1 : 2;
+                                var ao = new int[4];
+                                for (int c = 0; c < 4; c++)
+                                {
+                                    int ccx = Corner(dir, c, 0), ccy = Corner(dir, c, 1), ccz = Corner(dir, c, 2);
+                                    p[c] = new Vector3(x - x0 + ccx, y - y0 + ccy, z - z0 + ccz);
+                                    int[] cc = { ccx, ccy, ccz };
+                                    int bx = x + DX[dir], by = y + DY[dir], bz = z + DZ[dir];
+                                    int[] e1 = new int[3], e2 = new int[3];
+                                    e1[t1] = cc[t1] * 2 - 1; e2[t2] = cc[t2] * 2 - 1;
+                                    bool s1 = FullOpaque(d, a, bx + e1[0], by + e1[1], bz + e1[2]);
+                                    bool s2 = FullOpaque(d, a, bx + e2[0], by + e2[1], bz + e2[2]);
+                                    bool cr = FullOpaque(d, a, bx + e1[0] + e2[0], by + e1[1] + e2[1], bz + e1[2] + e2[2]);
+                                    ao[c] = (s1 && s2) ? 0 : 3 - ((s1 ? 1 : 0) + (s2 ? 1 : 0) + (cr ? 1 : 0));
+                                    float k = SHADE[dir] * AO[ao[c]];
+                                    col[c] = new Color(k, k, k, 1f);
+                                }
+                                u[0] = new Vector2(u0, v0); u[1] = new Vector2(u0, v1); u[2] = new Vector2(u1, v1); u[3] = new Vector2(u1, v0);
+                                ob.Quad(p, new Vector3(DX[dir], DY[dir], DZ[dir]), u, col, ao[0] + ao[2] < ao[1] + ao[3]);
+                            }
+                        }
+                        else if (b.shape == 1)
+                        {
+                            Buf buf = b.cutout ? cb : ob;
+                            for (int k = 0; k < b.boxCount; k++)
+                            {
+                                LBox bx = d.boxes[b.boxStart + k];
+                                for (int dir = 0; dir < 6; dir++)
+                                {
+                                    int tile = dir == 2 ? bx.top : dir == 3 ? bx.bottom : bx.side;
+                                    float u0, v0, u1, v1; TileRect(d, tile, out u0, out v0, out u1, out v1);
+                                    for (int c = 0; c < 4; c++)
+                                    {
+                                        float px = bx.min[0] + Corner(dir, c, 0) * (bx.max[0] - bx.min[0]);
+                                        float py = bx.min[1] + Corner(dir, c, 1) * (bx.max[1] - bx.min[1]);
+                                        float pz = bx.min[2] + Corner(dir, c, 2) * (bx.max[2] - bx.min[2]);
+                                        p[c] = new Vector3(x - x0 + px, y - y0 + py, z - z0 + pz);
+                                        float uu, vv;
+                                        if (dir == 2 || dir == 3) { if (b.topRot) { uu = pz; vv = px; } else { uu = px; vv = pz; } }
+                                        else if (dir == 0 || dir == 1) { uu = pz; vv = py; }
+                                        else { uu = px; vv = py; }
+                                        u[c] = new Vector2(u0 + uu * (u1 - u0), v0 + vv * (v1 - v0));
+                                        col[c] = new Color(SHADE[dir], SHADE[dir], SHADE[dir], 1f);
+                                    }
+                                    buf.Quad(p, new Vector3(DX[dir], DY[dir], DZ[dir]), u, col, false);
+                                }
+                            }
+                        }
+                        else if (b.shape == 2)
+                        {
+                            float u0, v0, u1, v1; TileRect(d, b.side, out u0, out v0, out u1, out v1);
+                            for (int k = 0; k < 2; k++)
+                            {
+                                float ax = k == 0 ? 0 : 1, az = 0, bxp = k == 0 ? 1 : 0, bzp = 1;
+                                Vector3 A = new Vector3(x - x0 + ax, y - y0, z - z0 + az), B = new Vector3(x - x0 + bxp, y - y0, z - z0 + bzp);
+                                p[0] = A; p[1] = A + Vector3.up; p[2] = B + Vector3.up; p[3] = B;
+                                u[0] = new Vector2(u0, v0); u[1] = new Vector2(u0, v1); u[2] = new Vector2(u1, v1); u[3] = new Vector2(u1, v0);
+                                for (int c = 0; c < 4; c++) col[c] = new Color(0.9f, 0.9f, 0.9f, 1f);
+                                Vector3 nrm = new Vector3(bzp - az, 0f, -(bxp - ax)).normalized;
+                                cb.Quad(p, nrm, u, col, false);   // 切り抜きの材質は両面（Cull Off）
+                            }
+                        }
+                    }
+        }
+
+        static void Emit(Transform root, string name, Buf b, Material mat, bool collider)
+        {
+            if (b.v.Count == 0) return;
+            var m = new Mesh();
+            m.name = name;
+            m.indexFormat = b.v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16;
+            m.SetVertices(b.v); m.SetNormals(b.n); m.SetUVs(0, b.uv); m.SetColors(b.c); m.SetTriangles(b.t, 0);
+            m.RecalculateBounds();
+            Unwrapping.GenerateSecondaryUVSet(m);   // ライトマップ用の UV
+            AssetDatabase.CreateAsset(m, OUT_DIR + "/" + name + ".asset");
+
+            string[] parts = name.Split('_');
+            var go = new GameObject(name);
+            go.transform.SetParent(root, false);
+            go.transform.localPosition = new Vector3(int.Parse(parts[1]) * CS, int.Parse(parts[2]) * CS, int.Parse(parts[3]) * CS);
+            go.AddComponent<MeshFilter>().sharedMesh = m;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = ShadowCastingMode.On;
+            if (collider) go.AddComponent<MeshCollider>().sharedMesh = m;
+            GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.ContributeGI | StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
+        }
+
+        static void Lights(LData d, Transform root)
+        {
+            var parent = new GameObject("Lights");
+            parent.transform.SetParent(root, false);
+            int i = 0;
+            foreach (var l in d.lights)
+            {
+                var go = new GameObject("Light_" + (i++));
+                go.transform.SetParent(parent.transform, false);
+                go.transform.localPosition = new Vector3(l.pos[0], l.pos[1], l.pos[2]);
+                var li = go.AddComponent<Light>();
+                li.type = LightType.Point;
+                li.color = new Color(l.color[0], l.color[1], l.color[2]);
+                li.range = l.range * 1.6f;
+                li.intensity = l.intensity * 1.4f;
+                li.shadows = LightShadows.Soft;
+                li.lightmapBakeType = LightmapBakeType.Baked;
+            }
+            // 天井の穴から差し込む光（下向きのスポット）
+            var sky = new GameObject("Skylight");
+            sky.transform.SetParent(parent.transform, false);
+            sky.transform.localPosition = new Vector3(d.skyX, d.sizeY + 14f, d.skyZ);
+            sky.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            var s = sky.AddComponent<Light>();
+            s.type = LightType.Spot;
+            s.spotAngle = 42f;
+            s.range = 100f;
+            s.intensity = 7f;
+            s.color = new Color(0.86f, 0.91f, 1f);
+            s.shadows = LightShadows.Soft;
+            s.lightmapBakeType = LightmapBakeType.Baked;
+        }
+
+        static void Environment(LData d)
+        {
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.17f, 0.18f, 0.22f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogDensity = 0.011f;
+            RenderSettings.fogColor = new Color(0.04f, 0.045f, 0.06f);
+            RenderSettings.skybox = null;
+            var ls = new LightingSettings();
+            ls.name = "BlockWorld_Lobby_Lighting";
+            ls.bakedGI = true;
+            ls.realtimeGI = false;
+            ls.lightmapResolution = 4f;     // ブロックは大きいので 1m に 4 テクセルで十分
+            ls.lightmapMaxSize = 2048;
+            ls.lightmapPadding = 2;
+            ls.directionalityMode = LightmapsMode.NonDirectional;
+            string path = MAT_DIR + "/BlockWorld_Lobby_Lighting.lighting";
+            Directory.CreateDirectory(MAT_DIR);
+            AssetDatabase.DeleteAsset(path);
+            AssetDatabase.CreateAsset(ls, path);
+            Lightmapping.lightingSettings = ls;
+        }
+
+        static void Materials(out Material opaque, out Material cutout)
+        {
+            foreach (string p in new[] { ATLAS, ATLAS_EM })
+            {
+                var ti = AssetImporter.GetAtPath(p) as TextureImporter;
+                if (ti == null) continue;
+                ti.textureType = TextureImporterType.Default;
+                ti.filterMode = FilterMode.Point;
+                ti.mipmapEnabled = false;
+                ti.textureCompression = TextureImporterCompression.Uncompressed;
+                ti.wrapMode = TextureWrapMode.Clamp;
+                ti.alphaIsTransparency = p == ATLAS;
+                ti.sRGBTexture = true;
+                ti.SaveAndReimport();
+            }
+            Directory.CreateDirectory(MAT_DIR);
+            opaque = Mat(MAT_DIR + "/BlockLobby.mat", "BlockWorld/BlockLit");
+            cutout = Mat(MAT_DIR + "/BlockLobbyCutout.mat", "BlockWorld/BlockLitCutout");
+        }
+
+        static Material Mat(string path, string shaderName)
+        {
+            var sh = Shader.Find(shaderName);
+            if (sh == null) sh = Shader.Find("Standard");
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null) { m = new Material(sh); AssetDatabase.CreateAsset(m, path); }
+            m.shader = sh;
+            m.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(ATLAS);
+            m.SetTexture("_EmissionMap", AssetDatabase.LoadAssetAtPath<Texture2D>(ATLAS_EM));
+            m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.BakedEmissive;   // 溶岩などの光を焼き込みに
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        static void EnsureDescriptor(Transform spawn)
+        {
+            VRCSceneDescriptor desc = null;
+            foreach (var x in UnityEngine.Object.FindObjectsOfType<VRCSceneDescriptor>(true)) { desc = x; break; }
+            if (desc == null) desc = new GameObject("VRCWorld").AddComponent<VRCSceneDescriptor>();
+            desc.spawns = new[] { spawn };
+            desc.RespawnHeightY = -20f;
+            EditorUtility.SetDirty(desc);
+        }
+    }
+}
