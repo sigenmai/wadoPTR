@@ -209,8 +209,10 @@ namespace BlockWorld
                 int px = props[o + 1] / 16, py = props[o + 2] / 16, pz = props[o + 3] / 16;
                 bool inStair = px >= MineGen.STAIR_X0 && px <= MineGen.STAIR_X1 && pz >= MineGen.STAIR_Z0 && pz <= MineGen.STAIR_Z1;
                 // 階段のまわりで、浮いた（下が空気）・埋まった（その場所がブロック）小物だけ捨てる
-                bool hangs = props[o] == MODEL_STALACTITE;   // つららは天井から下がる
-                if (inStair && (Solid(b, px, py, pz) || (hangs ? !Solid(b, px, py + 1, pz) : !Solid(b, px, py - 1, pz)))) continue;
+                bool hangs = props[o] == MODEL_STALACTITE;   // つららは天井のブロックの高さに置く（天井から下がる）
+                bool bad = hangs ? (!Solid(b, px, py, pz) || Solid(b, px, py - 1, pz))   // 天井が消えた・下まで埋まった
+                                 : (Solid(b, px, py, pz) || !Solid(b, px, py - 1, pz));  // 埋まった・浮いた
+                if (inStair && bad) continue;
                 if (inStair && props[o] != MODEL_WALL_LANTERN && OnStairs(px, py, pz)) continue;   // 通り道の中の小物（通り抜けてしまう）
                 if (w != i) for (int k = 0; k < PROP_STRIDE; k++) props[w * PROP_STRIDE + k] = props[o + k];
                 w++;
@@ -231,6 +233,29 @@ namespace BlockWorld
                         if (d >= 0) AddProp(props, count, MODEL_WALL_LANTERN, sx + 0.5f, fy + 1, sz + 0.5f, d);
                     }
                     if (!(k == 0 && leg > 0)) { s++; if ((s & 1) == 0) fy--; }
+                }
+            }
+        }
+
+        /// <summary>泉・キノコの森の床（苔の円）の下が、あとで掘られて空いていたら石で埋める（床が宙に浮かないように。最大 6 段）。</summary>
+        public static void SupportFloors(byte[] b, int[] centers)
+        {
+            if (centers == null) return;
+            int n = centers[MAX_CENTERS * 4];
+            for (int i = 0; i < n; i++)
+            {
+                int st = centers[i * 4], cx = centers[i * 4 + 1], fy = centers[i * 4 + 2], cz = centers[i * 4 + 3];
+                if (st != ST_SPRING && st != ST_MUSHROOM) continue;
+                int r = st == ST_MUSHROOM ? 5 : 3;
+                for (int z = cz - r; z <= cz + r; z++) for (int x = cx - r; x <= cx + r; x++)
+                {
+                    if ((x - cx) * (x - cx) + (z - cz) * (z - cz) > r * r) continue;
+                    if (!Solid(b, x, fy - 1, z)) continue;   // 床そのものが無い所はそのまま
+                    for (int y = fy - 2; y >= fy - 7 && y > 1; y--)
+                    {
+                        if (!MineGen.Inside(x, y, z) || MineGen.IsBorder(x, y, z) || b[MineGen.Index(x, y, z)] != MineGen.AIR) break;
+                        b[MineGen.Index(x, y, z)] = MineGen.STONE;
+                    }
                 }
             }
         }

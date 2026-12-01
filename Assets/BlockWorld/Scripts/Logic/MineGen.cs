@@ -438,6 +438,7 @@ namespace BlockWorld
             int[] ev = new int[4];
             int ne = RunRules.DrawEvents(seed, rank, ev);
             MineEvents.Apply(b, rng, rank, ev, ne, bestOre, props, count, placed, centers);
+            MineDeco.SupportFloors(b, centers);
             CarveEntry(b);
             MineDeco.StairLights(b, props, count);
         }

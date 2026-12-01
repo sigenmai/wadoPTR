@@ -140,6 +140,7 @@ namespace BlockWorld
                 int[] ev = new int[4];
                 int ne = RunRules.DrawEvents(currentSeed, rank, ev);
                 MineEvents.Apply(blocks, rng, rank, ev, ne, MineEvents.BestOre(genDay), props, propCount, placed, centers);
+                MineDeco.SupportFloors(blocks, centers);
                 MineGen.CarveEntry(blocks);
                 MineDeco.StairLights(blocks, props, propCount);
                 phase = PH_MESH; step = 0; return;

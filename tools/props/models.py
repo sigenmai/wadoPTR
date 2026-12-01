@@ -222,16 +222,17 @@ def face_paint(kind):
     return f
 
 
-HAIR = {'smith': '#3a2414', 'trader': '#5c3b22', 'engineer': '#2a2a2a', 'nurse': '#7a4a26', 'clerk': '#4a2a18', 'guide': '#9a9a9a'}
+HAIR = {'smith': '#3a2414', 'trader': '#5c3b22', 'engineer': '#2a2a2a', 'nurse': '#7a4a26', 'clerk': '#4a2a18', 'guide': '#9a9a9a', 'bartender': '#1e1a18'}
 
 
 def npc(kind, x=0, z=0, y=0, pose='stand'):
     """店員（約 2.1 ブロック）：頭 10px。髪は前髪・横髪・後ろ髪を別の部品にして段差をつけ、手に職業の持ち物。"""
-    shirt = {'smith': '#5a4a3a', 'trader': '#c8962a', 'engineer': '#2f5a8a', 'nurse': '#ece6da', 'clerk': '#3f7a48', 'guide': '#6a3a8a'}[kind]
+    shirt = {'smith': '#5a4a3a', 'trader': '#c8962a', 'engineer': '#2f5a8a', 'nurse': '#ece6da', 'clerk': '#3f7a48', 'guide': '#6a3a8a', 'bartender': '#ece6da'}[kind]
     hair = HAIR[kind]; H = solid(hair); skin = solid('#e3a978')
     torso = {'*': cloth(shirt)}
     if kind == 'smith': torso['north'] = compose(cloth(shirt), apron_paint('#3a2a1e'))
     if kind == 'nurse': torso['north'] = compose(cloth(shirt), apron_paint('#c8343a', cross=True))
+    if kind == 'bartender': torso['north'] = compose(cloth(shirt), apron_paint('#2a1e1a'))
     if kind in ('trader', 'engineer', 'clerk', 'guide'): torso['north'] = compose(cloth(shirt), belt_paint())
     parts = [
         P('legL', (x - 4, y, z - 2), (x, y + 10, z + 2), cloth('#3a3a48')),
@@ -270,6 +271,12 @@ def npc(kind, x=0, z=0, y=0, pose='stand'):
         parts += [P('beardlow', (x - 4, y + 18, z - 4), (x + 4, y + 24, z - 3), cloth('#d06a24')),
                   P('beardtip', (x - 2, y + 16, z - 4), (x + 2, y + 18, z - 3), cloth('#a84a14')),
                   P('ham_h', (x + 6, y + 2, z - 1), (x + 7, y + 11, z + 1), solid('#6b4426')), P('ham_hd', (x + 5, y + 1, z - 2), (x + 8, y + 4, z + 2), IRON_D)]
+    if kind == 'bartender':   # 赤い蝶ネクタイ・黒いベスト・口ひげ・拭いているジョッキ
+        parts += [P('vestL', (x - 5.5, y + 12, z - 3.5), (x - 2, y + 21, z + 3.5), cloth('#2a1e1a')),
+                  P('vestR', (x + 2, y + 12, z - 3.5), (x + 5.5, y + 21, z + 3.5), cloth('#2a1e1a')),
+                  P('bowtie', (x - 2, y + 20, z - 4), (x + 2, y + 22, z - 3), solid('#c8343a')),
+                  P('stache', (x - 3, y + 24, z - 5.5), (x + 3, y + 25, z - 5), H)]
+        parts += mug('held', x + 7, y + 9, z - 3)
     if kind == 'clerk':       # 帳簿
         parts += [P('clerk_book', (x + 5, y + 6, z - 4), (x + 7, y + 13, z + 1), {'*': cloth('#7a3ab8'), 'up': paper(False)})]
     return parts
@@ -862,7 +869,7 @@ MODELS = {
     'price_board': price_board, 'ranking_podium': ranking_podium, 'departure_console': departure_console, 'gate_sign': gate_sign,
     'campfire_set': campfire_set, 'lamp_post': lamp_post, 'tavern_table': tavern_table, 'minecart_gold': minecart_ore,
     'minecart_copper': lambda: minecart_ore('#e07a3a'), 'training_dummy': training_dummy, 'guardian_statue': guardian_statue,
-    'npc_engineer': lambda: npc('engineer'), 'npc_nurse': lambda: npc('nurse'),
+    'npc_engineer': lambda: npc('engineer'), 'npc_nurse': lambda: npc('nurse'), 'npc_bartender': lambda: npc('bartender'),
     'banner_blue': lambda: banner('#2f6fc4', 'backpack'), 'banner_red': lambda: banner('#c8343a', 'heart'),
     'banner_gold': lambda: banner('#e0a72a', 'coin'), 'banner_orange': lambda: banner('#e06a1e', 'pickaxe'),
     'banner_green': lambda: banner('#3f9a48', 'scroll'), 'banner_purple': lambda: banner('#7a3ab8', 'chest'),
@@ -1145,6 +1152,68 @@ def boarding_platform():
     # 時刻表の貼り紙（後ろの手すりに）
     parts += [P('poster', (-W + 2, 16, -40), (-W + 3, 22, -30), {'*': paper(False), 'east': compose(paper(False), icon_face('scroll'))}, outline=False)]
     return parts
+
+
+# ---------------------------------------------------------------------------
+# 酒場（拠点の一角）
+# ---------------------------------------------------------------------------
+def bar_counter():
+    """酒場のカウンター（4 ブロック幅）：前は羽目板と真鍮の足かけ、天板は濃い磨いた木。上にビールの注ぎ口・ジョッキ・瓶・灰皿のろうそく。前 = -Z。"""
+    parts = [P('base', (-32, 0, -6), (32, 16, 6), {'*': wood('#4a2e1c', along='v'), 'north': compose(wood('#4a2e1c', along='v'), panel_paint('#5a3a24'))}, ao={'bottom': 2}),
+             P('top', (-34, 16, -8), (34, 19, 7), {'*': DARK, 'up': wood('#2e1c12', board=6, nails=False)}),
+             P('toprim', (-34, 15, -8.5), (34, 16, -7.5), metal('#c8a040', rivets=False)),
+             P('rail', (-31, 3, -10), (31, 4, -9), metal('#c8a040', rivets=False))]
+    for i, xx in enumerate(range(-28, 30, 14)):
+        parts.append(P('railpost%d' % i, (xx - 0.5, 0, -10), (xx + 0.5, 4, -6), metal('#a88830', rivets=False)))
+    # ビールの注ぎ口（真鍮の柱に 3 本の取っ手）
+    parts += [P('tapbase', (-6, 19, -1), (6, 21, 3), metal('#c8a040', rivets=False)), P('tapcol', (-1, 21, 0), (1, 30, 2), metal('#c8a040', rivets=False)),
+              P('tapbar', (-6, 28, 0), (6, 30, 2), metal('#c8a040', rivets=False))]
+    for i, xx in enumerate((-4, 0, 4)):
+        parts.append(P('tap%d' % i, (xx - 0.5, 30, 0.5), (xx + 0.5, 35, 1.5), solid(('#c8343a', '#2f5a8a', '#3f9a48')[i])))
+    parts += mug('m1', -20, 19, -3) + mug('m2', -13, 19, -2, foam=False) + mug('m3', 16, 19, -3)
+    for i, (xx, col) in enumerate(((22, '#3f9a48'), (25, '#8a3a2a'), (28, '#c8a040'))):
+        parts += bottle('bt%d' % i, xx, 2, 19, col, h=8)
+    parts += candle('cdl', -27, 19, 0)
+    return parts
+
+
+def bar_shelf():
+    """酒場の奥の棚（4 ブロック幅、壁 = +Z）：3 段に色とりどりの瓶、下の段に小さな樽、上に看板の板。"""
+    parts = [P('back', (-32, 0, 5), (32, 44, 8), {'*': wood('#3a2416', along='v'), 'north': wood('#3a2416', along='v', board=5)}, ao={'inner': 0.7}),
+             P('sideL', (-33, 0, -2), (-31, 44, 8), DARK_V), P('sideR', (31, 0, -2), (33, 44, 8), DARK_V),
+             P('crown', (-34, 44, -3), (34, 47, 8), DARK), P('base', (-32, 0, -2), (32, 3, 5), DARK)]
+    cols = ['#3f9a48', '#8a3a2a', '#c8a040', '#2f5a8a', '#e06a1e', '#7a3ab8', '#d8dde4']
+    k = 0
+    for j, y in enumerate((14, 26, 38)):
+        parts.append(P('shelf%d' % j, (-31, y - 2, -2), (31, y, 5), OAK, ao={'bottom': 1}))
+        for xx in range(-28, 29, 5):
+            if (k * 7 + j) % 9 == 4: k += 1; continue
+            parts += bottle('b%d' % k, xx, 1, y, cols[(k * 3 + j) % len(cols)], h=6 + (k % 3))
+            k += 1
+    for i, xx in enumerate((-22, -8, 8, 22)):   # 下の段の小さな樽
+        parts += [P('keg%d' % i, (xx - 5, 3, -1), (xx + 5, 11, 5), {'side': barrel_side(), 'up': OAK, 'down': OAK}),
+                  P('keg%d_tap' % i, (xx - 1, 6, -2), (xx + 1, 8, -1), metal('#c8a040', rivets=False))]
+    return parts
+
+
+def bar_sign():
+    """酒場の吊り看板（ジョッキの絵）。原点は看板の上の鎖の付け根。"""
+    face = compose(wood('#5a3a24'), icon_face('mug', scale=1))
+    return [P('board', (-14, -26, -1.5), (14, -6, 1.5), {'*': DARK, 'north': face, 'south': face}),
+            P('trim', (-15, -7, -2), (15, -5, 2), metal('#c8a040', rivets=False)),
+            P('chainL', (-11, -5, -0.5), (-10, 0, 0.5), IRON_D), P('chainR', (10, -5, -0.5), (11, 0, 0.5), IRON_D)]
+
+
+def bar_table():
+    """酒場の丸テーブル（立ち飲み・樽を天板に）：樽の脚、丸い天板、ジョッキとトランプ。"""
+    parts = [P('keg', (-6, 0, -6), (6, 14, 6), {'side': barrel_side(), 'up': OAK, 'down': OAK}),
+             P('top', (-10, 14, -10), (10, 16, 10), {'*': DARK, 'up': wood('#4a2e1c', board=5, nails=False)})]
+    parts += mug('m1', -5, 16, -3) + mug('m2', 4, 16, 3)
+    parts += [P('cards', (-2, 16, -6), (3, 16.5, -2), solid('#ece6da')), P('cards2', (1, 16, 1), (5, 16.5, 4), solid('#c8343a'))]
+    return parts
+
+
+MODELS.update({'bar_counter': bar_counter, 'bar_shelf': bar_shelf, 'bar_sign': bar_sign, 'bar_table': bar_table})
 
 
 def gate_arm():
