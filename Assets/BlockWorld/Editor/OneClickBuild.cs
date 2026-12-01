@@ -19,7 +19,17 @@ namespace BlockWorld.EditorTools
         const string STEP = "BlockWorld.OneClick.Step";     // SessionState：Unity の読み直しをまたいで続きを覚える
         const string ASKED = "BlockWorld.OneClick.Asked.";   // EditorPrefs：このプロジェクトで最初の確認をしたか
         const string SCENE = "Assets/Scenes/BlockWorld_Game.unity";
-        static int waitFrames;
+        static int waitFrames, notReadyTries;
+
+        /// <summary>パッケージの読み込みが全部終わったか（途中で始めると「lobby_unity.json がありません」になる）。</summary>
+        static bool FilesReady()
+        {
+            return AssetDatabase.IsValidFolder("Assets/BlockWorld/Scripts")
+                && AssetDatabase.IsValidFolder("Assets/BlockWorld/Models")
+                && AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/BlockWorld/Lobby/lobby_unity.json") != null
+                && AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/BlockWorld/Textures/atlas.png") != null
+                && AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/BlockWorld/Models/Props/props.json") != null;
+        }
 
         static OneClickBuild()
         {
@@ -28,6 +38,11 @@ namespace BlockWorld.EditorTools
 
         static void OnLoad()
         {
+            // 読み込みの途中なら、終わるまで待ってから聞く
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating || !FilesReady())
+            {
+                if (++notReadyTries < 600) { EditorApplication.delayCall += OnLoad; return; }
+            }
             if (SessionState.GetInt(STEP, 0) > 0) { Schedule(); return; }   // 途中だった：続きから
             string key = ASKED + Application.dataPath;
             if (EditorPrefs.GetBool(key, false) || File.Exists(SCENE)) return;
@@ -60,6 +75,17 @@ namespace BlockWorld.EditorTools
             // コンパイル・読み込みが落ち着くまで待つ
             if (EditorApplication.isCompiling || EditorApplication.isUpdating) { waitFrames = 30; return; }
             if (--waitFrames > 0) return;
+            if (!FilesReady())
+            {
+                // まだ全部読み込まれていない：読み直して待つ（最大 2 分くらい）
+                if (++notReadyTries % 20 == 1) AssetDatabase.Refresh();
+                if (notReadyTries < 240) { waitFrames = 30; return; }
+                EditorApplication.update -= Tick;
+                SessionState.SetInt(STEP, 0);
+                EditorUtility.DisplayDialog("BlockWorld", "BlockWorld のファイルがそろっていません（Assets/BlockWorld/Lobby/lobby_unity.json など）。\nパッケージをもう一度 Import してください。", "OK");
+                return;
+            }
+            notReadyTries = 0;
             EditorApplication.update -= Tick;
             try { Step(); }
             catch (System.Exception e)
