@@ -82,7 +82,18 @@ def main():
             inzip = 'BlockWorld/Assets_folder/' + p[len('Assets/'):]
             zf.writestr(inzip + '.meta', meta_text(p, isdir))
             if not isdir: zf.write(os.path.join(ROOT, p), inzip)
-    print(len(paths), 'entries ->', pkg, os.path.getsize(pkg) // 1024, 'KB;', z, os.path.getsize(z) // 1024, 'KB')
+    # Assets へそのまま展開する zip（unitypackage を使わない。プロジェクトのフォルダに展開すると Assets/BlockWorld ができる）
+    za = os.path.join(out, 'BlockWorld_Assets.zip')
+    with zipfile.ZipFile(za, 'w', zipfile.ZIP_DEFLATED) as zf:
+        for p, isdir in paths:
+            zf.writestr(p + '.meta', meta_text(p, isdir))
+            if not isdir: zf.write(os.path.join(ROOT, p), p)
+        zf.writestr('はじめに（入れ方）.txt', (
+            "このzipの中の「Assets」フォルダを、Unity プロジェクトのフォルダ（Assets・Packages・ProjectSettings が並んでいる所）に\n"
+            "そのまま展開（上書き）してください。→ Assets/BlockWorld ができます（Assets/Assets にならないように）。\n\n"
+            "Unity に戻ると読み込みが始まり、終わると「鉱山ワールドのシーンを今すぐ全部作りますか？」と出ます →「作る」。\n"
+            "出ないときは上のメニュー「BlockWorld/★ ワンボタンで全部作る」。\n").encode('utf-8'))
+    print(len(paths), 'entries ->', pkg, os.path.getsize(pkg) // 1024, 'KB;', z, os.path.getsize(z) // 1024, 'KB;', za, os.path.getsize(za) // 1024, 'KB')
 
 
 if __name__ == '__main__':
