@@ -1,0 +1,46 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:JP;src:url(ipag.ttf)} body{margin:0;background:#000} canvas{display:block}
+</style></head><body><canvas id="c" width="1280" height="720"></canvas>
+<script>
+const PPM = 520, CX = 640, CY = 360 + 0.08 * PPM;   // 1m = 520px、板は目の 8cm 下
+async function load(){ const a = window.ATLAS; const img = new Image(); img.src='hud_atlas.png'; await img.decode(); return [a,img]; }
+window.render = async function(scene){
+  const [A, img] = await load(); await document.fonts.load('20px JP');
+  const c = document.getElementById('c'), g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  const bg = new Image(); bg.src = scene.bg; await bg.decode(); g.drawImage(bg, 0, 0, 1280, 720);
+  if (scene.dim) { g.fillStyle = 'rgba(0,0,0,'+scene.dim+')'; g.fillRect(0,0,1280,720); }
+  const items = {}; A.items.forEach(r => items[r[0]] = {name:r[0], group:r[1], parent:r[2], sprite:r[3], x:r[4], y:r[5], z:r[6], s:r[7], pivot:r[8]});
+  const abs = n => { let it = items[n], x = it.x, y = it.y, s = it.s; let p = it.parent; while (p) { const q = items[p]; x = q.x + x * q.s; y = q.y + y * q.s; s *= q.s; p = q.parent; } return {x, y, s}; };
+  const hidden = n => { let it = items[n]; while (it) { if (scene.hide && scene.hide.includes(it.name)) return true; if (it.group=='mine' && !scene.mine) return true; it = items[it.parent]; } return false; };
+  const order = Object.values(items).sort((a,b)=> (abs(b.name).s*0+ (b.z+(items[b.parent]?items[b.parent].z:0))) - (a.z+(items[a.parent]?items[a.parent].z:0)) );
+  for (const it of order) {
+    if (!it.sprite || hidden(it.name)) continue;
+    const spr = (scene.sprite && scene.sprite[it.name]) || it.sprite; const r = A.sprites[spr]; if (!r) continue;
+    const p = abs(it.name); let w = r[2] * A.px * p.s * PPM, h = r[3] * A.px * p.s * PPM;
+    let sx = (scene.scaleX && scene.scaleX[it.name] != null) ? scene.scaleX[it.name] : 1;
+    let x = CX + p.x * PPM, y = CY - p.y * PPM;
+    if (it.name == 'OrbLiquid') { const f = scene.hp; const cut = r[3] * (1 - f); g.drawImage(img, r[0], r[1] + cut, r[2], r[3] - cut, x - w/2, y - h/2 + h*(1-f), w, h*f); continue; }
+    if (it.pivot == 'l') g.drawImage(img, r[0], r[1], r[2], r[3], x, y - h/2, w * sx, h);
+    else g.drawImage(img, r[0], r[1], r[2], r[3], x - w/2, y - h/2, w, h);
+  }
+  for (const t of A.texts) {
+    const [name, parent, tx, ty, size, width, align, bold] = t; const s = scene.text[name]; if (!s) continue;
+    if (hidden(parent)) continue;
+    const p = abs(parent), px = CX + (p.x + tx * p.s) * PPM, py = CY - (p.y + ty * p.s) * PPM;
+    const em = size * 0.1 * PPM * p.s; g.font = (bold?'bold ':'') + em + 'px JP'; g.textBaseline = 'middle';
+    const lines = s.split('\n');
+    lines.forEach((ln, i) => {
+      const parts = ln.split(/(\[#[0-9a-f]{6}\][^\[]*)/i).filter(Boolean);
+      let total = 0; parts.forEach(pt => { const m = pt.match(/^\[(#[0-9a-f]{6})\](.*)$/i); total += g.measureText(m ? m[2] : pt).width; });
+      let x = align=='c' ? px - total/2 : align=='r' ? px + width*PPM*p.s/2 - total : px;
+      const y = py + (i - (lines.length-1)/2) * em * 1.15;
+      parts.forEach(pt => { const m = pt.match(/^\[(#[0-9a-f]{6})\](.*)$/i); const str = m ? m[2] : pt;
+        g.lineWidth = Math.max(2, em*0.16); g.strokeStyle = '#120c0a'; g.strokeText(str, x, y);
+        g.fillStyle = m ? m[1] : (scene.color && scene.color[name]) || '#f2ead6'; g.fillText(str, x, y); x += g.measureText(str).width; });
+    });
+  }
+  if (scene.flash) { g.fillStyle = 'rgba(230,20,13,.25)'; g.fillRect(0,0,1280,720); }
+  if (scene.cap) { g.font = '18px JP'; g.fillStyle='rgba(0,0,0,.6)'; g.fillRect(8,8,g.measureText(scene.cap).width+20,30); g.fillStyle='#ddd'; g.textBaseline='middle'; g.fillText(scene.cap, 18, 23); }
+  return true;
+};
+</script></body></html>

@@ -59,7 +59,7 @@ namespace BlockWorld
             if (lp == null || world == null || run == null || !run.InMine() || !world.IsReady() || run.IsDowned())
             {
                 if (highlight != null) highlight.gameObject.SetActive(false);
-                if (hud != null) hud.progressLine = "";
+                if (hud != null) { hud.progressLine = ""; hud.digProgress = -1f; }
                 return;
             }
             bool vr = lp.IsUserInVR();
@@ -83,7 +83,7 @@ namespace BlockWorld
             {
                 progress = 0f; tx = -1;
                 if (highlight != null) highlight.gameObject.SetActive(false);
-                hud.progressLine = "";
+                hud.progressLine = ""; hud.digProgress = -1f;
                 return;
             }
             if (b3[0] != tx || b3[1] != ty || b3[2] != tz) { tx = b3[0]; ty = b3[1]; tz = b3[2]; progress = 0f; }
@@ -102,10 +102,10 @@ namespace BlockWorld
             }
             if (secs < 0f)
             {
-                hud.progressLine = "<color=#ff6a5a>硬すぎる（" + PlayerState.PickaxeName(state.tier) + " では掘れない）</color>";
+                hud.progressLine = "<color=#ff6a5a>硬すぎる（" + PlayerState.PickaxeName(state.tier) + " では掘れない）</color>"; hud.digProgress = -1f;
                 return;
             }
-            if (!holding) { hud.progressLine = PlayerState.IsOre(block) ? PlayerState.OreName(block) : ""; return; }
+            if (!holding) { hud.progressLine = PlayerState.IsOre(block) ? PlayerState.OreName(block) : ""; hud.digProgress = -1f; return; }
             progress += Time.deltaTime / Mathf.Max(secs, 0.05f);
             digTick -= Time.deltaTime;
             if (digTick <= 0f && digSource != null && digClip != null)
@@ -115,7 +115,7 @@ namespace BlockWorld
                 digSource.pitch = 0.9f + 0.2f * Mathf.Repeat(progress * 7.3f, 1f);
                 digSource.PlayOneShot(digClip);
             }
-            hud.progressLine = Hud.Bar(progress);
+            hud.progressLine = PlayerState.IsOre(block) ? PlayerState.OreName(block) : ""; hud.digProgress = progress;
             if (progress < 1f) return;
             progress = 0f;
             Mined(block, tx, ty, tz);
@@ -140,7 +140,7 @@ namespace BlockWorld
                     if (gadgets != null) gadgets.DropOre(block, world.BlockCenter(x, y, z));
                     hud.Message("バックパックがいっぱい！ 鉱石が落ちた", 2f);
                 }
-                else { hud.Pop("<color=#ffd24a>+1</color> " + PlayerState.OreName(block)); hud.SfxOre(); }
+                else { hud.PopOre(block, "+1 " + PlayerState.OreName(block)); hud.SfxOre(); }
             }
             world.Dig(x, y, z);
             if (digSource != null && breakClip != null) { digSource.transform.position = world.BlockCenter(x, y, z); digSource.pitch = 1f; digSource.PlayOneShot(breakClip); }

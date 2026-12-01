@@ -487,6 +487,21 @@ namespace BlockWorld
             for (int i = used; i < n; i++) detectorGlows[i].gameObject.SetActive(false);
         }
 
+        /// <summary>HUD の道具のスロット：選んでいる物と、Q／グリップで次に来る 2 つ。</summary>
+        public void UpdateHud(Hud h)
+        {
+            int k0 = selected, k1 = -1, k2 = -1;
+            if (k0 < 0) { h.SetTools(-1, 0, -1, 0, -1, 0); return; }
+            int span = BackpackMath.ITEM_KINDS - BackpackMath.ITEM_MARKER;
+            for (int i = 1; i < span && k2 < 0; i++)
+            {
+                int c = BackpackMath.ITEM_MARKER + ((k0 - BackpackMath.ITEM_MARKER + i) % span);
+                if (c == k0 || state.CountItem(c) <= 0) continue;
+                if (k1 < 0) k1 = c; else k2 = c;
+            }
+            h.SetTools(k0, state.CountItem(k0), k1, k1 >= 0 ? state.CountItem(k1) : 0, k2, k2 >= 0 ? state.CountItem(k2) : 0);
+        }
+
         /// <summary>HUD に出す今の道具。</summary>
         public string SelectedText()
         {

@@ -5,39 +5,70 @@ using VRC.SDKBase;
 namespace BlockWorld
 {
     /// <summary>
-    /// 頭について来る表示（設計書「13. 画面（UI）」：VR でも HUD を使う）。目の前 1.2m の下寄りに置き、頭の動きに少し遅れてなめらかについてくる。
-    /// 上の行：残り時間（残り 2 分で橙、1 分で赤）。下の行：お金・バックパックのマス・ツルハシ。真ん中の少し下：掘り具合。知らせは数秒で消える。
+    /// 頭について来る表示（ダンジョンズ風。設計書「13. 画面（UI）」：VR でも HUD を使い、アニメーションを積極的に）。
+    /// 目の前 1.2m の下寄り。いつも手前に描く（壁に近づいても埋もれない：HudSprite と TMP の Overlay の材質）。
+    ///   下の真ん中：体力の玉（赤い液体が減る。少ないと脈打ち、ダメージで揺れる）
+    ///   玉の左：道具のスロット（選んでいる物が大きく金の枠。次の 2 つが小さく並ぶ。数とキー）
+    ///   玉の右：ツルハシ・バックパックの札（マスのゲージ）・お金の札（数が増えるとき数え上がる）
+    ///   上：砂時計の札（残り 2 分で橙、1 分で赤く脈打つ）
+    ///   真ん中：知らせの帯（ほどけるように開いて、薄くなって閉じる）
+    ///   右：拾った物が下から積み上がる（アイコンつき、すべり込んで消える）
+    ///   強化：赤い垂れ幕が落ちてきてはねる
+    /// 拠点では、玉・道具・時間は隠し、バックパックとお金だけ出す。
     /// </summary>
     [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
     public class Hud : UdonSharpBehaviour
     {
-        public Transform root;                 // 表示の根（頭について来る）
-        public TMPro.TextMeshPro topText;      // 残り時間
-        public TMPro.TextMeshPro bottomText;   // お金・マス・ツルハシ
-        public TMPro.TextMeshPro centerText;   // 掘り具合
-        public TMPro.TextMeshPro messageText;  // 知らせ
+        public Transform root;
         public float distance = 1.2f, follow = 6f;
 
-        float messageUntil;
-        [System.NonSerialized] public string timerLine = "", statusLine = "", progressLine = "";
+        [Header("文字")]
+        public TMPro.TextMeshPro timerText, messageText, labelText, titleText, bagText, moneyText, keyHint;
+        public TMPro.TextMeshPro[] countTexts;      // 道具のスロットの数（3）
+        public TMPro.TextMeshPro[] feedTexts;       // 拾った物（4）
 
-        public Renderer flashQuad;             // ダメージのとき一瞬赤くなる板（無くてもよい）
-        [Header("動き（ダンジョンズ風：ぽんと出て、すっと消える）")]
-        public TMPro.TextMeshPro[] pops;       // 「+1 金」などが浮かんで消える文字（いくつか使い回す）
-        public TMPro.TextMeshPro titleText;    // 強化・ランクが上がったときの大きな金色の文字
+        [Header("絵（HudBuilder が作る）")]
+        public GameObject mineGroup;                // 鉱山の中だけ出す物（玉・道具・時間）
+        public Transform timerPlate, orbRoot, ribbonRoot, bannerRoot;
+        public Renderer orbLiquid;                  // _Fill で液体の高さ
+        public GameObject[] slotRoots;              // 道具のスロット（0 = 選んでいる物）
+        public MeshFilter[] slotIcons;
+        public MeshFilter pickIcon;
+        public Transform bagFill, digFill;
+        public GameObject digRoot;
+        public Transform[] feedRoots;
+        public MeshFilter[] feedIcons;
+        public Renderer flashQuad;
+
+        [Header("アイコン（HudBuilder が作るメッシュ）")]
+        public Mesh[] oreIcons;                     // ブロックの番号ごと（鉱石だけ）
+        public Mesh[] itemIcons;                    // BackpackMath.ITEM_* ごと
+        public Mesh[] pickIcons;                    // ツルハシ 12 段階
+        public Mesh coinIcon, gemIcon;
+
         [Header("音（耳もとで鳴る）")]
         public AudioSource ui;
         public AudioClip oreClip, coinClip, levelClip, hurtClip, clickClip;
-        float flashUntil, messageStart, titleStart = -10f, titleUntil;
-        float[] popStart;
-        int popNext;
-        Vector3 msgScale = Vector3.one, topScale = Vector3.one, titleScale = Vector3.one;
-        bool scalesRead;
 
-        public void Flash() { flashUntil = Time.time + 0.18f; }
+        // 互換（ほかのスクリプトが書く）
+        [System.NonSerialized] public string progressLine = "";
+        [System.NonSerialized] public float digProgress = -1f;
 
-        // 掘り具合の行を一時的に上書きする（起こしている・倒れている表示が、掘る表示に消されないように）
+        float messageUntil, messageStart, flashUntil, titleStart = -10f, titleUntil;
         string overrideLine = ""; float overrideUntil;
+        float hpShown = 1f, hpTarget = 1f, shakeUntil;
+        bool inMine;
+        float remaining; int urgency;
+        int money, moneyShown; int used, total = 1, tier = -1;
+        int selKind = -2; float selPopStart = -10f;
+        float[] feedStart; int feedNext;
+        Vector3 orbBase, timerBase, ribbonBase, bannerBase;
+        Vector3[] feedBase;
+        bool based;
+
+        // ---- 外から ----
+        public void Flash() { flashUntil = Time.time + 0.18f; shakeUntil = Time.time + 0.3f; }
+
         public void Override(string s) { overrideLine = s; overrideUntil = Time.time + 0.15f; }
 
         public void Message(string s, float seconds)
@@ -47,20 +78,65 @@ namespace BlockWorld
             messageStart = Time.time;
         }
 
-        /// <summary>目の前に「+1 金」などを浮かべる（1 秒で上へ消える）。</summary>
-        public void Pop(string s)
+        /// <summary>鉱山の中か・体力（0..1）・残り秒。鉱山の外ではほかを隠す。</summary>
+        public void SetRun(bool mine, float hp01, float remainingSeconds)
         {
-            if (pops == null || pops.Length == 0) return;
-            if (popStart == null) popStart = new float[pops.Length];
-            int k = popNext % pops.Length; popNext++;
-            pops[k].text = s; popStart[k] = Time.time;
-            pops[k].gameObject.SetActive(true);
+            inMine = mine; hpTarget = Mathf.Clamp01(hp01); remaining = remainingSeconds;
+            urgency = remaining <= RunRules.ROCKS_AT ? 2 : remaining <= RunRules.SHAKE_AT ? 1 : 0;
         }
 
-        /// <summary>強化・ランクが上がったとき：大きな金色の文字がはねて出る。</summary>
+        /// <summary>鉱山の外で上の札に出す文（「鉱山を作っています 40%」など。空なら札を隠す）。</summary>
+        [System.NonSerialized] public string lobbyTimer = "";
+
+        public void SetPack(int moneyNow, int usedCells, int totalCells, int pickTier)
+        {
+            money = moneyNow; used = usedCells; total = Mathf.Max(1, totalCells);
+            if (pickTier != tier && pickIcons != null && pickTier >= 0 && pickTier < pickIcons.Length && pickIcon != null) pickIcon.sharedMesh = pickIcons[pickTier];
+            tier = pickTier;
+        }
+
+        /// <summary>道具のスロット：選んでいる物と、その次の 2 つ（種類と数。-1 は空）。</summary>
+        public void SetTools(int k0, int c0, int k1, int c1, int k2, int c2)
+        {
+            if (k0 != selKind) { selKind = k0; selPopStart = Time.time; }
+            Slot(0, k0, c0); Slot(1, k1, c1); Slot(2, k2, c2);
+        }
+
+        void Slot(int i, int kind, int count)
+        {
+            if (slotIcons == null || i >= slotIcons.Length) return;
+            bool has = kind >= 0 && itemIcons != null && kind < itemIcons.Length && itemIcons[kind] != null;
+            slotIcons[i].gameObject.SetActive(has);
+            if (has) slotIcons[i].sharedMesh = itemIcons[kind];
+            if (countTexts != null && i < countTexts.Length) countTexts[i].text = has && count > 1 ? "" + count : "";
+        }
+
+        /// <summary>拾った物を右に積む（アイコン ＋ 文）。</summary>
+        public void Feed(Mesh icon, string s)
+        {
+            if (feedRoots == null || feedRoots.Length == 0) return;
+            if (feedStart == null) feedStart = new float[feedRoots.Length];
+            // 古い物を上へずらす
+            for (int k = feedRoots.Length - 1; k > 0; k--)
+            {
+                feedStart[k] = feedStart[k - 1];
+                feedTexts[k].text = feedTexts[k - 1].text;
+                feedIcons[k].sharedMesh = feedIcons[k - 1].sharedMesh;
+                feedRoots[k].gameObject.SetActive(feedRoots[k - 1].gameObject.activeSelf);
+            }
+            feedStart[0] = Time.time; feedTexts[0].text = s; feedIcons[0].sharedMesh = icon;
+            feedRoots[0].gameObject.SetActive(true);
+        }
+
+        public void PopOre(int ore, string s) { Feed(oreIcons != null && ore >= 0 && ore < oreIcons.Length ? oreIcons[ore] : gemIcon, s); }
+        public void PopCoin(string s) { Feed(coinIcon, s); }
+        public void Pop(string s) { Feed(gemIcon, s); }
+
         public void Celebrate(string s)
         {
-            if (titleText != null) { titleText.text = s; titleStart = Time.time; titleUntil = Time.time + 2.8f; titleText.gameObject.SetActive(true); }
+            if (titleText != null) titleText.text = s;
+            titleStart = Time.time; titleUntil = Time.time + 2.8f;
+            if (bannerRoot != null) bannerRoot.gameObject.SetActive(true);
             Sfx(levelClip);
         }
 
@@ -73,83 +149,136 @@ namespace BlockWorld
         static float EaseOutBack(float x)
         {
             x = Mathf.Clamp01(x);
-            float c1 = 1.70158f, c3 = c1 + 1f;
-            float y = x - 1f;
+            float c1 = 1.70158f, c3 = c1 + 1f, y = x - 1f;
             return 1f + c3 * y * y * y + c1 * y * y;
         }
 
-        public override void PostLateUpdate()
-        {
-            VRCPlayerApi lp = Networking.LocalPlayer;
-            if (lp == null || root == null) return;
-            VRCPlayerApi.TrackingData h = lp.GetTrackingData(VRCPlayerApi.TrackingDataType.Head);
-            Vector3 target = h.position + h.rotation * new Vector3(0f, -0.08f, distance);
-            float k = 1f - Mathf.Exp(-follow * Time.deltaTime);       // なめらかについてくる（ぴったり固定しない）
-            root.position = Vector3.Lerp(root.position, target, k);
-            root.rotation = Quaternion.Slerp(root.rotation, h.rotation, k);
-            if (topText != null) topText.text = timerLine;
-            if (bottomText != null) bottomText.text = statusLine;
-            if (centerText != null) centerText.text = Time.time < overrideUntil ? overrideLine : progressLine;
-            if (!scalesRead)
-            {
-                scalesRead = true;
-                if (messageText != null) msgScale = messageText.transform.localScale;
-                if (topText != null) topScale = topText.transform.localScale;
-                if (titleText != null) titleScale = titleText.transform.localScale;
-            }
-            float now = Time.time;
-            if (messageText != null)
-            {
-                if (now > messageUntil) messageText.text = "";
-                // 出るとき：0.25 秒で少し大きくはねる。消える前の 0.4 秒で薄く
-                messageText.transform.localScale = msgScale * (0.6f + 0.4f * EaseOutBack((now - messageStart) / 0.25f));
-                float fade = Mathf.Clamp01((messageUntil - now) / 0.4f);
-                messageText.color = new Color(1f, 1f, 1f, fade);
-            }
-            // 残り 1 分：時間の文字が脈打つ
-            if (topText != null) topText.transform.localScale = topScale * (timerLine.Contains("ff4a3a") ? 1f + 0.08f * Mathf.Abs(Mathf.Sin(now * 4f)) : 1f);
-            // 浮かぶ文字
-            if (pops != null && popStart != null)
-                for (int j = 0; j < pops.Length; j++)
-                {
-                    if (!pops[j].gameObject.activeSelf) continue;
-                    float a = (now - popStart[j]) / 1.1f;
-                    if (a >= 1f) { pops[j].gameObject.SetActive(false); continue; }
-                    pops[j].transform.localPosition = new Vector3(0.18f * ((j % 3) - 1), -0.02f + a * 0.16f, 0f);
-                    pops[j].color = new Color(1f, 1f, 1f, 1f - a * a);
-                    pops[j].transform.localScale = Vector3.one * (0.8f + 0.3f * EaseOutBack(a * 4f));
-                }
-            if (titleText != null && titleText.gameObject.activeSelf)
-            {
-                float a = now - titleStart;
-                if (now > titleUntil) titleText.gameObject.SetActive(false);
-                else
-                {
-                    titleText.transform.localScale = titleScale * (0.3f + 0.7f * EaseOutBack(a / 0.35f)) * (1f + 0.03f * Mathf.Sin(a * 6f));
-                    titleText.color = new Color(1f, 0.85f, 0.3f, Mathf.Clamp01((titleUntil - now) / 0.5f));
-                }
-            }
-            if (flashQuad != null) flashQuad.enabled = Time.time < flashUntil;
-        }
-
-        /// <summary>残り秒 → 「残り 8:24」（2 分で橙、1 分で赤い太字）。</summary>
-        public static string TimerText(float remaining)
-        {
-            if (remaining < 0f) remaining = 0f;
-            int s = (int)remaining, m = s / 60; s -= m * 60;
-            string t = "残り " + m + ":" + (s < 10 ? "0" : "") + s;
-            if (remaining <= RunRules.ROCKS_AT) return "<color=#ff4a3a><b>" + t + "</b></color>";
-            if (remaining <= RunRules.SHAKE_AT) return "<color=#ffa030>" + t + "</color>";
-            return t;
-        }
-
-        /// <summary>掘り具合のバー（10 マス）。</summary>
+        /// <summary>互換：10 マスのバー（文字）。</summary>
         public static string Bar(float f)
         {
             int n = (int)(Mathf.Clamp01(f) * 10f + 0.5f);
             string s = "";
             for (int i = 0; i < 10; i++) s += i < n ? "■" : "□";
             return s;
+        }
+
+        public static string TimerText(float r)
+        {
+            if (r < 0f) r = 0f;
+            int s = (int)r, m = s / 60; s -= m * 60;
+            return m + ":" + (s < 10 ? "0" : "") + s;
+        }
+
+        // ---- 毎フレーム ----
+        public override void PostLateUpdate()
+        {
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp == null || root == null) return;
+            VRCPlayerApi.TrackingData h = lp.GetTrackingData(VRCPlayerApi.TrackingDataType.Head);
+            Vector3 target = h.position + h.rotation * new Vector3(0f, -0.08f, distance);
+            float k = 1f - Mathf.Exp(-follow * Time.deltaTime);
+            root.position = Vector3.Lerp(root.position, target, k);
+            root.rotation = Quaternion.Slerp(root.rotation, h.rotation, k);
+            float now = Time.time;
+            if (!based)
+            {
+                based = true;
+                if (keyHint != null) keyHint.text = lp.IsUserInVR() ? "左グリップ 選ぶ / 左トリガー 使う" : "Q 選ぶ / F 使う";
+                if (orbRoot != null) orbBase = orbRoot.localPosition;
+                if (timerPlate != null) timerBase = timerPlate.localScale;
+                if (ribbonRoot != null) ribbonBase = ribbonRoot.localScale;
+                if (bannerRoot != null) bannerBase = bannerRoot.localPosition;
+                if (feedRoots != null) { feedBase = new Vector3[feedRoots.Length]; for (int i = 0; i < feedRoots.Length; i++) feedBase[i] = feedRoots[i].localPosition; }
+            }
+
+            if (mineGroup != null && mineGroup.activeSelf != inMine) mineGroup.SetActive(inMine);
+
+            // 体力の玉
+            hpShown = Mathf.MoveTowards(hpShown, hpTarget, Time.deltaTime * 1.5f);
+            if (orbLiquid != null) orbLiquid.material.SetFloat("_Fill", hpShown);
+            if (orbRoot != null)
+            {
+                Vector3 p = orbBase;
+                if (now < shakeUntil) p += new Vector3(Mathf.Sin(now * 70f) * 0.006f, Mathf.Cos(now * 53f) * 0.004f, 0f);
+                orbRoot.localPosition = p;
+                float pulse = hpTarget < 0.3f ? 1f + 0.06f * Mathf.Abs(Mathf.Sin(now * 5f)) : 1f;
+                orbRoot.localScale = Vector3.one * pulse;
+            }
+
+            // 時間の札
+            if (timerText != null)
+            {
+                string t = inMine ? TimerText(remaining) : lobbyTimer;
+                timerText.text = t;
+                timerText.color = !inMine ? new Color(0.95f, 0.92f, 0.84f) : urgency == 2 ? new Color(1f, 0.29f, 0.23f) : urgency == 1 ? new Color(1f, 0.63f, 0.19f) : new Color(0.95f, 0.92f, 0.84f);
+                if (timerPlate != null)
+                {
+                    timerPlate.gameObject.SetActive(t.Length > 0);
+                    timerPlate.localScale = timerBase * (inMine && urgency == 2 ? 1f + 0.07f * Mathf.Abs(Mathf.Sin(now * 4f)) : 1f);
+                }
+            }
+
+            // 道具のスロット：選び直すとはねる
+            if (slotRoots != null && slotRoots.Length > 0 && slotRoots[0] != null)
+                slotRoots[0].transform.localScale = Vector3.one * (0.75f + 0.25f * EaseOutBack((now - selPopStart) / 0.3f));
+
+            // バックパックとお金
+            if (bagFill != null) bagFill.localScale = new Vector3(Mathf.Clamp01((float)used / total), 1f, 1f);
+            if (bagText != null) bagText.text = used + "/" + total;
+            if (moneyShown != money)
+            {
+                int d = money - moneyShown;
+                int step = Mathf.Max(1, Mathf.Abs(d) / 12);
+                moneyShown += d > 0 ? Mathf.Min(step, d) : Mathf.Max(-step, d);
+            }
+            if (moneyText != null) moneyText.text = "" + moneyShown;
+
+            // 掘り具合
+            bool dig = digProgress >= 0f && inMine;
+            if (digRoot != null && digRoot.activeSelf != dig) digRoot.SetActive(dig);
+            if (digFill != null) digFill.localScale = new Vector3(Mathf.Clamp01(digProgress), 1f, 1f);
+            if (labelText != null) labelText.text = now < overrideUntil ? overrideLine : progressLine;
+
+            // 知らせの帯：0.25 秒でほどけて開き、最後の 0.4 秒で閉じる
+            bool msg = now < messageUntil;
+            if (ribbonRoot != null)
+            {
+                ribbonRoot.gameObject.SetActive(msg);
+                float open = EaseOutBack((now - messageStart) / 0.25f) * Mathf.Clamp01((messageUntil - now) / 0.4f);
+                ribbonRoot.localScale = new Vector3(ribbonBase.x * Mathf.Max(0.05f, open), ribbonBase.y, ribbonBase.z);
+            }
+            if (messageText != null)
+            {
+                if (!msg) messageText.text = "";
+                messageText.color = new Color(1f, 1f, 1f, Mathf.Clamp01((messageUntil - now) / 0.4f) * Mathf.Clamp01((now - messageStart) / 0.15f));
+            }
+
+            // 拾った物：右からすべり込み、2.6 秒で消える
+            if (feedRoots != null && feedStart != null)
+                for (int j = 0; j < feedRoots.Length; j++)
+                {
+                    if (!feedRoots[j].gameObject.activeSelf) continue;
+                    float a = now - feedStart[j];
+                    if (a > 2.6f) { feedRoots[j].gameObject.SetActive(false); continue; }
+                    float slide = 1f - EaseOutBack(a / 0.3f);
+                    feedRoots[j].localPosition = feedBase[j] + new Vector3(slide * 0.12f, 0f, 0f);
+                    feedTexts[j].color = new Color(1f, 1f, 1f, Mathf.Clamp01((2.6f - a) / 0.5f));
+                }
+
+            // 強化の垂れ幕：上から落ちてはねる
+            if (bannerRoot != null && bannerRoot.gameObject.activeSelf)
+            {
+                if (now > titleUntil) bannerRoot.gameObject.SetActive(false);
+                else
+                {
+                    float a = now - titleStart;
+                    float drop = 1f - EaseOutBack(a / 0.45f);
+                    bannerRoot.localPosition = bannerBase + new Vector3(0f, drop * 0.25f, 0f);
+                    bannerRoot.localScale = Vector3.one * (1f + 0.03f * Mathf.Sin(a * 6f)) * Mathf.Clamp01((titleUntil - now) / 0.4f + 0.2f);
+                }
+            }
+
+            if (flashQuad != null) flashQuad.enabled = now < flashUntil;
         }
     }
 }

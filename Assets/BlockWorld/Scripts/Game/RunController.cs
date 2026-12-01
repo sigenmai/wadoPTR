@@ -233,17 +233,17 @@ namespace BlockWorld
                 lampLight.intensity = Mathf.MoveTowards(lampLight.intensity, lampBase * m, Time.deltaTime * 2f);
             }
             if (inMine && !downed) hp = SurvivalMath.Regen(hp, Time.time - lastHurt, Time.deltaTime);
-            string tool = gadgets != null && inMine ? gadgets.SelectedText() : "";
-            string status = (inMine ? HpText() + "   " : "") + (tool.Length > 0 ? "[" + tool + "]   " : "") + state.money + " G   バックパック " + state.UsedCells() + "/" + state.TotalCells() + "   " + PlayerState.PickaxeName(state.tier);
-            hud.statusLine = status;
+            hud.SetPack(state.money, state.UsedCells(), state.TotalCells(), state.tier);
+            if (gadgets != null && inMine) gadgets.UpdateHud(hud); else hud.SetTools(-1, 0, -1, 0, -1, 0);
             if (!inMine)
             {
-                hud.timerLine = world != null && world.phase != MineWorld.PH_IDLE && !world.IsReady() ? "鉱山を作っています " + (int)(world.Progress() * 100f) + "%" : "";
+                hud.SetRun(false, 1f, 0f);
+                hud.lobbyTimer = world != null && world.phase != MineWorld.PH_IDLE && !world.IsReady() ? "鉱山を作っています " + (int)(world.Progress() * 100f) + "%" : "";
                 return;
             }
             float remaining = total - (Networking.GetServerTimeInMilliseconds() - arriveMs) / 1000f;
             int ph = RunRules.PhaseAt(remaining);
-            hud.timerLine = Hud.TimerText(remaining);
+            hud.SetRun(true, hp / SurvivalMath.MAX_HP, remaining);
             if (ph != lastPhase)
             {
                 if (ph == RunRules.PHASE_SHAKE) hud.Message("地面が揺れている…（残り 2 分）", 3f);

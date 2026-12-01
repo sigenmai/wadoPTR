@@ -20,7 +20,7 @@ namespace BlockWorld
             {
                 int g = state.SellAll();
                 hud.Message(g > 0 ? "売上 +" + g + " G（今日の相場）" : "売る鉱石がありません", 3f);
-                if (g > 0) { hud.Pop("<color=#ffd24a>+" + g + " G</color>"); hud.SfxCoin(); }
+                if (g > 0) { hud.PopCoin("+" + g + " G"); hud.SfxCoin(); }
             }
             else if (mode == DEPOSIT)
             {

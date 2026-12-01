@@ -247,6 +247,7 @@ namespace UnityEngine
     public sealed class Texture2D : Texture
     {
         public Texture2D(int width, int height) { }
+        public static Texture2D whiteTexture => null;
         public Texture2D(int width, int height, TextureFormat textureFormat, bool mipChain) { }
         public void SetPixels(Color[] colors) { }
         public Color[] GetPixels() => new Color[0];

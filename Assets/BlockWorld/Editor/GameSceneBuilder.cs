@@ -82,24 +82,17 @@ namespace BlockWorld.EditorTools
             hudRoot.transform.SetParent(game.transform, false);
             var hud = UdonSharpUndo.AddComponent<Hud>(gameObj);
             hud.root = hudRoot.transform;
-            hud.topText = Text(hudRoot.transform, "Timer", new Vector3(0f, 0.32f, 0f), 0.9f);
-            hud.bottomText = Text(hudRoot.transform, "Status", new Vector3(0f, -0.36f, 0f), 0.55f);
-            hud.centerText = Text(hudRoot.transform, "Progress", new Vector3(0f, -0.1f, 0f), 0.6f);
-            hud.messageText = Text(hudRoot.transform, "Message", new Vector3(0f, 0.16f, 0f), 0.6f);
+            // ダンジョンズ風の HUD（体力の玉・道具のスロット・札・帯・垂れ幕。tools/ui/gen_hud.py の配置どおり）
+            HudBuilder.Build(hudRoot.transform, hud, (p, n, lp, size) => Text(p, n, lp, size));
             // ダメージのとき一瞬見える赤い板
             var flash = GameObject.CreatePrimitive(PrimitiveType.Quad);
             flash.name = "DamageFlash"; Object.DestroyImmediate(flash.GetComponent<MeshCollider>());
             flash.transform.SetParent(hudRoot.transform, false);
             flash.transform.localPosition = new Vector3(0f, 0f, 0.05f); flash.transform.localScale = new Vector3(3f, 2f, 1f);
-            var fm = new Material(Shader.Find("Sprites/Default")); fm.color = new Color(0.9f, 0.08f, 0.05f, 0.28f);
+            var fm = new Material(Shader.Find("BlockWorld/HudSprite")); fm.color = new Color(0.9f, 0.08f, 0.05f, 0.28f); fm.mainTexture = Texture2D.whiteTexture; fm.renderQueue = 4030;
             AssetDatabase.CreateAsset(fm, "Assets/BlockWorld/Materials/DamageFlash.mat");
             var fr = flash.GetComponent<MeshRenderer>(); fr.sharedMaterial = fm; fr.enabled = false;
             hud.flashQuad = fr;
-            // 浮かぶ文字（「+1 金」）と、強化の大きな文字
-            hud.pops = new TMPro.TextMeshPro[4];
-            for (int i = 0; i < 4; i++) { hud.pops[i] = Text(hudRoot.transform, "Pop_" + i, new Vector3(0f, 0f, 0f), 0.7f); hud.pops[i].gameObject.SetActive(false); }
-            hud.titleText = Text(hudRoot.transform, "Title", new Vector3(0f, 0.05f, 0f), 1.8f); hud.titleText.gameObject.SetActive(false);
-            hud.titleText.fontStyle = TMPro.FontStyles.Bold;
             // 音（耳もと）
             hud.ui = Audio(hudRoot.transform, null, false, 0f, 0.7f);
             hud.oreClip = Clip("ore_get"); hud.coinClip = Clip("coin"); hud.levelClip = Clip("level_up"); hud.hurtClip = Clip("hurt"); hud.clickClip = Clip("click");

@@ -36,6 +36,7 @@ namespace UnityEngine
     public partial class Material
     {
         public MaterialGlobalIlluminationFlags globalIlluminationFlags { get; set; }
+        public int renderQueue { get; set; }
     }
 
     public partial class Mesh
