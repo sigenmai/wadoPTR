@@ -41,7 +41,12 @@ namespace BlockWorld
         public const byte DIAMOND = 13;
         public const byte RAINBOW = 14;    // 虹色の宝石
         public const byte PLANKS = 15;     // 古い坑道の板（足場・入口の床）
-        public const int BLOCK_TYPES = 16;
+        public const byte WATER = 16;      // 地底湖の水たまり（今は歩ける床として。見た目だけ水）
+        public const byte LAVA = 17;       // 熱の層の溶岩（光る）
+        public const byte BRICK = 18;      // 石レンガ（宝物庫・祭壇の間）
+        public const byte MOSS = 19;       // 苔の石（光るキノコの森・泉）
+        public const byte MAGMA = 20;      // ひびが光る岩（溶岩のまわり）
+        public const int BLOCK_TYPES = 21;
 
         // ---- 層（深さ = SY-1-y）----
         public const int DEPTH_LAKE = 32, DEPTH_HEAT = 64, DEPTH_ABYSS = 96;
@@ -316,14 +321,29 @@ namespace BlockWorld
 
         public static void GenerateAll(byte[] b, int seed)
         {
+            GenerateAll(b, seed, 1, new int[MineDeco.MAX_PROPS * MineDeco.PROP_STRIDE], new int[1], new int[MineDeco.STRUCTURES]);
+        }
+
+        /// <summary>鉱山を全部作る（洞窟 → 生成物 → 層の雰囲気 → 砂利 → 鉱脈 → 入口を掘り直す）。Udon では MineWorld が同じ順に少しずつ呼ぶ。</summary>
+        public static void GenerateAll(byte[] b, int seed, int rank, int[] props, int[] count, int[] placed)
+        {
+            GenerateAll(b, seed, rank, props, count, placed, null);
+        }
+
+        public static void GenerateAll(byte[] b, int seed, int rank, int[] props, int[] count, int[] placed, int[] centers)
+        {
             int[] rng = new int[1];
             Seed(rng, seed);
             FillLayers(b);
             CarveEntry(b);
             for (int i = 0; i < WORMS; i++) CarveWorm(b, rng, i);
             for (int i = 0; i < ROOMS; i++) CarveRoom(b, rng);
+            count[0] = 0;
+            MineDeco.PlaceStructures(b, rng, rank, props, count, placed, centers);
+            MineDeco.PlaceAtmosphere(b, rng, props, count);
             for (int i = 0; i < GRAVEL_BLOBS; i++) PlaceGravel(b, rng);
             for (int i = 0; i < VEINS; i++) PlaceVein(b, rng);
+            CarveEntry(b);
         }
     }
 }

@@ -47,8 +47,11 @@ window.ready = (async () => {
     m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
   }
-  // 洞窟のかすかな明るさ
-  scene.add(new THREE.HemisphereLight(0x8a98b4, 0x2a2420, 0.7));
+  const mine = meta.env === 'mine';
+  // 洞窟のかすかな明るさ（鉱山はもっと暗く、頭のランプが主な光）
+  scene.add(new THREE.HemisphereLight(0x8a98b4, 0x2a2420, mine ? 0.18 : 0.7));
+  if (mine) { scene.fog = new THREE.FogExp2(0x05060a, 0.045); scene.background = new THREE.Color(0x030406); }
+  window.headLamp = new THREE.PointLight(0xffdcaa, mine ? 9 : 0, 14, 1.6); scene.add(window.headLamp);
   // 点の光（溶岩・ランタン・結晶）
   for (const [x, y, z, r, g, b, range, inten] of meta.lights) {
     const L = new THREE.PointLight(new THREE.Color(r, g, b), inten * 16, range * 2.0, 1.6);
@@ -60,6 +63,7 @@ window.ready = (async () => {
     L.position.set(x, y, z); L.target.position.set(tx, ty, tz); scene.add(L); scene.add(L.target);
   }
   // 天井の穴からの光と、穴の向こうの空
+  if (!mine) {
   const sun = new THREE.SpotLight(0xdfe8ff, 9000, 0, 0.32, 0.6, 1.4);
   sun.position.set(46, 90, 44); sun.target.position.set(43, 4, 34);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005;
@@ -70,6 +74,7 @@ window.ready = (async () => {
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(6, 9, 60, 24, 1, true),
     new THREE.MeshBasicMaterial({ color: 0xbfd2ff, transparent: true, opacity: 0.06, depthWrite: false, side: THREE.DoubleSide }));
   shaft.position.set(44.5, 32, 37.5); scene.add(shaft);
+  }
   window.meta = meta;
   return meta.locations.length;
 })();
@@ -77,6 +82,7 @@ window.ready = (async () => {
 window.renderLocation = (i) => {
   const L = window.meta.locations[i];
   camera.position.set(...L.eye);
+  window.headLamp.position.set(L.eye[0], L.eye[1] + 0.1, L.eye[2]);
   camera.lookAt(...L.look);
   camera.fov = L.name.startsWith('00') ? 78 : L.name.startsWith('11') ? 72 : 52;
   camera.updateProjectionMatrix();

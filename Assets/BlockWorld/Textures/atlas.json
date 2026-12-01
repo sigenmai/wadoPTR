@@ -222,6 +222,14 @@
   "skylight_stone": [
    6,
    6
+  ],
+  "moss_stone": [
+   7,
+   6
+  ],
+  "magma": [
+   0,
+   7
   ]
  },
  "blocks": {

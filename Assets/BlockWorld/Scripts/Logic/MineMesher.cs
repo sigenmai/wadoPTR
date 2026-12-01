@@ -79,6 +79,11 @@ namespace BlockWorld
             if (block == MineGen.DIAMOND) return 24;
             if (block == MineGen.RAINBOW) return 25;
             if (block == MineGen.PLANKS) return 8;
+            if (block == MineGen.WATER) return 10;
+            if (block == MineGen.LAVA) return 44;      // lobby_tiles の lava
+            if (block == MineGen.BRICK) return 26;     // stone_bricks
+            if (block == MineGen.MOSS) return 55;      // moss_stone（gen_blocks の後ろに足した）
+            if (block == MineGen.MAGMA) return 56;     // magma
             return 3;
         }
 

@@ -297,6 +297,8 @@ LOBBY_BLOCKS = [
     ('chain', t_chain), ('lantern', t_lantern), ('notice_board', t_notice_board), ('market_board', t_market_board),
     ('cloth_red', t_cloth_red), ('cloth_orange', t_cloth_orange), ('crystal_lamp', t_crystal_lamp),
     ('stone_trim', t_stone_trim), ('skylight_stone', t_skylight),
+    # 鉱山用（MineMesher.TileOf の 55・56）
+    ('moss_stone', None), ('magma', None),
 ]
 
 def _hot(img):
@@ -308,7 +310,33 @@ def _purple(img):
     return (b > 150) & (r > 90) & (g < 140)
 
 # 光るタイル：名前 → 光る所の判定
+def t_moss_stone(rng):
+    pal = ramp('#5d6066', '#6e7178', '#80838a', '#93969c')
+    g = ramp('#3f6a34', '#4f8a3a', '#68a844', '#86c252')
+    idx = speck(rng, 1, 2, 0.7); img = paint(idx, pal)
+    for x in range(N):
+        d = int(rng.integers(3, 8))                        # 上から垂れる苔
+        for y in range(d): img[y, x, :3] = g[min(3, 3 - y * 3 // d + (x % 2))]
+    for _ in range(4):
+        y, x = rng.integers(8, 15), rng.integers(0, 15); img[y, x, :3] = g[2]
+    return img
+
+def t_magma(rng):
+    pal = ramp('#2a1e1c', '#3a2a26', '#4a3630', '#5a423a')
+    img = paint(speck(rng, 0, 3, 0.7), pal)
+    lava = ramp('#cf4a08', '#ff8c1a', '#ffc040')
+    for _ in range(5):                                     # 光るひび
+        y, x = int(rng.integers(0, N)), int(rng.integers(0, N))
+        for k in range(int(rng.integers(3, 7))):
+            yy, xx = (y + k // 2) % N, (x + k) % N
+            img[yy, xx, :3] = lava[1 if k % 2 else 2]
+    return img
+
+LOBBY_BLOCKS[-2] = ('moss_stone', t_moss_stone)
+LOBBY_BLOCKS[-1] = ('magma', t_magma)
+
 EMISSIVE = {
+    'magma': lambda img: (img[..., 0].astype(int) > 180) & (img[..., 1].astype(int) > 80),
     'lava': lambda img: np.ones(img.shape[:2], bool),
     'furnace_front': _hot,
     'lantern': _hot,

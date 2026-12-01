@@ -188,6 +188,9 @@ namespace BlockWorld.EditorTools
             }
             mat.shader = shader;
             mat.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(ATLAS);
+            // 溶岩・マグマ・光る鉱石の光（atlas_emission.png）
+            var em = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/BlockWorld/Textures/atlas_emission.png");
+            if (em != null && mat.HasProperty("_EmissionMap")) mat.SetTexture("_EmissionMap", em);
             EditorUtility.SetDirty(mat);
             AssetDatabase.SaveAssets();
             return mat;

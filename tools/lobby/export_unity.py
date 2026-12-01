@@ -32,6 +32,13 @@ def main():
     pdata = json.load(open(os.path.join(pdir, 'props.json')))
     # 置いた物 ＋ 出動トロッコで動かす物（遮断の棒・信号の黄と緑のランプ）
     used = sorted({p[0] for p in lob.get('props', [])} | ({'gate_arm', 'signal_lamp_yellow', 'signal_lamp_green'} if lob.get('train') else set()))
+    # 鉱山の小物（MineDeco.cs の ModelName。ゲームのシーンで鉱山の中のプールに使う）
+    import re
+    deco = open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), '..', 'Scripts', 'Logic', 'MineDeco.cs')).read()
+    body = deco[deco.index('string ModelName('):deco.index('string StructureName(')]
+    mine_models = re.findall(r'case \d+: return "([a-z_0-9]+)";', body)
+    assert mine_models, 'MineDeco.ModelName が読めない'
+    used = sorted(set(used) | set(mine_models))
     models = []
     for m in used:
         v, n, uv, t = [], [], [], []

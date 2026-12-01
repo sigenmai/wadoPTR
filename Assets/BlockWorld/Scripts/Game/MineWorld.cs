@@ -19,6 +19,10 @@ namespace BlockWorld
         public Transform mineRoot;
         public float frameBudgetMs = 8f;
 
+        [Header("鉱山の小物（モデルごとに MineDeco.MaxOf 個ずつ、モデルの番号の順に並べたプール）")]
+        public GameObject[] propPool;
+        public int[] poolStart;            // モデル m のプールの先頭（propPool の添字）
+
         byte[] blocks;
         int[] rng;
         float[] u0, v0, u1, v1;
@@ -26,7 +30,10 @@ namespace BlockWorld
         int[] order, affected;
         System.Diagnostics.Stopwatch sw;
 
-        public const int PH_IDLE = 0, PH_LAYERS = 1, PH_WORMS = 2, PH_ROOMS = 3, PH_GRAVEL = 4, PH_VEINS = 5, PH_MESH = 6, PH_READY = 7;
+        public const int PH_IDLE = 0, PH_LAYERS = 1, PH_WORMS = 2, PH_ROOMS = 3, PH_GRAVEL = 4, PH_VEINS = 5, PH_MESH = 6, PH_READY = 7,
+                         PH_STRUCTURES = 8, PH_ATMOSPHERE = 9, PH_PROPS = 10;
+        int[] props, propCount, placed;
+        int rank = 1;
         [System.NonSerialized] public int phase;
         int step;
         [System.NonSerialized] public int currentSeed = -1;
@@ -42,6 +49,7 @@ namespace BlockWorld
             sv = new Vector3[MineMesher.MAX_QUADS * 4]; suv = new Vector2[MineMesher.MAX_QUADS * 4];
             scol = new Color[MineMesher.MAX_QUADS * 4]; stri = new int[MineMesher.MAX_QUADS * 6];
             affected = new int[7];
+            props = new int[MineDeco.MAX_PROPS * MineDeco.PROP_STRIDE]; propCount = new int[1]; placed = new int[MineDeco.STRUCTURES];
             sw = new System.Diagnostics.Stopwatch();
             // 入口に近い区画から作る
             int n = MineGen.CX * MineGen.CY * MineGen.CZ;
@@ -62,11 +70,14 @@ namespace BlockWorld
         }
 
         /// <summary>種 seed の鉱山を作り始める（もう同じ種なら何もしない）。</summary>
-        public void BeginGenerate(int seed)
+        public void BeginGenerate(int seed) { BeginGenerate(seed, 1); }
+
+        public void BeginGenerate(int seed, int runRank)
         {
             Init();
             if (seed == currentSeed && phase != PH_IDLE) return;
-            currentSeed = seed;
+            currentSeed = seed; rank = runRank < 1 ? 1 : runRank;
+            HideProps();
             MineGen.Seed(rng, seed);
             phase = PH_LAYERS; step = 0;
         }
@@ -77,6 +88,8 @@ namespace BlockWorld
         public float Progress()
         {
             if (phase == PH_READY) return 1f;
+            if (phase == PH_PROPS) return 0.99f;
+            if (phase >= PH_STRUCTURES) return 0.12f;
             if (phase < PH_MESH) return 0.2f * phase / PH_MESH;
             return 0.2f + 0.8f * step / (float)order.Length;
         }
@@ -93,10 +106,14 @@ namespace BlockWorld
         {
             if (phase == PH_LAYERS) { MineGen.FillLayers(blocks); MineGen.CarveEntry(blocks); phase = PH_WORMS; step = 0; return; }
             if (phase == PH_WORMS) { MineGen.CarveWorm(blocks, rng, step++); if (step >= MineGen.WORMS) { phase = PH_ROOMS; step = 0; } return; }
-            if (phase == PH_ROOMS) { MineGen.CarveRoom(blocks, rng); if (++step >= MineGen.ROOMS) { phase = PH_GRAVEL; step = 0; } return; }
+            if (phase == PH_ROOMS) { MineGen.CarveRoom(blocks, rng); if (++step >= MineGen.ROOMS) { phase = PH_STRUCTURES; step = 0; } return; }
+            // 生成物と層の雰囲気（MineGen.GenerateAll と同じ順）
+            if (phase == PH_STRUCTURES) { propCount[0] = 0; MineDeco.PlaceStructures(blocks, rng, rank, props, propCount, placed); phase = PH_ATMOSPHERE; return; }
+            if (phase == PH_ATMOSPHERE) { MineDeco.PlaceAtmosphere(blocks, rng, props, propCount); phase = PH_GRAVEL; step = 0; return; }
             if (phase == PH_GRAVEL) { MineGen.PlaceGravel(blocks, rng); if (++step >= MineGen.GRAVEL_BLOBS) { phase = PH_VEINS; step = 0; } return; }
-            if (phase == PH_VEINS) { MineGen.PlaceVein(blocks, rng); if (++step >= MineGen.VEINS) { phase = PH_MESH; step = 0; } return; }
-            if (phase == PH_MESH) { Rebuild(order[step++]); if (step >= order.Length) phase = PH_READY; }
+            if (phase == PH_VEINS) { MineGen.PlaceVein(blocks, rng); if (++step >= MineGen.VEINS) { MineGen.CarveEntry(blocks); phase = PH_MESH; step = 0; } return; }
+            if (phase == PH_MESH) { Rebuild(order[step++]); if (step >= order.Length) { phase = PH_PROPS; step = 0; } return; }
+            if (phase == PH_PROPS) { ShowProps(); phase = PH_READY; }
         }
 
         void Rebuild(int ci)
@@ -120,6 +137,30 @@ namespace BlockWorld
             if (q > 0) mc.sharedMesh = m;
         }
 
+        // ---- 小物（プールから出して置く）----
+        void HideProps()
+        {
+            if (propPool == null) return;
+            for (int i = 0; i < propPool.Length; i++) if (propPool[i] != null) propPool[i].SetActive(false);
+        }
+
+        void ShowProps()
+        {
+            if (propPool == null || poolStart == null) return;
+            int[] used = new int[MineDeco.MODELS];
+            for (int i = 0; i < propCount[0]; i++)
+            {
+                int m = props[i * MineDeco.PROP_STRIDE];
+                if (m < 0 || m >= MineDeco.MODELS || used[m] >= MineDeco.MaxOf(m)) continue;
+                int k = poolStart[m] + used[m]; used[m]++;
+                if (k >= propPool.Length || propPool[k] == null) continue;
+                Transform t = propPool[k].transform;
+                t.localPosition = new Vector3(props[i * 5 + 1] / 16f, props[i * 5 + 2] / 16f, props[i * 5 + 3] / 16f);
+                t.localRotation = Quaternion.Euler(0f, 90f * props[i * 5 + 4], 0f);
+                propPool[k].SetActive(true);
+            }
+        }
+
         // ---- ブロック ----
         public int BlockAt(int x, int y, int z)
         {
@@ -139,6 +180,13 @@ namespace BlockWorld
         public Vector3 EntryPosition()
         {
             return mineRoot.TransformPoint(new Vector3(MineGen.ENTRY_X + 0.5f, MineGen.ENTRY_FLOOR_Y + 0.05f, MineGen.ENTRY_Z - 2.5f));
+        }
+
+        /// <summary>入口で鉱山の奥（ブロックの +z）を向く向き。根が z を −1 倍にしているので TransformDirection で向きを出す。</summary>
+        public Quaternion EntryRotation()
+        {
+            Vector3 f = mineRoot.TransformDirection(Vector3.forward); f.y = 0f;
+            return Quaternion.LookRotation(f.normalized, Vector3.up);
         }
 
         public static int Pack(int x, int y, int z) { return x + z * MineGen.SX + y * MineGen.SX * MineGen.SZ; }

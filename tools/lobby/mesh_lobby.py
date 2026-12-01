@@ -127,7 +127,7 @@ def main():
                 buf.quad(pts, [dx, dy, dz], uvs, [[SHADE[d]] * 3] * 4)
 
     # ---- 専用モデル（tools/props）：置いた向きに回して、モデルごとの組にまとめる ----
-    props_dir = os.path.join(os.path.dirname(sys.argv[1]), '..', 'Models', 'Props')
+    props_dir = os.environ.get('PROPS_DIR') or os.path.join(os.path.dirname(sys.argv[1]), '..', 'Models', 'Props')
     pdata = json.load(open(os.path.join(props_dir, 'props.json')))
     pbufs = {}
     for (model, px, py, pz, rot) in lob.get('props', []):
@@ -152,7 +152,7 @@ def main():
                 f.write(data.tobytes())
                 g[key] = [off, int(data.size)]; off += data.nbytes
             meta['groups'].append(g)
-    meta['lights'] = lob['lights']; meta['spots'] = lob.get('spots', []); meta['locations'] = lob['locations']; meta['size'] = lob['size']
+    meta['lights'] = lob['lights']; meta['spots'] = lob.get('spots', []); meta['locations'] = lob['locations']; meta['env'] = lob.get('env', 'lobby'); meta['size'] = lob['size']
     json.dump(meta, open(os.path.join(out, 'mesh.json'), 'w'), ensure_ascii=False)
     print('quads opaque', opq.count // 4, 'cutout', cut.count // 4, 'props', sum(b.count for b in pbufs.values()) // 4)
 

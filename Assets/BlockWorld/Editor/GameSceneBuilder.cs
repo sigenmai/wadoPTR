@@ -33,7 +33,9 @@ namespace BlockWorld.EditorTools
             // ---- 鉱山 ----
             var mineRoot = new GameObject("Mine");
             mineRoot.transform.SetParent(game.transform, false);
-            mineRoot.transform.position = MINE_ORIGIN;
+            // 確認画像（右手系）と同じ並びにするため、拠点と同じく z を −1 倍（中の座標はブロックのまま）
+            mineRoot.transform.position = MINE_ORIGIN + new Vector3(0f, 0f, MineGen.SZ);
+            mineRoot.transform.localScale = new Vector3(1f, 1f, -1f);
             MeshFilter[] filters; MeshCollider[] colliders;
             PerfTestBuilder.MakeChunks(mineRoot.transform, PerfTestBuilder.EnsureMaterial(), out filters, out colliders);
             Vector3 entryLocal = new Vector3(MineGen.ENTRY_X + 0.5f, MineGen.ENTRY_FLOOR_Y, MineGen.ENTRY_Z + 0.5f);
@@ -46,6 +48,27 @@ namespace BlockWorld.EditorTools
             gameObj.transform.SetParent(game.transform, false);
             var world = UdonSharpUndo.AddComponent<MineWorld>(mineRoot);
             world.chunkFilters = filters; world.chunkColliders = colliders; world.mineRoot = mineRoot.transform;
+            // 小物のプール（モデルごとに MaxOf 個、最初は隠す。同じモデルはまとめて描く）
+            var pool = new List<GameObject>(); var starts = new int[MineDeco.MODELS];
+            var poolRoot = new GameObject("PropPool"); poolRoot.transform.SetParent(mineRoot.transform, false);
+            for (int m = 0; m < MineDeco.MODELS; m++)
+            {
+                starts[m] = pool.Count;
+                string model = MineDeco.ModelName(m);
+                var mesh = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/BlockWorld/Generated/Lobby/Prop_" + model + ".asset");
+                var mat = AssetDatabase.LoadAssetAtPath<Material>("Assets/BlockWorld/Materials/Props/" + model + ".mat");
+                if (mesh == null || mat == null) Debug.LogWarning("[BlockWorld] 鉱山の小物のメッシュか材質がありません：" + model + "（拠点を作る前に props.json に入っているか）");
+                if (mat != null) { mat.enableInstancing = true; EditorUtility.SetDirty(mat); }
+                for (int k = 0; k < MineDeco.MaxOf(m); k++)
+                {
+                    var go = new GameObject(model + "_" + k);
+                    go.transform.SetParent(poolRoot.transform, false);
+                    if (mesh != null && mat != null) { go.AddComponent<MeshFilter>().sharedMesh = mesh; go.AddComponent<MeshRenderer>().sharedMaterial = mat; }
+                    go.SetActive(false);
+                    pool.Add(go);
+                }
+            }
+            world.propPool = pool.ToArray(); world.poolStart = starts;
 
             // ---- HUD（頭について来る 4 つの文字）----
             var hudRoot = new GameObject("HudRoot");

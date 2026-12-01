@@ -43,7 +43,10 @@ namespace BlockWorld.Tests
         public void EveryMineBlockIsMineableByTheBestTool()
         {
             for (int b = 1; b < MineGen.BLOCK_TYPES; b++)
+            {
+                if (b == MineGen.WATER || b == MineGen.LAVA) { Assert.IsFalse(PickaxeMath.CanMine(PickaxeMath.TIERS - 1, b)); continue; }   // 水と溶岩は掘れない
                 Assert.IsTrue(PickaxeMath.CanMine(PickaxeMath.TIERS - 1, b), "block " + b);
+            }
         }
 
         [Test]

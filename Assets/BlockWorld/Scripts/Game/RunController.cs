@@ -35,7 +35,7 @@ namespace BlockWorld
         {
             if (train.departMs == lastDepart) return;
             lastDepart = train.departMs;
-            world.BeginGenerate(train.seed);
+            world.BeginGenerate(train.seed, train.rank);
         }
 
         /// <summary>トロッコが着いた（席にいた人の手元だけ）。</summary>
@@ -46,7 +46,7 @@ namespace BlockWorld
             total = RunRules.TotalSeconds(false, 1);
             lastPhase = RunRules.PHASE_NORMAL;
             VRCPlayerApi lp = Networking.LocalPlayer;
-            if (lp != null) lp.TeleportTo(world.EntryPosition(), Quaternion.identity);
+            if (lp != null) lp.TeleportTo(world.EntryPosition(), world.EntryRotation());
             hud.Message(world.IsReady() ? "掘れ！ 時間内に帰りのトロッコへ" : "鉱山を作っています…", 3f);
         }
 

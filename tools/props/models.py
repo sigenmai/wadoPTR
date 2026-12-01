@@ -1334,3 +1334,217 @@ def vent_paint():
 
 for _t in range(12):
     MODELS['pickaxe_%d' % _t] = (lambda t=_t: pickaxe(t) if t < 9 else drill(t))
+
+
+# ---------------------------------------------------------------------------
+# 鉱山の中の小物（生成物と層の雰囲気）。前 = -Z、床の中心が原点（天井から下がる物は天井の中心が原点で -Y へ）
+# ---------------------------------------------------------------------------
+def mine_support():
+    """坑道の支え（3 ブロック幅）：左右の柱・梁・梁の下の楔・柱の根元の石・吊るした小さなランプの鎖。"""
+    parts = [P('postL', (-24, 0, -3), (-18, 44, 3), log_wood(), ao={'bottom': 3}), P('postR', (18, 0, -3), (24, 44, 3), log_wood(), ao={'bottom': 3}),
+             P('beam', (-26, 44, -4), (26, 50, 4), log_wood()),
+             P('wedgeL', (-18, 40, -2), (-14, 44, 2), DARK), P('wedgeR', (14, 40, -2), (18, 44, 2), DARK),
+             P('rockL', (-26, 0, -4), (-17, 4, 4), stone('#6a6670')), P('rockR', (17, 0, -4), (26, 4, 4), stone('#6a6670')),
+             P('nail1', (-20, 46, -5), (-18, 48, -4), IRON_D), P('nail2', (18, 46, -5), (20, 48, -4), IRON_D)]
+    return parts
+
+
+def wall_lantern():
+    """壁のランタン（壁に打った腕木から吊る。壁 = +Z 側）。"""
+    parts = [P('plate', (-3, 30, 6), (3, 38, 8), IRON_D), P('arm', (-1, 35, -2), (1, 37, 7), IRON_D), P('hook', (-1, 31, -2), (1, 35, -1), IRON_D)]
+    parts += lantern('lan', 0, 23, -1, s=6)
+    return parts
+
+
+def loot_chest(trim='#d9a42a'):
+    """宝箱：板の箱・金の枠と帯・錠前（光る鍵穴）・少し開いたふたの隙間から金色の光。"""
+    T = metal(trim, rivets=False)
+    parts = [P('box', (-8, 0, -6), (8, 9, 6), {'*': wood('#6a3e22'), 'north': wood('#6a3e22')}, ao={'bottom': 1}),
+             P('lid', (-8, 10, -6), (8, 15, 6), {'*': wood('#6a3e22'), 'up': wood('#6a3e22')}),
+             P('glowgap', (-7, 9, -5), (7, 10, 5), glow('#ffd24a', '#fff6c0', core_size=0.9), outline=False),
+             P('bandL', (-6, 0, -7), (-4, 15, 7), T), P('bandR', (4, 0, -7), (6, 15, 7), T),
+             P('rimF', (-9, 8, -7), (9, 10, -6), T), P('lock', (-2, 6, -8), (2, 11, -6), T),
+             P('keyhole', (-1, 7, -9), (1, 9, -8), glow('#ffd24a', '#ffffff', core_size=0.8), outline=False)]
+    parts += [P('coin%d' % i, (x, 0, z), (x + 2, 1, z + 2), metal('#f0c247', rivets=False)) for i, (x, z) in enumerate(((-12, -8), (10, -10), (-4, -12)))]
+    return parts
+
+
+def glow_mushroom(big=True):
+    """光るキノコ：太い柄・ひだ・笠（光る斑点は芯だけ）。big は 2 ブロック超え。"""
+    if big:
+        stem = [P('stem', (-4, 0, -4), (4, 26, 4), {'*': solid('#d8d2c0'), 'up': solid('#c8c2b0')}, ao={'bottom': 3}),
+                P('ring', (-5, 18, -5), (5, 20, 5), solid('#e8e2d0'))]
+        cap = [P('cap', (-16, 26, -16), (16, 32, 16), {'*': spots_paint('#2a7ab8', '#9af0ff'), 'down': gills_paint()}),
+               P('cap2', (-11, 32, -11), (11, 36, 11), spots_paint('#2a7ab8', '#9af0ff')),
+               P('cap3', (-5, 36, -5), (5, 38, 5), spots_paint('#2a7ab8', '#9af0ff'))]
+        return stem + cap
+    parts = []
+    for i, (x, z, h, r) in enumerate(((0, 0, 8, 4), (-6, 4, 5, 3), (5, -4, 6, 3), (4, 6, 4, 2))):
+        parts += [P('s%d' % i, (x - 1, 0, z - 1), (x + 1, h, z + 1), solid('#d8d2c0')),
+                  P('c%d' % i, (x - r, h, z - r), (x + r, h + 2, z + r), spots_paint('#2a9ab8', '#b0ffff'))]
+    return parts
+
+
+def spots_paint(base, spot):
+    import numpy as np
+    B, S = hx(base), hx(spot)
+    def f(w, h, rng, face):
+        img = np.zeros((h, w, 4)); img[..., 3] = 255; img[..., :3] = B
+        em = np.zeros((h, w, 3)); em[...] = B * 0.25
+        for _ in range(max(1, w * h // 14)):
+            y, x = int(rng.integers(0, h)), int(rng.integers(0, max(1, w - 1)))
+            img[y, x:x + 2, :3] = S; em[y, x:x + 2] = S
+        return img, em
+    return f
+
+
+def gills_paint():
+    import numpy as np
+    def f(w, h, rng, face):
+        img = np.zeros((h, w, 4)); img[..., 3] = 255; img[..., :3] = hx('#1e3a52')
+        cy, cx = h / 2, w / 2
+        for y in range(h):
+            for x in range(w):
+                if (int(abs(x - cx)) + int(abs(y - cy))) % 3 == 0: img[y, x, :3] = hx('#3a6a8a')
+        return img, None
+    return f
+
+
+def crystal_cluster(color='#4fd8c8', big=False):
+    """結晶の群れ：台の岩から、高さと傾きのちがう柱が何本も（光るのは芯だけ）。"""
+    k = 2 if big else 1
+    parts = [P('base', (-7 * k, 0, -6 * k), (7 * k, 3 * k, 6 * k), stone('#4a4c55'), ao={'bottom': 2})]
+    spec = ((0, 0, 3, 16, 0), (-4, 2, 2, 10, 22.5), (4, -2, 2, 12, -22.5), (-2, -4, 2, 8, -22.5), (3, 4, 2, 7, 22.5))
+    for i, (x, z, r, h, ang) in enumerate(spec):
+        x, z, r, h = x * k, z * k, r * k, h * k
+        axis = 'z' if i % 2 else 'x'
+        parts.append(P('c%d' % i, (x - r, 2 * k, z - r), (x + r, 2 * k + h, z + r), glow(color, '#ffffff', core_size=0.35),
+                       rot=(axis, ang, (x, 2 * k, z)) if ang else None, outline=False))
+    return parts
+
+
+def cobweb():
+    """クモの糸：角に張った 2 枚の切り抜きの板。"""
+    import numpy as np
+    def web(w, h, rng, face):
+        img = np.zeros((h, w, 4)); c = hx('#e8e8f0')
+        cy, cx = h - 1, 0
+        for y in range(h):
+            for x in range(w):
+                r = ((x - cx) ** 2 + (y - cy) ** 2) ** .5
+                ang = np.arctan2(cy - y, x - cx)
+                ring = abs(r - round(r / 8) * 8) < 0.5 and r > 3                    # 輪は 8px おき
+                spoke = min(abs(ang - k * np.pi / 10) for k in range(6)) * r < 0.6     # 放射の糸 6 本
+                if (ring or spoke) and r < min(w, h) * 1.05: img[y, x, :3] = c; img[y, x, 3] = 210
+        return img, None
+    return [P('w1', (-14, 0, 0), (14, 28, 1), {'*': art(['.'], ['#000000']), 'north': web, 'south': web}, rot=('y', 45, (0, 0, 0)), outline=False),
+            P('w2', (-14, 0, 0), (14, 28, 1), {'*': art(['.'], ['#000000']), 'north': web, 'south': web}, rot=('y', -45, (0, 0, 0)), outline=False)]
+
+
+def egg_sacs():
+    parts = []
+    for i, (x, z, s_) in enumerate(((0, 0, 6), (-6, 3, 4), (5, -3, 5))):
+        parts += [P('e%d' % i, (x - s_ // 2, 0, z - s_ // 2), (x + s_ // 2, s_ + 2, z + s_ // 2), {'*': solid('#d8d0c0'), 'up': solid('#e8e0d0')}, ao={'bottom': 1}),
+                  P('v%d' % i, (x - 1, s_ - 1, z - s_ // 2 - 1), (x + 1, s_ + 1, z - s_ // 2), glow('#b44af0', '#ffd8ff', core_size=0.6), outline=False)]
+    return parts
+
+
+def stalactite():
+    """天井から下がる鍾乳石（原点は天井、-Y へ細る）。"""
+    S = stone('#7a7680')
+    return [P('a', (-5, -6, -5), (5, 0, 5), S), P('b', (-4, -14, -4), (4, -6, 4), S), P('c', (-3, -22, -3), (3, -14, 3), S),
+            P('d', (-2, -28, -2), (2, -22, 2), S), P('tip', (-1, -32, -1), (1, -28, 1), stone('#9a96a0')),
+            P('drip', (0, -34, 0), (1, -33, 1), glow('#9ad8ff', '#ffffff', core_size=0.9), outline=False)]
+
+
+def stalagmite():
+    S = stone('#7a7680')
+    return [P('a', (-6, 0, -6), (6, 6, 6), S, ao={'bottom': 2}), P('b', (-4, 6, -4), (4, 14, 4), S), P('c', (-3, 14, -3), (3, 20, 3), S),
+            P('tip', (-1, 20, -1), (1, 25, 1), stone('#9a96a0'))]
+
+
+def altar():
+    """祭壇：段の台・彫りの帯・光る紋（芯だけ）・供え物の鉱石の皿・両脇の燭台。"""
+    SB = stone('#6e6a78', bricks=True)
+    parts = [P('step', (-16, 0, -12), (16, 4, 12), SB, ao={'bottom': 2}), P('base', (-12, 4, -8), (12, 14, 8), {'*': SB, 'north': compose(SB, rune_paint())}),
+             P('top', (-14, 14, -10), (14, 17, 10), stone('#8a8694')), P('trim', (-14, 12, -10), (14, 13, -9), metal('#c89a2a', rivets=False)),
+             P('dish', (-5, 17, -5), (5, 18, 5), metal('#c89a2a', rivets=False)),
+             P('orb', (-3, 18, -3), (3, 24, 3), glow('#b44af0', '#ffd8ff', core_size=0.4), outline=False)]
+    for i, x in enumerate((-18, 18)):
+        parts += [P('stand%d' % i, (x - 1, 0, -1), (x + 1, 20, 1), metal('#5a5e68', rivets=False)), P('bowl%d' % i, (x - 3, 20, -3), (x + 3, 22, 3), metal('#5a5e68', rivets=False))]
+        parts += candle('cd%d' % i, x, 22, 0)
+    return parts
+
+
+def rune_paint():
+    import numpy as np
+    def f(w, h, rng, face):
+        img = np.zeros((h, w, 4)); em = np.zeros((h, w, 3)); c = hx('#c46aff')
+        cy, cx = h // 2, w // 2
+        for y in range(h):
+            for x in range(w):
+                d = abs(x - cx) + abs(y - cy)
+                if d in (3, 4) or (x == cx and abs(y - cy) < 4) or (y == cy and abs(x - cx) < 7):
+                    img[y, x, :3] = c; img[y, x, 3] = 255; em[y, x] = c * 0.9
+        return img, em
+    return f
+
+
+def vault_door():
+    """宝物庫の扉（3 ブロック幅の石レンガの壁に埋める鉄の扉）：鋲・金の輪の取っ手・錠前（光る）。"""
+    D = metal('#4a4e56')
+    parts = [P('door', (-12, 0, -2), (12, 36, 2), {'*': D, 'north': compose(D, door_rivets())}),
+             P('frameL', (-14, 0, -3), (-12, 38, 3), metal('#c89a2a', rivets=False)), P('frameR', (12, 0, -3), (14, 38, 3), metal('#c89a2a', rivets=False)),
+             P('frameT', (-14, 36, -3), (14, 38, 3), metal('#c89a2a', rivets=False)),
+             P('wheel', (-5, 14, -4), (5, 24, -2), metal('#c89a2a', rivets=False)), P('hub', (-2, 17, -5), (2, 21, -4), metal('#5a3a1a', rivets=False)),
+             P('lockgem', (-1, 26, -3), (1, 28, -2), glow('#ffd24a', '#ffffff', core_size=0.7), outline=False)]
+    return parts
+
+
+def door_rivets():
+    import numpy as np
+    def f(w, h, rng, face):
+        img = np.zeros((h, w, 4))
+        for y in range(2, h, 6):
+            for x in (2, w - 3):
+                img[y, x, :3] = hx('#a8adb5'); img[y, x, 3] = 255
+        img[h // 3, 1:w - 1, :3] = hx('#2a2e36'); img[h // 3, 1:w - 1, 3] = 255
+        img[2 * h // 3, 1:w - 1, :3] = hx('#2a2e36'); img[2 * h // 3, 1:w - 1, 3] = 255
+        return img, None
+    return f
+
+
+def mine_rail():
+    """坑道のレール（2 ブロック、Z に沿う）：枕木・鉄のレール・犬釘。"""
+    parts = []
+    for k, z in enumerate(range(-16, 16, 5)):
+        parts.append(P('tie%d' % k, (-10, 0, z), (10, 2, z + 3), wood('#5a3a24')))
+    parts += [P('railL', (-7, 2, -16), (-5, 4, 16), metal('#9aa0a8', rivets=False)), P('railR', (5, 2, -16), (7, 4, 16), metal('#9aa0a8', rivets=False))]
+    return parts
+
+
+def bedroll():
+    """寝袋：丸めた端・毛布・枕代わりの袋・ランタン。"""
+    parts = [P('pad', (-6, 0, -14), (6, 2, 12), cloth('#6a5a3a')), P('blanket', (-6, 2, -14), (6, 4, 4), cloth('#7a3a2a', 'trim')),
+             P('roll', (-6, 2, 8), (6, 6, 12), cloth('#8a7a5a')), P('tie', (-1, 2, 7), (1, 7, 13), solid('#3a2a1a'))]
+    return parts
+
+
+def glow_moss():
+    """光る苔のかたまり（泉のまわり・壁の下）。"""
+    import numpy as np
+    parts = []
+    for i, (x, z, s_) in enumerate(((0, 0, 8), (-7, 5, 5), (6, -5, 6), (8, 6, 4))):
+        parts.append(P('m%d' % i, (x - s_, 0, z - s_), (x + s_, 2, z + s_), spots_paint('#2f6a3a', '#9cff9a'), outline=False))
+    return parts
+
+
+MODELS.update({
+    'mine_support': mine_support, 'wall_lantern': wall_lantern, 'loot_chest': loot_chest,
+    'glow_mushroom_big': lambda: glow_mushroom(True), 'glow_mushroom_small': lambda: glow_mushroom(False),
+    'crystal_teal': lambda: crystal_cluster('#4fd8c8'), 'crystal_teal_big': lambda: crystal_cluster('#4fd8c8', True),
+    'crystal_red': lambda: crystal_cluster('#ff5a4a'), 'crystal_purple': lambda: crystal_cluster('#b44af0'),
+    'crystal_purple_big': lambda: crystal_cluster('#b44af0', True),
+    'cobweb': cobweb, 'egg_sacs': egg_sacs, 'stalactite': stalactite, 'stalagmite': stalagmite, 'altar': altar,
+    'vault_door': vault_door, 'mine_rail': mine_rail, 'bedroll': bedroll, 'glow_moss': glow_moss,
+})

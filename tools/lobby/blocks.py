@@ -41,6 +41,10 @@ BLOCKS = {
     'stone': cube('stone'), 'hardstone': cube('hardstone'), 'cobble': cube('cobble'), 'gravel': cube('gravel'),
     'dirt': cube('dirt'), 'coal_ore': cube('coal_ore'), 'copper_ore': cube('copper_ore'), 'iron_ore': cube('iron_ore'),
     'gold_ore': cube('gold_ore'), 'skylight_stone': cube('skylight_stone'), 'blackrock': cube('blackrock'),
+    # 鉱山（tools/mine の確認画像用。MineGen のブロック番号 → この名前）
+    'silver_ore': cube('silver_ore'), 'teal_ore': cube('ore'), 'red_ore': cube('red_ore'), 'diamond_ore': cube('diamond_ore'),
+    'rainbow_ore': cube('rainbow_ore'), 'planks_light': cube('planks'), 'water': cube('water'), 'moss_stone': cube('moss_stone'),
+    'magma': cube('magma'),
     # ---- 建物 ----
     'stone_bricks': cube('stone_bricks'), 'stone_bricks_dark': cube('stone_bricks_dark'),
     'dark_tiles': cube('dark_tiles'), 'polished_stone': cube('polished_stone'), 'stone_trim': cube('stone_trim'),
