@@ -76,7 +76,7 @@ namespace BlockWorld.EditorTools
                     }
                     if (type == EnemyMath.NUSHI) Xray(mgr, root.transform, em.glow);
                     // 動き：部品の名前の道（body/arm_r/harpoon …）にクリップのキーが当たる
-                    var an = root.AddComponent<Animator>();
+                    var an = nodes[0].gameObject.AddComponent<Animator>();   // 根の部品に付ける（クリップの道は根の部品から body/… と数える）
                     an.runtimeAnimatorController = ctrl; an.applyRootMotion = false;
                     an.cullingMode = AnimatorCullingMode.CullUpdateTransforms;   // 見えない間は骨を動かさない（軽く）
                     anims.Add(an);
@@ -109,6 +109,10 @@ namespace BlockWorld.EditorTools
                 Vector3 ppv = gr.parent < 0 ? Vector3.zero : new Vector3(em.groups[gr.parent].pivot[0], em.groups[gr.parent].pivot[1], em.groups[gr.parent].pivot[2]);
                 path[names[g]] = pv - ppv;
             }
+            // どのクリップにも、全部のクリップで動かす（道・種類）を書く。無い所は休みの姿勢の一定の値
+            // （プールで使い回した体が、前の回の姿勢を「初期値」として覚えて固まらないように）
+            var all = new List<string>();
+            foreach (var c in em.clips) foreach (var cu in c.curves) { string key = cu.kind + "|" + cu.path; if (!all.Contains(key)) all.Add(key); }
             string cp = OUT + "/Anim_" + em.name + ".controller";
             AssetDatabase.DeleteAsset(cp);
             var ctrl = UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(cp);
@@ -145,6 +149,20 @@ namespace BlockWorld.EditorTools
                         }
                         string prop = cu.kind == 0 ? "localEulerAnglesRaw." + "xyz"[ax] : "m_LocalPosition." + "xyz"[ax];
                         AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve(cu.path, typeof(Transform), prop), new AnimationCurve(keys));
+                    }
+                }
+                foreach (string key in all)
+                {
+                    int kind = key[0] - '0'; string pth = key.Substring(2);
+                    bool has = false;
+                    foreach (var cu in c.curves) if (cu.kind == kind && cu.path == pth) has = true;
+                    if (has) continue;
+                    Vector3 rest; if (!path.TryGetValue(pth, out rest)) continue;
+                    for (int ax = 0; ax < 3; ax++)
+                    {
+                        float v0 = kind == 1 ? (ax == 0 ? rest.x : ax == 1 ? rest.y : rest.z) : 0f;
+                        string prop = kind == 0 ? "localEulerAnglesRaw." + "xyz"[ax] : "m_LocalPosition." + "xyz"[ax];
+                        AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve(pth, typeof(Transform), prop), new AnimationCurve(new Keyframe(0f, v0), new Keyframe(c.length, v0)));
                     }
                 }
                 var st = AnimationUtility.GetAnimationClipSettings(clip); st.loopTime = c.loop == 1; AnimationUtility.SetAnimationClipSettings(clip, st);

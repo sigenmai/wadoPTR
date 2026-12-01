@@ -60,6 +60,9 @@ namespace BlockWorld
         float[] fxFlash, fxGlow;    // 体ごとに今当てている光（変わったときだけ書く）
         MaterialPropertyBlock mpb;
         float[] stunUntil, noticeUntil;   // 持ち主：のけぞり・吼えている間は動かない
+        float[] reactAt;            // 自分の手元で手ごたえを出した時刻（同期で同じ叩きにもう一度反応しない）
+        bool[] moving;              // 動いているか（同期の位置と表示の差。ヒステリシスつき）
+        int primedSeed = -1;        // その回の最初の同期を受けたか（受けたら、前の出来事を「今起きた」と思わない）
         // 持ち主だけ
         Vector3[] home, wanderTo;
         float[] lastHeard, nextThink, nextBreak;
@@ -93,7 +96,7 @@ namespace BlockWorld
             curClip = new int[EnemyMath.SLOTS]; oneShotUntil = new float[EnemyMath.SLOTS]; hitstopUntil = new float[EnemyMath.SLOTS];
             flashUntil = new float[EnemyMath.SLOTS]; hideAt = new float[EnemyMath.SLOTS]; lastState = new int[EnemyMath.SLOTS]; lastHp = new int[EnemyMath.SLOTS];
             stunUntil = new float[EnemyMath.SLOTS]; noticeUntil = new float[EnemyMath.SLOTS];
-            fxFlash = new float[nb]; fxGlow = new float[nb];
+            fxFlash = new float[nb]; fxGlow = new float[nb]; reactAt = new float[EnemyMath.SLOTS]; moving = new bool[EnemyMath.SLOTS];
             mpb = new MaterialPropertyBlock();
             for (int i = 0; i < EnemyMath.SLOTS; i++) curClip[i] = -1;
             downedId = new int[16]; downedAt = new float[16];
@@ -139,6 +142,12 @@ namespace BlockWorld
         public override void OnDeserialization()
         {
             if (world == null || syncedSeed != world.currentSeed || view == null) return;
+            if (primedSeed != syncedSeed)
+            {
+                // その回の最初の同期：もう倒れている・減っている物は「今起きた」ことにしない（倒れた敵はすぐ消える）
+                primedSeed = syncedSeed;
+                for (int i = 0; i < EnemyMath.SLOTS; i++) { lastState[i] = -1; lastHp[i] = -1; }
+            }
             for (int i = 0; i < EnemyMath.SLOTS; i++)
             {
                 // 持ち主の種類と、こちらで出しているモデルがちがえば出し直す
@@ -204,7 +213,7 @@ namespace BlockWorld
         {
             if (curClip == null) return;
             curClip[i] = -1; oneShotUntil[i] = 0f; hitstopUntil[i] = 0f; flashUntil[i] = 0f; hideAt[i] = 0f;
-            lastState[i] = -1; lastHp[i] = -1; if (stunUntil != null) { stunUntil[i] = 0f; noticeUntil[i] = 0f; }
+            lastState[i] = -1; lastHp[i] = -1; reactAt[i] = -10f; moving[i] = false; if (stunUntil != null) { stunUntil[i] = 0f; noticeUntil[i] = 0f; }
         }
 
         Animator AnimOf(int i) { int v = view[i]; return v >= 0 && animators != null && v < animators.Length ? animators[v] : null; }
@@ -226,6 +235,8 @@ namespace BlockWorld
         /// <summary>叩かれたときの手ごたえ：白く光る・一瞬止まる・のけぞる。</summary>
         void HitReact(int i, bool stop)
         {
+            if (!stop && Time.time - reactAt[i] < 0.4f) return;   // 自分で叩いた分は、もう手元で反応している
+            if (stop) reactAt[i] = Time.time;
             flashUntil[i] = Time.time + 0.14f;
             if (stop) hitstopUntil[i] = Time.time + 0.07f;
             int t = TypeOf(info[i]);
@@ -247,6 +258,7 @@ namespace BlockWorld
                 {
                     if (st == EnemyMath.S_DEAD && lastState[i] >= 0)
                     {
+                        Animator ad = AnimOf(i); if (ad != null) ad.speed = 1f;   // 一瞬の止まりの最中でも倒れる動きは流す
                         float dl = ClipLen(t, EnemyMath.A_DEATH);
                         PlayOneShot(i, EnemyMath.A_DEATH); oneShotUntil[i] = now + 999f;
                         hideAt[i] = now + (dl > 0f ? dl + 0.8f : 0.2f);
@@ -258,19 +270,24 @@ namespace BlockWorld
                 }
                 if (st == EnemyMath.S_DEAD)
                 {
-                    if (hideAt[i] > 0f && now >= hideAt[i] && tr.gameObject.activeSelf) tr.gameObject.SetActive(false);
+                    ApplyFx(v, Mathf.Clamp01((flashUntil[i] - now) / 0.14f), 0f);   // 溜めの赤は消す（白は最後の一撃の分だけ）
+                    if (hideAt[i] > 0f && now >= hideAt[i] && tr.gameObject.activeSelf) { ApplyFx(v, 0f, 0f); tr.gameObject.SetActive(false); }
                     continue;
                 }
                 // 体力が減った（だれかが叩いた）：手ごたえ
                 if (lastHp[i] >= 0 && hp < lastHp[i] && t != EnemyMath.NUSHI) HitReact(i, false);
                 lastHp[i] = hp;
-                Vector3 before = shown[i];
                 shown[i] = Vector3.Lerp(shown[i], pos[i], k);
                 shownYaw[i] = Mathf.LerpAngle(shownYaw[i], yaw[i], k);
                 tr.localPosition = shown[i];
                 tr.localRotation = Quaternion.Euler(0f, shownYaw[i], 0f);
-                Vector3 mv = shown[i] - before; mv.y = 0f;
-                float speed = mv.magnitude / Mathf.Max(Time.deltaTime, 0.001f);
+                // 速さ：同期の位置との差で「動いているか」を決め（入る 0.15・出る 0.05 ブロック）、動いている間は状態の決まった速さ
+                Vector3 gap = pos[i] - shown[i]; gap.y = 0f;
+                float g = gap.magnitude;
+                if (moving[i] ? g < 0.05f : g > 0.15f) moving[i] = !moving[i];
+                float speed = !moving[i] ? 0f
+                    : t == EnemyMath.NUSHI ? (st == EnemyMath.S_CHASE ? EnemyMath.NushiChaseSpeed(Rank(), run != null && run.FastNushi()) : EnemyMath.NushiWanderSpeed())
+                    : (st == EnemyMath.S_CHASE ? EnemyMath.ChaseSpeed(t) : EnemyMath.WanderSpeed(t));
                 // 動きの切り替え（1 回だけのクリップの間はそのまま）
                 Animator an = AnimOf(i);
                 if (an != null && tr.gameObject.activeInHierarchy)
@@ -338,6 +355,7 @@ namespace BlockWorld
                     continue;
                 }
                 if (!inMine || run.IsDowned() || st != EnemyMath.S_CHASE || cd[i] > 0f) continue;
+                if (t == EnemyMath.NUSHI && (Time.time < staggerUntil || (curClip[i] == EnemyMath.A_NOTICE && Time.time < oneShotUntil[i]))) continue;   // ひるみ・吼えている間は構えない
                 if (d < EnemyMath.AttackStartRange(t) && dy < 2.2f)
                 {
                     windup[i] = EnemyMath.WindupSeconds(t);
@@ -428,6 +446,7 @@ namespace BlockWorld
         {
             Ensure();
             if (staggerUntil < Time.time + seconds) staggerUntil = Time.time + seconds;
+            cd[0] = Mathf.Max(cd[0], seconds);
             if (info != null && info[0] >= 0 && TypeOf(info[0]) == EnemyMath.NUSHI) { PlayOneShot(0, EnemyMath.A_STAGGER); windup[0] = 0f; }   // ひるむと一撃も取り消す
         }
 
