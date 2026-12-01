@@ -187,7 +187,7 @@ namespace BlockWorld.EditorTools
         }
 
         /// <summary>UdonSharp のプログラムアセットを用意し、最新にコンパイルする。進めてよければ true。</summary>
-        static bool EnsurePrograms()
+        public static bool EnsurePrograms()
         {
             var have = new HashSet<MonoScript>();
             foreach (string g in AssetDatabase.FindAssets("t:UdonSharpProgramAsset"))

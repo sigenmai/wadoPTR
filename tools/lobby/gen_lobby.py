@@ -27,6 +27,7 @@ class World:
         self.a = np.zeros((X, Y, Z), np.uint8)
         self.lights = []      # (x, y, z, r, g, b, range, intensity)
         self.props = []       # [モデル名, x, y, z, 向き 0..3]（tools/props/models.py の専用モデル）
+        self.train = None
         self.spots = []       # 主役に当てるスポットの光 [x, y, z, 狙う x, y, z, r, g, b, 強さ, 角度（度）, 届く距離]
         self.labels = []
 
@@ -345,8 +346,8 @@ def middle_level(w):
     for x in range(38, 46): w.set(x, F1, AZ0 + 4, 'fence_x')
     for z in range(AZ0, AZ0 + 5): w.set(37, F1, z, 'fence_z'); w.set(46, F1, z, 'fence_z')
     w.set(38, F1 + 1, AZ0 + 4, 'lantern'); w.set(45, F1 + 1, AZ0 + 4, 'lantern')
-    for y in range(F1 - 2, F0 - 1, -1):         # 見張り台を支える柱
-        for x in (38, 45): w.set(x, y, AZ0 + 4, 'log_dark')
+    # 見張り台は中の段の床から張り出す（下に柱を立てない。真下が出動トロッコの乗り場なので）
+    for x in (38, 45): w.set(x, F1 - 3, AZ0 + 3, 'log_dark'); w.set(x, F1 - 3, AZ0 + 2, 'log_dark')   # 床下の腕木
     w.light(41.5, F1 + 2, AZ0 + 3, WARM, 9, 1.1)
     # 番人の石像（奥の回廊、門の両わき）と奥の門
     for x in range(38, 45):
@@ -460,11 +461,36 @@ def place_props(w):
     w.prop('crate_stack', 19.4, F0, 45.2, 3); w.prop('stool', 17.4, F0, 40.2)
     w.prop('lamp_post', 21, F0, 37, 3, light=[(0, 2.4, -0.5, WARM, 9, 1.2)])
     w.prop('gate_sign', 41, F0 + 7.6, 7.15, 2, light=[(-2.9, -0.1, 0.2, WARM, 6, 0.8), (2.9, -0.1, 0.2, WARM, 6, 0.8)])
-    w.prop('departure_console', 49.8, F0, 9.5, 2, light=[(0, 1.3, 0, PURPLE, 5, 0.6)]); w.key(49.8, F0, 9.5, 2, inten=0.9)
-    w.prop('minecart_copper', 39.5, F0, 9.5, 0); w.prop('minecart_gold', 43.5, F0, 12.5, 0)
+    departure(w)
     w.prop('lamp_post', 34.5, F0, 9.5, 2, light=[(-0.5, 2.4, 0, WARM, 9, 1.2)])
-    w.prop('crate_stack', 33.5, F0, 13.5); w.prop('barrel', 52.5, F0, 13.5); w.prop('sack_pile', 35.5, F0, 15.5)
+    w.prop('crate_stack', 33.5, F0, 13.5); w.prop('barrel', 47.5, F0, 13.5); w.prop('sack_pile', 35.5, F0, 15.5)
+    w.prop('minecart_gold', 43.5, F0, 24.5, 0)
     w.prop('training_dummy', 3.5, F0, 25, 3)
+
+
+# 出動トロッコ（データの座標。トロッコは 1 本目のレール x = 39 の上、前 = -Z の坑道へ）
+TRAIN_X, TRAIN_Z = 39.5, 14.5
+TRAIN_PATH = [(TRAIN_X, F0, TRAIN_Z), (TRAIN_X, F0, 1.0), (TRAIN_X, F0, -28.0)]
+
+
+def departure(w):
+    """みんなで乗る出動トロッコの乗り場：トロッコ・ホーム（2 本のレールの間）・遮断の棒・信号・ランクの台・坑道の続き。"""
+    w.prop('mine_train', TRAIN_X, F0, TRAIN_Z, 0, light=[(0, 1.7, -3.2, (1.0, 0.85, 0.6), 7, 0.8), (0, 1.0, 2.9, (1.0, 0.3, 0.3), 3, 0.4)])
+    w.prop('boarding_platform', 41.5, F0, 14.5, 2, light=[(0, 3.0, -1.5, WARM, 7, 0.9), (0, 3.0, 1.25, WARM, 7, 0.9)])
+    w.key(40.5, F0, 14.5, 2, inten=1.0, dist=5.5, height=3.6, aim_y=1.0, side=0)
+    w.prop('gate_post', 40.7, F0, 19.4, 0); w.prop('gate_arm_up', 40.7, F0 + 1.15, 19.4, 0)
+    w.prop('signal_post', 37.8, F0, 8.4, 2)
+    w.prop('signal_lamp_red', 37.8, F0 + 47 / 16, 8.4 + 4.5 / 16, 2, light=[(0, 0.15, 0.2, (1.0, 0.25, 0.2), 4, 0.6)])
+    w.prop('rank_selector', 41.5, F0 + 10 / 16, 12.2, 2, light=[(0, 0.9, 0, PURPLE, 4, 0.5)])
+    for k in range(15):                                         # 坑道の続き（拠点の外、-Z へ）
+        w.prop('ride_tunnel', 41.0, F0, -1.0 - k * 2.0, 0)
+    w.train = {'pos': [TRAIN_X, F0, TRAIN_Z], 'path': [list(p) for p in TRAIN_PATH],
+               # 席（トロッコのローカル、ブロック単位）：先頭車 2 席・後ろの車 2 席、座面の高さ
+               'seats': [[-0.34, 0.85, -1.62], [0.34, 0.85, -1.62], [-0.34, 0.85, 0.9], [0.34, 0.85, 0.9]],
+               'lever': [0.56, 1.5, -2.5], 'crystal': [-0.78, 2.2, -2.8],
+               'gate': [40.7, F0 + 1.15, 19.4], 'signal': [37.8, F0, 8.4],
+               'lamps': [[37.8, F0 + 47 / 16, 8.4 + 4.5 / 16], [37.8, F0 + 39 / 16, 8.4 + 4.5 / 16], [37.8, F0 + 31 / 16, 8.4 + 4.5 / 16]],
+               'selector': [41.5, F0 + 10 / 16, 12.2], 'board': [41.5, F0 + 2.9, 14.5]}
 
 
 def build():
@@ -497,8 +523,10 @@ LOCATIONS = [
     ('07_mid_statues', '中の段：番人の石像', (41.5, F1 + 3.4, 40.5), (41.5, F1 + 3.8, 54)),
     ('08_mid_campfire', '中の段：たき火のたまり場', (20.2, F1 + 1.8, 48.6), (17.5, F1 + 0.5, 52.4)),
     ('09_bottom_smith', '下の段：鍛冶屋', (19.2, F0 + 1.9, 39.6), (12, F0 + 1.5, 38)),
-    ('10_bottom_gate', '下の段：出動口', (42.4, F0 + 2.0, 20.5), (43.5, F0 + 3.4, 7)),
+    ('10_bottom_gate', '下の段：出動口', (36.2, F0 + 2.3, 22.0), (41.0, F0 + 3.0, 5)),
     ('11_mid_lookout', '中の段：見張り台から鍛冶場を見下ろす', (41.5, F1 + 2.4, AZ0 + 4.7), (41.5, F0, 34)),
+    ('12_departure', '下の段：出動トロッコの乗り場', (34.6, F0 + 2.6, 21.5), (40.2, F0 + 0.8, 13.8)),
+    ('13_ride', '出動トロッコの席から（坑道へ）', (39.3, F0 + 1.95, 12.55), (39.5, F0 + 1.2, 0)),
 ]
 
 
@@ -514,7 +542,7 @@ def export(w, path):
     data = {
         'size': [X, Y, Z], 'floors': [F0, F1, F2], 'names': w.names,
         'blocks': {k: v for k, v in BLOCKS.items()},
-        'rle': rle, 'lights': w.lights, 'props': w.props, 'spots': w.spots,
+        'rle': rle, 'lights': w.lights, 'props': w.props, 'spots': w.spots, 'train': w.train,
         'spawn': [41.5, F0, 30.5],
         'locations': [{'name': a, 'title': b, 'eye': list(c), 'look': list(d)} for a, b, c, d in LOCATIONS],
     }

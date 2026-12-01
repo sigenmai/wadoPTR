@@ -5,6 +5,8 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UdonSharp;
+using UdonSharpEditor;
 using VRC.SDK3.Components;
 
 namespace BlockWorld.EditorTools
@@ -37,9 +39,11 @@ namespace BlockWorld.EditorTools
         [Serializable] public class LSpot { public float[] pos; public float[] target; public float[] color; public float intensity, angle, range; }
         [Serializable] public class LPropModel { public string name, texture, emission; public float[] v, n, uv; public int[] t; }
         [Serializable] public class LPropInstance { public string model; public float[] pos; public int rot; }
+        [Serializable] public class LTrain { public float[] pos, path, seats, lever, crystal, gate, lamps, selector, board; }
         [Serializable]
         public class LData
         {
+            public LTrain train;
             public LPropModel[] propModels; public LPropInstance[] propInstances;
             public int sizeX, sizeY, sizeZ, atlasCols;
             public LBlock[] blocks; public LBox[] boxes; public int[] rle; public LLight[] lights; public LSpot[] spots; public float[] spawn;
@@ -72,6 +76,7 @@ namespace BlockWorld.EditorTools
         public static void Build()
         {
             if (!File.Exists(DATA)) { EditorUtility.DisplayDialog("BlockWorld", DATA + " がありません。", "OK"); return; }
+            if (!PerfTestBuilder.EnsurePrograms()) return;   // 出動トロッコの UdonSharp（DepartureTrain など）
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             LData d = JsonUtility.FromJson<LData>(File.ReadAllText(DATA));
 
@@ -324,6 +329,8 @@ namespace BlockWorld.EditorTools
             int idx = 0;
             foreach (var pi in d.propInstances)
             {
+                // 出動トロッコで動かす物は SetupTrain が作る
+                if (d.train != null && (pi.model == "mine_train" || pi.model == "gate_arm_up" || pi.model == "signal_lamp_red")) continue;
                 Mesh mesh; if (!meshes.TryGetValue(pi.model, out mesh)) continue;
                 var go = new GameObject(pi.model + "_" + (idx++));
                 go.transform.SetParent(parent.transform, false);
@@ -336,6 +343,113 @@ namespace BlockWorld.EditorTools
                 if (!flat) go.AddComponent<MeshCollider>().sharedMesh = mesh;   // 床に敷く物・吊る物は当たらない
                 GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.ContributeGI | StaticEditorFlags.BatchingStatic);
             }
+            SetupTrain(d, root, meshes, mats);
+        }
+
+        /// <summary>
+        /// みんなで乗る出動トロッコを組み立てる（動くので静的にしない）：トロッコ本体・4 つの席（VRCStation ＋ TrainSeat）・
+        /// 隊長のレバー・ランクの台の 5 つの結晶・遮断の棒・信号の 3 色・走る道の点・行き先の表示・DepartureTrain。
+        /// 全部、拠点の根（z を −1 倍）の下のローカル座標＝配置データの座標で置く。
+        /// </summary>
+        static void SetupTrain(LData d, Transform root, Dictionary<string, Mesh> meshes, Dictionary<string, Material> mats)
+        {
+            var t = d.train; if (t == null) return;
+            var holder = new GameObject("DepartureTrain");
+            holder.transform.SetParent(root, false);
+            var dep = UdonSharpUndo.AddComponent<DepartureTrain>(holder);
+
+            GameObject MeshObj(string model, string name, Transform parent, Vector3 lp, Quaternion lr)
+            {
+                var go = new GameObject(name);
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = lp; go.transform.localRotation = lr;
+                Mesh m; Material mt;
+                if (meshes.TryGetValue(model, out m) && mats.TryGetValue(model, out mt))
+                {
+                    go.AddComponent<MeshFilter>().sharedMesh = m;
+                    go.AddComponent<MeshRenderer>().sharedMaterial = mt;
+                }
+                return go;
+            }
+
+            // トロッコ本体
+            var train = MeshObj("mine_train", "Train", holder.transform, new Vector3(t.pos[0], t.pos[1], t.pos[2]), Quaternion.identity);
+            dep.train = train.transform;
+            // 席
+            for (int i = 0; i < 4; i++)
+            {
+                var seat = new GameObject("Seat_" + i);
+                seat.transform.SetParent(train.transform, false);
+                seat.transform.localPosition = new Vector3(t.seats[i * 3], t.seats[i * 3 + 1], t.seats[i * 3 + 2]);
+                var col = seat.AddComponent<BoxCollider>(); col.size = new Vector3(0.6f, 0.6f, 0.6f); col.center = new Vector3(0f, 0.3f, 0f);
+                var st = seat.AddComponent<VRC.SDK3.Components.VRCStation>();
+                st.PlayerMobility = VRC.SDKBase.VRCStation.Mobility.Immobilize;
+                st.seated = true;
+                st.stationEnterPlayerLocation = seat.transform;
+                var exit = new GameObject("Exit_" + i);
+                exit.transform.SetParent(holder.transform, false);
+                exit.transform.localPosition = new Vector3(t.pos[0] + 2.0f, t.pos[1] + 0.65f, t.seats[i * 3 + 2] + t.pos[2]);   // ホームの上へ降りる
+                st.stationExitPlayerLocation = exit.transform;
+                var ts = UdonSharpUndo.AddComponent<TrainSeat>(seat);
+                ts.train = dep; ts.seatIndex = i; ts.station = st;
+                UdonSharpEditorUtility.CopyProxyToUdon(ts);
+                var ub = UdonSharpEditorUtility.GetBackingUdonBehaviour(ts); if (ub != null) ub.interactText = "トロッコに乗る";
+            }
+            // 隊長のレバー
+            var lever = new GameObject("Lever");
+            lever.transform.SetParent(train.transform, false);
+            lever.transform.localPosition = new Vector3(t.lever[0], t.lever[1], t.lever[2]);
+            lever.AddComponent<BoxCollider>().size = new Vector3(0.35f, 0.5f, 0.35f);
+            var tl = UdonSharpUndo.AddComponent<TrainLever>(lever); tl.train = dep; tl.rankValue = 0;
+            UdonSharpEditorUtility.CopyProxyToUdon(tl);
+            var lub = UdonSharpEditorUtility.GetBackingUdonBehaviour(tl); if (lub != null) lub.interactText = "出発のレバーを引く（隊長）";
+            dep.rankCrystal = null;
+            // ランクの台の結晶（台は rot 2 で置いているので、ローカルの x は反対向き）
+            for (int r = 1; r <= 5; r++)
+            {
+                var g = new GameObject("Rank_" + r);
+                g.transform.SetParent(holder.transform, false);
+                float lx = (-12 + (r - 1) * 6) / 16f;
+                g.transform.localPosition = new Vector3(t.selector[0] - lx, t.selector[1] + (14 + r) / 16f, t.selector[2]);
+                g.AddComponent<BoxCollider>().size = new Vector3(0.3f, 0.4f, 0.3f);
+                var rl = UdonSharpUndo.AddComponent<TrainLever>(g); rl.train = dep; rl.rankValue = r;
+                UdonSharpEditorUtility.CopyProxyToUdon(rl);
+                var rub = UdonSharpEditorUtility.GetBackingUdonBehaviour(rl); if (rub != null) rub.interactText = "出動ランク ★" + r;
+            }
+            // 遮断の棒（上がった向きで置き、DepartureTrain が下ろす）
+            var arm = MeshObj("gate_arm", "GateArm", holder.transform, new Vector3(t.gate[0], t.gate[1], t.gate[2]), Quaternion.Euler(0f, 0f, 80f));
+            dep.gateArms = new[] { arm.transform };
+            // 信号（赤・黄・緑）
+            string[] lampModels = { "signal_lamp_red", "signal_lamp_yellow", "signal_lamp_green" };
+            var lamps = new GameObject[3];
+            for (int i = 0; i < 3; i++)
+                lamps[i] = MeshObj(lampModels[i], "Signal_" + i, holder.transform, new Vector3(t.lamps[i * 3], t.lamps[i * 3 + 1], t.lamps[i * 3 + 2]), Quaternion.Euler(0f, 180f, 0f));
+            dep.signalLamps = lamps;
+            // 走る道
+            int np = t.path.Length / 3;
+            var pts = new Transform[np];
+            for (int i = 0; i < np; i++)
+            {
+                var g = new GameObject("Path_" + i);
+                g.transform.SetParent(holder.transform, false);
+                g.transform.localPosition = new Vector3(t.path[i * 3], t.path[i * 3 + 1], t.path[i * 3 + 2]);
+                pts[i] = g.transform;
+            }
+            dep.pathPoints = pts;
+            dep.arrival = pts[np - 1];   // 仮：坑道の奥（鉱山のシーンとつなぐまで）
+            // 行き先の表示（根が z を −1 倍にしているので、表示は z を −1 倍し直して文字が裏返らないように）
+            var board = new GameObject("Board");
+            board.transform.SetParent(holder.transform, false);
+            board.transform.localPosition = new Vector3(t.board[0], t.board[1], t.board[2]);
+            board.transform.localScale = new Vector3(1f, 1f, -1f);
+            var tmp = board.AddComponent<TMPro.TextMeshPro>();
+            var font = HorseRace.EditorTools.GenUtil.Font(); if (font != null) tmp.font = font;
+            tmp.fontSize = 1.2f; tmp.alignment = TMPro.TextAlignmentOptions.Center;
+            tmp.rectTransform.sizeDelta = new Vector2(3f, 1.2f);
+            tmp.text = "出動トロッコ";
+            dep.board = tmp;
+            UdonSharpEditorUtility.CopyProxyToUdon(dep);
+            EditorUtility.SetDirty(dep);
         }
 
         static void Lights(LData d, Transform root)

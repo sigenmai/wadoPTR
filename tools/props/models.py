@@ -993,3 +993,218 @@ MODELS.update({
     'rug_green': lambda: rug('#2f6a3a', '#e0c070'), 'stool': stool, 'potion_crate': potion_crate, 'sack_pile': sack_pile,
     'tool_rack': tool_rack,
 })
+
+
+# ---------------------------------------------------------------------------
+# みんなで乗る出動トロッコ（2 両・4 人乗り）と乗り場
+# ---------------------------------------------------------------------------
+BRASS = metal('#c89a2a', rivets=False)
+CUSHION = cloth('#9a2a30')
+
+
+def hazard_paint():
+    """ホームのふちの黄色と黒の縞（安全の帯）。"""
+    import numpy as np
+    def f(w, h, rng, face):
+        img = np.zeros((h, w, 4)); img[..., 3] = 255
+        for y in range(h):
+            for x in range(w):
+                img[y, x, :3] = hx('#e8b82a') if ((x + y) // 3) % 2 == 0 else hx('#2a2420')
+        return img, None
+    return f
+
+
+def wheel(p, x, z, out):
+    """車輪：円盤・ハブ（金）・軸受け。out は外側の向き（−1 左、1 右）。"""
+    x0, x1 = (x - 2, x) if out < 0 else (x, x + 2)
+    hx0, hx1 = (x - 3, x - 2) if out < 0 else (x + 2, x + 3)
+    return [P(p, (x0, 0, z - 4), (x1, 8, z + 4), IRON_D),
+            P(p + '_rim', (x0, 1, z - 5), (x1, 7, z + 5), IRON_D),
+            P(p + '_hub', (hx0, 3, z - 1), (hx1, 5, z + 1), BRASS)]
+
+
+def car_body(p, z0, z1, front_h=16, back_h=16):
+    """車体：台車・床・側板（鉄の帯が 1px 張り出す）・前後の板・上の縁の金の帯。"""
+    parts = [P(p + 'chassis', (-13, 4, z0), (13, 8, z1), IRON_D, ao={'bottom': 2}),
+             P(p + 'floor', (-12, 8, z0 + 2), (12, 10, z1 - 2), wood('#6a4428')),
+             P(p + 'sideL', (-14, 8, z0), (-12, 20, z1), {'*': wood('#7a4c2a'), 'west': wood('#7a4c2a')}),
+             P(p + 'sideR', (12, 8, z0), (14, 20, z1), {'*': wood('#7a4c2a'), 'east': wood('#7a4c2a')}),
+             P(p + 'trimL', (-15, 20, z0), (-12, 22, z1), BRASS), P(p + 'trimR', (12, 20, z0), (15, 22, z1), BRASS),
+             P(p + 'front', (-12, 8, z0), (12, 8 + front_h, z0 + 2), wood('#7a4c2a', along='h')),
+             P(p + 'back', (-12, 8, z1 - 2), (12, 8 + back_h, z1), wood('#7a4c2a', along='h'))]
+    for k, zz in enumerate(range(z0 + 4, z1 - 2, 12)):
+        parts += [P(p + 'bandL%d' % k, (-15, 8, zz), (-14, 20, zz + 2), IRON), P(p + 'bandR%d' % k, (14, 8, zz), (15, 20, zz + 2), IRON)]
+    parts += wheel(p + 'wFL', -14, z0 + 7, -1) + wheel(p + 'wFR', 14, z0 + 7, 1) + wheel(p + 'wBL', -14, z1 - 7, -1) + wheel(p + 'wBR', 14, z1 - 7, 1)
+    return parts
+
+
+def bench(p, z_front, z_back):
+    """2 人がけの長椅子：座面（赤い座布団）・背もたれ（木の枠に座布団）・ひじかけ。"""
+    return [P(p + 'seat', (-11, 10, z_front), (11, 13, z_back), {'*': wood('#5a3a24'), 'up': CUSHION}),
+            P(p + 'cush', (-10, 13, z_front + 1), (10, 14, z_back - 1), CUSHION),
+            P(p + 'backrest', (-11, 13, z_back), (11, 26, z_back + 2), {'*': wood('#5a3a24'), 'north': compose(wood('#5a3a24'), cushion_paint())}),
+            P(p + 'backtop', (-12, 26, z_back - 1), (12, 28, z_back + 3), BRASS),
+            P(p + 'armL', (-12, 13, z_front), (-10, 18, z_back), wood('#5a3a24')), P(p + 'armR', (10, 13, z_front), (12, 18, z_back), wood('#5a3a24'))]
+
+
+def cushion_paint():
+    import numpy as np
+    def f(w, h, rng, face):
+        from kit import shade
+        img = np.zeros((h, w, 4)); c = hx('#9a2a30')
+        img[2:h - 2, 2:w - 2, :3] = c; img[2:h - 2, 2:w - 2, 3] = 255
+        img[2, 2:w - 2, :3] = shade(c, 1.2); img[h - 3, 2:w - 2, :3] = shade(c, 0.7)
+        for x in range(4, w - 3, 5): img[h // 2, x, :3] = hx('#e8c04a')   # ボタン
+        return img, None
+    return f
+
+
+def mine_train():
+    """出動トロッコ：先頭車（前照灯・鐘・排障器・ランクの結晶・隊長のレバー）＋ 後ろの車（荷台・旗・尾灯）。前 = -Z。"""
+    parts = car_body('A', -46, -4, front_h=14, back_h=8) + car_body('B', 4, 46, front_h=8, back_h=10)
+    # ---- 先頭車の前 ----
+    parts += [P('cow1', (-13, 0, -52), (13, 3, -46), IRON_D), P('cow2', (-11, 3, -50), (11, 6, -46), IRON_D),
+              P('cow3', (-8, 6, -48), (8, 8, -46), IRON), P('buffer', (-14, 8, -48), (14, 12, -46), {'*': IRON_D, 'north': hazard_paint()}),
+              # 前照灯は前の板の下に（座った人の目の高さより低くして、前が見えるように）
+              P('lamp_house', (-6, 12, -51), (6, 21, -46), IRON_D), P('lamp_hood', (-7, 20, -53), (7, 22, -46), BRASS),
+              P('lamp_lens', (-4, 13, -52), (4, 19, -51), glow('#ffe0a0', '#ffffff', core_size=0.6), outline=False),
+              P('plate', (-10, 22, -47), (10, 27, -46), {'*': BRASS, 'north': icon_face('minecart', bg=metal('#5a3a24', rivets=False), frame='#c89a2a')}),
+              # ランクの結晶は左前の角の柱の上（低く、横に寄せる）
+              P('crystal_post', (-14, 20, -46), (-11, 30, -43), BRASS), P('crystal_base', (-15, 30, -47), (-10, 32, -42), IRON_D),
+              P('crystal', (-14, 32, -46), (-11, 39, -43), glow('#b44af0', '#ffd8ff', core_size=0.4), outline=False),
+              # 鐘は右の外側に張り出した腕から吊る
+              P('bell_post', (12, 20, -38), (14, 40, -36), BRASS), P('bell_arm', (12, 38, -38), (22, 40, -36), BRASS),
+              P('bell', (16, 29, -40), (22, 36, -34), metal('#e0b030', rivets=False)),
+              P('bell_lip', (15, 29, -41), (23, 30, -33), metal('#e0b030', rivets=False)), P('clapper', (18, 27, -38), (20, 29, -36), IRON_D),
+              # 隊長のレバー（前の右）
+              P('lever_base', (6, 10, -42), (12, 14, -36), IRON_D), P('lever_gate', (7, 14, -41), (11, 15, -37), IRON),
+              P('lever', (8, 14, -40), (10, 26, -38), IRON, rot=('x', -22.5, (9, 14, -39))),
+              P('lever_knob', (7, 25, -44), (11, 29, -40), metal('#c8343a', rivets=False)),
+              # 計器（光る針）
+              P('gauge', (-12, 14, -44), (-6, 20, -42), {'*': BRASS, 'south': glow('#9ae0a0', '#ffffff', core_size=0.3)})]
+    parts += bench('A_', -30, -22)
+    parts += [P('A_rail', (-15, 26, -38), (-13, 28, -10), BRASS), P('A_railR', (13, 26, -38), (15, 28, -10), BRASS)]
+    for i, zz in enumerate((-38, -12)):
+        parts += [P('A_postL%d' % i, (-15, 20, zz), (-13, 28, zz + 2), BRASS), P('A_postR%d' % i, (13, 20, zz), (15, 28, zz + 2), BRASS)]
+    parts += [P('A_crate', (-10, 10, -18), (-2, 16, -8), compose(OAK, frame_paint('#5a3a24'))),
+              P('A_pole', (11, 20, -8), (13, 40, -6), IRON_D)] + lantern('A_lan', 12, 40, -7, s=5)
+    # ---- つなぎ ----
+    parts += [P('coupler', (-2, 5, -4), (2, 8, 4), IRON_D), P('coupler_pin', (-1, 8, -1), (1, 10, 1), BRASS)]
+    # ---- 後ろの車 ----
+    parts += bench('B_', 10, 18)
+    parts += [P('B_rail', (-15, 26, 8), (-13, 28, 22), BRASS), P('B_railR', (13, 26, 8), (15, 28, 22), BRASS)]
+    parts += crate('B_crate1', -6, 30, 10, y=10) + crate('B_crate2', 5, 32, 8, y=10) + sack('B_sack', -7, 38, y=10, s=7)
+    parts += [P('B_pack', (2, 10, 37), (10, 22, 43), {'*': LEATHER, 'up': LEATHER_D}), P('B_packflap', (1, 18, 36), (11, 23, 44), LEATHER_D),
+              P('B_rope', (-12, 20, 28), (12, 21, 29), solid('#b89a6a')),
+              P('B_flagpole', (11, 20, 42), (13, 60, 44), DARK_V),
+              P('B_flag', (-7, 46, 42), (11, 58, 43), {'*': cloth('#e06a1e', 'trim'), 'north': compose(cloth('#e06a1e', 'trim'), icon_face('pickaxe')),
+                                                         'south': compose(cloth('#e06a1e', 'trim'), icon_face('pickaxe'))}),
+              P('B_taillamp', (-3, 12, 46), (3, 17, 47), glow('#e83a3a', '#ffb0a0', core_size=0.5), outline=False)]
+    return parts
+
+
+def boarding_platform():
+    """乗り場（トロッコの左に沿う板張りのホーム）：安全の縞・階段・手すり・屋根（日よけ）・吊りランタン・行き先の板・長椅子・荷物。
+    ローカル：+X がレールの側、Z に沿って 6 ブロック。"""
+    parts = [P('deck', (-16, 6, -48), (16, 10, 48), wood('#7a5030', along='v'), ao={'bottom': 2}),
+             P('edge', (14, 9, -48), (16, 10, 48), hazard_paint())]
+    for i, zz in enumerate(range(-44, 48, 16)):
+        parts += [P('legA%d' % i, (-14, 0, zz), (-11, 6, zz + 3), DARK_V), P('legB%d' % i, (11, 0, zz), (14, 6, zz + 3), DARK_V)]
+    for i in range(3):   # 階段（-Z の端）
+        parts.append(P('step%d' % i, (-12, 0, -60 + i * 4), (8, 3 + i * 3, -48), wood('#7a5030')))
+    for i, zz in enumerate(range(-46, 48, 12)):   # 後ろの手すり
+        parts.append(P('rpost%d' % i, (-16, 10, zz), (-14, 22, zz + 2), DARK_V))
+    parts += [P('rtop', (-17, 22, -46), (-13, 24, 46), DARK), P('rmid', (-16, 15, -46), (-15, 16, 46), DARK)]
+    # 屋根：4 本の柱・梁・縞の日よけ・瓦
+    for i, (xx, zz) in enumerate(((-15, -40), (-15, 36), (11, -40), (11, 36))):
+        parts.append(P('cpost%d' % i, (xx, 10, zz), (xx + 4, 58, zz + 4), log_wood()))
+    parts += [P('cbeam', (-18, 58, -44), (18, 61, 44), DARK),
+              P('croof', (-20, 61, -46), (20, 64, 46), {'*': tiles('#5a3a6a'), 'up': tiles('#5a3a6a')}),
+              P('cawnL', (-20, 55, -46), (-17, 61, 46), stripes('#e06a1e')), P('cawnR', (17, 55, -46), (20, 61, 46), stripes('#e06a1e'))]
+    for k, zz in enumerate(range(-44, 46, 8)):
+        parts.append(P('scal%d' % k, (17, 52, zz + 2), (20, 55, zz + 6), stripes('#e06a1e')))
+    parts += lantern('lan1', 0, 48, -24, s=6) + lantern('lan2', 0, 48, 20, s=6)
+    parts += [P('lan1_ch', (0, 54, -24), (1, 58, -23), IRON_D), P('lan2_ch', (0, 54, 20), (1, 58, 21), IRON_D)]
+    # 行き先の板（屋根から吊る）：トロッコのアイコンと★
+    parts += [P('dboard', (-12, 40, -2), (12, 52, 0), {'*': DARK, 'north': compose(wood('#3a2416'), icon_face('minecart')),
+                                                        'south': compose(wood('#3a2416'), icon_face('minecart'))}),
+              P('dboard_ch1', (-10, 52, -1), (-9, 58, 0), IRON_D), P('dboard_ch2', (9, 52, -1), (10, 58, 0), IRON_D)]
+    # 長椅子と荷物（待つ人の場所）
+    parts += [P('bseat', (-14, 10, 24), (-4, 15, 40), wood('#6a4428')), P('bback', (-15, 15, 24), (-13, 22, 40), wood('#6a4428'))]
+    parts += sack('bag1', -8, 18, y=10, s=7) + crate('box1', -9, -30, 9, y=10) + mug('m1', -7, 15, 30)
+    parts += [P('pack', (-12, 10, 6), (-4, 22, 12), {'*': LEATHER, 'up': LEATHER_D}), P('packflap', (-13, 18, 5), (-3, 23, 13), LEATHER_D)]
+    # 時刻表の貼り紙（後ろの手すりに）
+    parts += [P('poster', (-14, 16, -20), (-13, 22, -10), {'*': paper(False), 'east': compose(paper(False), icon_face('scroll'))}, outline=False)]
+    return parts
+
+
+def gate_arm():
+    """ホームの入口の遮断の棒（赤白の縞）。蝶番が原点、+X へ伸びる。動かすので別のモデル。"""
+    return [P('arm', (0, -1, -1), (40, 1, 1), stripes('#c8343a', width=6)), P('arm_tip', (38, -2, -2), (42, 2, 2), metal('#e8e0d0', rivets=False)),
+            P('hinge', (-2, -2, -2), (2, 2, 2), BRASS)]
+
+
+def gate_post():
+    return [P('post', (-3, 0, -3), (3, 18, 3), {'*': IRON_D, 'north': hazard_paint()}), P('cap', (-4, 18, -4), (4, 20, 4), BRASS),
+            P('foot', (-5, 0, -5), (5, 2, 5), STONE_D)]
+
+
+def signal_post():
+    """出発の信号：柱・3 つのランプの箱（消えたレンズ）・ひさし。点いたランプは signal_lamp_* を重ねて切り替える。"""
+    parts = [P('pole', (-1, 0, -1), (1, 52, 1), IRON_D), P('foot', (-4, 0, -4), (4, 3, 4), STONE_D),
+             P('box', (-4, 30, -3), (4, 54, 3), IRON_D), P('cap', (-5, 54, -4), (5, 56, 4), BRASS)]
+    for i, (y, col) in enumerate(((47, '#5a1a1a'), (39, '#5a4a14'), (31, '#1a4a22'))):
+        parts += [P('lens%d' % i, (-2, y, -4), (2, y + 5, -3), solid(col)), P('hood%d' % i, (-3, y + 5, -6), (3, y + 6, -3), IRON_D)]
+    return parts
+
+
+def signal_lamp(col):
+    return [P('lit', (-2, 0, -0.5), (2, 5, 0.5), glow(col, '#ffffff', core_size=0.7), outline=False)]
+
+
+def ride_tunnel():
+    """走って抜ける坑道の 1 区切り（2 ブロック）：岩の壁・木の枠（柱と梁）・枕木とレール・ところどころランタン。
+    幅は出動口と同じ 9 ブロック。原点は床の中心、-Z へ続ける。"""
+    W, Hh, L = 72, 112, 32
+    rock = stone('#5a5650'); rock_d = stone('#46433e', moss=True)
+    parts = [P('floor', (-W, -2, -L / 2), (W, 0, L / 2), stone('#4a4640')),
+             P('wallL', (-W - 8, 0, -L / 2), (-W, Hh, L / 2), rock), P('wallR', (W, 0, -L / 2), (W + 8, Hh, L / 2), rock),
+             P('ceil', (-W - 8, Hh, -L / 2), (W + 8, Hh + 8, L / 2), rock_d)]
+    parts += [P('postL', (-W, 0, -2), (-W + 6, Hh - 6, 4), log_wood()), P('postR', (W - 6, 0, -2), (W, Hh - 6, 4), log_wood()),
+              P('beam', (-W, Hh - 8, -2), (W, Hh - 2, 4), log_wood())]
+    for k, zz in enumerate(range(-14, 16, 8)):   # 枕木
+        parts += [P('tie%d' % k, (-56, 0, zz), (-24, 2, zz + 3), wood('#5a3a24')), P('tie2_%d' % k, (8, 0, zz), (40, 2, zz + 3), wood('#5a3a24'))]
+    for i, xx in enumerate((-50, -32, 14, 32)):
+        parts.append(P('rail%d' % i, (xx, 2, -L / 2), (xx + 2, 4, L / 2), metal('#9aa0a8', rivets=False)))
+    parts += lantern('lan', -W + 9, 70, 0, s=6) + [P('lan_hook', (-W, 77, -1), (-W + 9, 78, 1), IRON_D)]
+    return parts
+
+
+MODELS.update({
+    'mine_train': mine_train, 'boarding_platform': boarding_platform, 'gate_arm': gate_arm, 'gate_post': gate_post,
+    'signal_post': signal_post, 'signal_lamp_red': lambda: signal_lamp('#ff3a3a'), 'signal_lamp_yellow': lambda: signal_lamp('#ffc83a'),
+    'signal_lamp_green': lambda: signal_lamp('#4aff6a'), 'ride_tunnel': ride_tunnel,
+})
+
+
+def gate_arm_up():
+    """遮断の棒が上がった形（乗り込み中）。確認画像用。Unity では gate_arm を回して動かす。"""
+    return [P('arm', (-1, 0, -1), (1, 40, 1), stripes('#c8343a', width=6, along='h')), P('arm_tip', (-2, 38, -2), (2, 42, 2), metal('#e8e0d0', rivets=False)),
+            P('hinge', (-2, -2, -2), (2, 2, 2), BRASS)]
+
+
+def rank_selector():
+    """出動ランクの台（乗り場に置く小さい版）：★1〜★5 の結晶（光るのは芯だけ）と★の点。触るとランクを選ぶ。"""
+    cols = ['#c8ccd2', '#5cc25a', '#4f8ee6', '#b44af0', '#ff9a2a']
+    parts = [P('base', (-15, 0, -5), (15, 8, 5), {'*': STONE_B, 'north': STONE_B}), P('top', (-16, 8, -6), (16, 10, 6), stone('#9aa0a8')),
+             P('plate', (-12, 2, -6), (12, 6, -5), BRASS)]
+    for i, c in enumerate(cols):
+        x = -12 + i * 6
+        parts += [P('ped%d' % i, (x - 2, 10, -2), (x + 2, 12 + i, 2), STONE_D),
+                  P('gem%d' % i, (x - 2, 12 + i, -2), (x + 2, 17 + i, 2), glow(c, '#ffffff', core_size=0.45), rot=('y', 45, (x, 0, 0)), outline=False)]
+        for s_ in range(i + 1):
+            parts.append(P('star%d_%d' % (i, s_), (x - 2 + s_, 3, -7), (x - 1 + s_, 4, -6), glow('#ffe07a', '#ffffff', core_size=0.9), outline=False))
+    return parts
+
+
+MODELS.update({'gate_arm_up': gate_arm_up, 'rank_selector': rank_selector})

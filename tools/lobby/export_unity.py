@@ -30,7 +30,8 @@ def main():
     # 専用モデル（tools/props/build_props.py の props.json）：使うモデルの形と、置き場所
     pdir = os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), '..', 'Models', 'Props')
     pdata = json.load(open(os.path.join(pdir, 'props.json')))
-    used = sorted({p[0] for p in lob.get('props', [])})
+    # 置いた物 ＋ 出動トロッコで動かす物（遮断の棒・信号の黄と緑のランプ）
+    used = sorted({p[0] for p in lob.get('props', [])} | ({'gate_arm', 'signal_lamp_yellow', 'signal_lamp_green'} if lob.get('train') else set()))
     models = []
     for m in used:
         v, n, uv, t = [], [], [], []
@@ -42,7 +43,11 @@ def main():
             t += [b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3]
         models.append({'name': m, 'texture': pdata[m]['texture'], 'emission': pdata[m]['emission'], 'v': v, 'n': n, 'uv': uv, 't': t})
     instances = [{'model': p[0], 'pos': p[1:4], 'rot': p[4]} for p in lob.get('props', [])]
-    out = {'propModels': models, 'propInstances': instances,
+    tr = lob.get('train')
+    train = None if not tr else {'pos': tr['pos'], 'path': [c for p in tr['path'] for c in p], 'seats': [c for p in tr['seats'] for c in p],
+                                 'lever': tr['lever'], 'crystal': tr['crystal'], 'gate': tr['gate'], 'lamps': [c for p in tr['lamps'] for c in p],
+                                 'selector': tr['selector'], 'board': tr['board']}
+    out = {'propModels': models, 'propInstances': instances, 'train': train,
            'sizeX': lob['size'][0], 'sizeY': lob['size'][1], 'sizeZ': lob['size'][2], 'atlasCols': cols,
            'blocks': blocks, 'boxes': boxes, 'rle': lob['rle'],
            'lights': [{'pos': l[0:3], 'color': l[3:6], 'range': l[6], 'intensity': l[7]} for l in lob['lights']],
