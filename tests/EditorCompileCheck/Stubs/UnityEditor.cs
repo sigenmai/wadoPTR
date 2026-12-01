@@ -117,6 +117,7 @@ namespace UnityEditor.SceneManagement
     public sealed class EditorSceneManager
     {
         public static bool MarkSceneDirty(UnityEngine.SceneManagement.Scene scene) => true;
+        public static bool SaveOpenScenes() => true;
         public static bool SaveScene(UnityEngine.SceneManagement.Scene scene) => true;
         public static bool SaveScene(UnityEngine.SceneManagement.Scene scene, string dstScenePath) => true;
         public static bool SaveCurrentModifiedScenesIfUserWantsTo() => true;

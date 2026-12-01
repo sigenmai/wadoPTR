@@ -82,5 +82,39 @@ namespace UnityEditor
     public static class Lightmapping
     {
         public static UnityEngine.LightingSettings lightingSettings { get; set; }
+        public static event System.Action bakeCompleted;
+        public static bool BakeAsync() { bakeCompleted?.Invoke(); return true; }
+    }
+
+    public class EditorBuildSettingsScene
+    {
+        public string path;
+        public EditorBuildSettingsScene(string path, bool enabled) { this.path = path; }
+    }
+
+    public static class EditorBuildSettings
+    {
+        public static EditorBuildSettingsScene[] scenes { get; set; }
+    }
+}
+
+namespace TMPro
+{
+    public partial class TMP_Settings : UnityEngine.ScriptableObject { }
+    public static partial class TMP_PackageResourceImporter
+    {
+        public static void ImportResources(bool importEssentials, bool importExamples, bool interactive) { }
+    }
+}
+
+namespace UnityEngine
+{
+    public static partial class Resources
+    {
+        public static T Load<T>(string path) where T : Object => null;
+    }
+    public static partial class Debug
+    {
+        public static void LogException(System.Exception exception) { }
     }
 }

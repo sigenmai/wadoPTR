@@ -75,7 +75,7 @@ namespace BlockWorld.EditorTools
             board.transform.SetParent(root.transform, false);
             board.transform.localPosition = entry + new Vector3(0f, 2.4f, 3.9f);
             var tmp = board.AddComponent<TMPro.TextMeshPro>();
-            var font = HorseRace.EditorTools.GenUtil.Font();   // 日本語の TMP フォント（ホースレースと共用）
+            var font = BWFont.Font();   // 日本語の TMP フォント（ホースレースと共用）
             if (font != null) tmp.font = font;
             tmp.fontSize = 1.4f;
             tmp.alignment = TMPro.TextAlignmentOptions.Center;
@@ -197,6 +197,10 @@ namespace BlockWorld.EditorTools
         }
 
         /// <summary>UdonSharp のプログラムアセットを用意し、最新にコンパイルする。進めてよければ true。</summary>
+        /// <summary>ワンボタン（OneClickBuild）のときは知らせの窓を出さない（あとで自動で続きをする）。</summary>
+        public static bool Quiet;
+        public static string LastError = "";
+
         public static bool EnsurePrograms()
         {
             var have = new HashSet<MonoScript>();
@@ -223,6 +227,7 @@ namespace BlockWorld.EditorTools
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
                 UdonSharpProgramAsset.CompileAllCsPrograms(true);
+                if (Quiet) return false;
                 EditorUtility.DisplayDialog("BlockWorld",
                     "UdonSharp のプログラムアセットを " + created + " 個作り、コンパイルを始めました。\n"
                     + "右下の読み込みが止まったら、もう一度「BlockWorld/性能テストのシーンを作る」を実行してください。", "OK");
@@ -231,7 +236,8 @@ namespace BlockWorld.EditorTools
             UdonSharp.Compiler.UdonSharpCompilerV1.CompileSync(new UdonSharp.Compiler.UdonSharpCompileOptions { IsEditorBuild = true });
             if (UdonSharpProgramAsset.AnyUdonSharpScriptHasError())
             {
-                EditorUtility.DisplayDialog("BlockWorld", "UdonSharp のコンパイルエラーがあります。Console の赤い行を Claude に送ってください。", "OK");
+                LastError = "UdonSharp のコンパイルエラーがあります。Console の赤い行を Claude に送ってください。";
+                if (!Quiet) EditorUtility.DisplayDialog("BlockWorld", LastError, "OK");
                 return false;
             }
             return true;

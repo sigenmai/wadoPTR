@@ -209,7 +209,7 @@ namespace BlockWorld.EditorTools
             go.transform.SetParent(parent, false);
             go.transform.localPosition = lp;
             var t = go.AddComponent<TMPro.TextMeshPro>();
-            var font = HorseRace.EditorTools.GenUtil.Font(); if (font != null) t.font = font;
+            var font = BWFont.Font(); if (font != null) t.font = font;
             t.fontSize = size; t.alignment = TMPro.TextAlignmentOptions.Center;
             t.rectTransform.sizeDelta = new Vector2(1.6f, 0.3f);
             t.text = "";

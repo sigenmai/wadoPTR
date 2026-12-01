@@ -453,7 +453,7 @@ namespace BlockWorld.EditorTools
             board.transform.localPosition = new Vector3(t.board[0], t.board[1], t.board[2]);
             board.transform.localScale = new Vector3(1f, 1f, -1f);
             var tmp = board.AddComponent<TMPro.TextMeshPro>();
-            var font = HorseRace.EditorTools.GenUtil.Font(); if (font != null) tmp.font = font;
+            var font = BWFont.Font(); if (font != null) tmp.font = font;
             tmp.fontSize = 1.2f; tmp.alignment = TMPro.TextAlignmentOptions.Center;
             tmp.rectTransform.sizeDelta = new Vector2(3f, 1.2f);
             tmp.text = "出動トロッコ";
