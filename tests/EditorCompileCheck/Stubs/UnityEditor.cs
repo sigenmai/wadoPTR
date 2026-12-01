@@ -149,6 +149,8 @@ namespace UnityEditor.Animations
     {
         public Motion motion { get; set; }
         public bool writeDefaultValues { get; set; }
+        public bool speedParameterActive { get; set; }
+        public string speedParameter { get; set; }
         public AnimatorStateTransition AddTransition(AnimatorState destinationState) => null;
     }
 

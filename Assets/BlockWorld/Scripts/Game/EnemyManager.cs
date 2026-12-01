@@ -10,6 +10,8 @@ namespace BlockWorld
     /// 鉱山の敵とハンター（設計書「3. 敵」）。
     ///   出る場所：鉱山ができたら全員の手元で同じ計画（EnemyMath.PlanSpawns）を作る
     ///   動き：この物の持ち主（ふつうはマスター）だけが考え、位置・向き・状態を 4 回/秒 同期。ほかの人はなめらかに追いかけて表示
+    ///   見た目の動き：Animator（EnemyBuilder が anims.py のクリップから作る）。速さで待機・歩く・走るを切り替え、溜め・のけぞり・吼える・ひるむ・倒れるは 1 回だけ流す
+    ///   手ごたえ：叩かれると白く光る（_Flash）・一瞬止まる・のけぞる。攻撃の溜めの間は赤く光る（_Glow）
     ///   攻撃：近くにいる人の手元で当たりを判定（自分の体力だけ減らす）。叩く：持ち主へ NetHit を送り、倒れたら全員へ NetKilled
     ///   ハンター：音（掘る・走る）で気づく。前触れ（うなり・振動・壁越しの結晶の光）は各自の手元
     ///   倒れた仲間：NetDowned / NetRevived（近くで 3 秒待つと起こせる）
@@ -27,10 +29,12 @@ namespace BlockWorld
         public Transform[] bodies;
         public int[] poolStart;
         public int[] poolCount;
-        [Header("動く部品（limbOwner = bodies の番号、limbKind 0 脚A・1 脚B・2 左の羽・3 右の羽・4 首）")]
-        public Transform[] limbs;
-        public int[] limbOwner;
-        public int[] limbKind;
+        [Header("動き（EnemyBuilder が作る。bodies と同じ並び）")]
+        public Animator[] animators;
+        public float[] clipLength, clipStride;                  // [種類 * EnemyMath.CLIPS + クリップ]（anims.py の長さ・1 周で進む距離）
+        [Header("光らせる部品（体ごとに rendererStart から rendererCount 個）")]
+        public Renderer[] bodyRenderers;
+        public int[] rendererStart, rendererCount;
         public Renderer nushiXray;                              // ハンターの壁越しの結晶の光（ZTest Always）
         public AudioSource roar, hum, hitSound;
         public AudioClip dieClip;
@@ -46,7 +50,16 @@ namespace BlockWorld
         int[] view;                 // 枠 → bodies の番号（-1 = 無し）
         Vector3[] shown;            // 表示している位置（ブロック単位）
         float[] shownYaw, animPhase, cd, windup;   // windup：自分の手元の、一撃までの残り秒
-        float[] bodyAmp, bodyPhase; int[] bodyState;
+        // 動きの再生（全員の手元）
+        int[] curClip;              // 枠ごとに今流しているクリップ（-1 = 無し）
+        float[] oneShotUntil;       // 1 回だけのクリップ（攻撃・のけぞり・吼える・ひるむ）が終わる時刻
+        float[] hitstopUntil;       // 叩いた手ごたえの一瞬の止まり
+        float[] flashUntil;         // 叩かれて白く光る間
+        float[] hideAt;             // 倒れる動きのあと消す時刻（0 = 消さない）
+        int[] lastState, lastHp;    // 前に見た状態と体力（変わったら反応する）
+        float[] fxFlash, fxGlow;    // 体ごとに今当てている光（変わったときだけ書く）
+        MaterialPropertyBlock mpb;
+        float[] stunUntil, noticeUntil;   // 持ち主：のけぞり・吼えている間は動かない
         // 持ち主だけ
         Vector3[] home, wanderTo;
         float[] lastHeard, nextThink, nextBreak;
@@ -77,7 +90,12 @@ namespace BlockWorld
             blindUntil = new float[EnemyMath.SLOTS]; viewType = new int[EnemyMath.SLOTS];
             q3 = new int[3];
             int nb = bodies != null ? bodies.Length : 0;
-            bodyAmp = new float[nb]; bodyPhase = new float[nb]; bodyState = new int[nb];
+            curClip = new int[EnemyMath.SLOTS]; oneShotUntil = new float[EnemyMath.SLOTS]; hitstopUntil = new float[EnemyMath.SLOTS];
+            flashUntil = new float[EnemyMath.SLOTS]; hideAt = new float[EnemyMath.SLOTS]; lastState = new int[EnemyMath.SLOTS]; lastHp = new int[EnemyMath.SLOTS];
+            stunUntil = new float[EnemyMath.SLOTS]; noticeUntil = new float[EnemyMath.SLOTS];
+            fxFlash = new float[nb]; fxGlow = new float[nb];
+            mpb = new MaterialPropertyBlock();
+            for (int i = 0; i < EnemyMath.SLOTS; i++) curClip[i] = -1;
             downedId = new int[16]; downedAt = new float[16];
             for (int i = 0; i < 16; i++) downedId[i] = -1;
             for (int i = 0; i < EnemyMath.SLOTS; i++) { info[i] = -1; view[i] = -1; target[i] = -1; }
@@ -96,7 +114,7 @@ namespace BlockWorld
         {
             Ensure();
             spawnedSeed = world.currentSeed;
-            for (int i = 0; i < EnemyMath.SLOTS; i++) { info[i] = -1; target[i] = -1; windup[i] = 0f; cd[i] = 0f; if (view[i] >= 0 && bodies[view[i]] != null) bodies[view[i]].gameObject.SetActive(false); view[i] = -1; }
+            for (int i = 0; i < EnemyMath.SLOTS; i++) { info[i] = -1; target[i] = -1; windup[i] = 0f; cd[i] = 0f; ResetAnim(i); if (view[i] >= 0 && bodies[view[i]] != null) bodies[view[i]].gameObject.SetActive(false); view[i] = -1; }
             bool more = false;   // 縛り「敵が 1.5 倍」（RunController が決める）
             if (run != null) more = run.MoreEnemies();
             int n = EnemyMath.PlanSpawns(world.Blocks(), world.currentSeed, Rank(), more, world.Centers(), plan);
@@ -129,7 +147,8 @@ namespace BlockWorld
                 if (view[i] < 0) continue;
                 int st = StateOf(info[i]);
                 bool alive = info[i] >= 0 && st != EnemyMath.S_DEAD;
-                if (bodies[view[i]] != null && bodies[view[i]].gameObject.activeSelf != alive) bodies[view[i]].gameObject.SetActive(alive);
+                // 倒れたときは消さない（倒れる動きのあとで Show が消す）。生きているのに消えていたら出す
+                if (alive && bodies[view[i]] != null && !bodies[view[i]].gameObject.activeSelf) bodies[view[i]].gameObject.SetActive(true);
             }
         }
 
@@ -137,7 +156,7 @@ namespace BlockWorld
         void Reassign(int i, int ty)
         {
             if (view[i] >= 0 && bodies[view[i]] != null) bodies[view[i]].gameObject.SetActive(false);
-            view[i] = -1; viewType[i] = ty;
+            view[i] = -1; viewType[i] = ty; ResetAnim(i);
             if (poolStart == null || ty < 0 || ty >= poolStart.Length) return;
             for (int k = 0; k < poolCount[ty]; k++)
             {
@@ -181,42 +200,108 @@ namespace BlockWorld
         }
 
         // ---- 見た目（全員）----
+        void ResetAnim(int i)
+        {
+            if (curClip == null) return;
+            curClip[i] = -1; oneShotUntil[i] = 0f; hitstopUntil[i] = 0f; flashUntil[i] = 0f; hideAt[i] = 0f;
+            lastState[i] = -1; lastHp[i] = -1; if (stunUntil != null) { stunUntil[i] = 0f; noticeUntil[i] = 0f; }
+        }
+
+        Animator AnimOf(int i) { int v = view[i]; return v >= 0 && animators != null && v < animators.Length ? animators[v] : null; }
+
+        float ClipLen(int t, int c) { int k = t * EnemyMath.CLIPS + c; return clipLength != null && k < clipLength.Length ? clipLength[k] : 0f; }
+
+        /// <summary>1 回だけのクリップを頭から流す（のけぞりはすぐ、ほかは 0.1 秒で溶かす）。そのクリップが無い種類は何もしない。</summary>
+        void PlayOneShot(int i, int c)
+        {
+            Animator an = AnimOf(i);
+            int t = TypeOf(info[i]);
+            float len = ClipLen(t, c);
+            if (an == null || len <= 0f || !an.gameObject.activeInHierarchy) return;
+            if (c == EnemyMath.A_HIT) an.Play(EnemyMath.ClipName(c), 0, 0f);
+            else an.CrossFadeInFixedTime(EnemyMath.ClipName(c), 0.1f);
+            curClip[i] = c; oneShotUntil[i] = Time.time + len;
+        }
+
+        /// <summary>叩かれたときの手ごたえ：白く光る・一瞬止まる・のけぞる。</summary>
+        void HitReact(int i, bool stop)
+        {
+            flashUntil[i] = Time.time + 0.14f;
+            if (stop) hitstopUntil[i] = Time.time + 0.07f;
+            int t = TypeOf(info[i]);
+            if (curClip[i] != EnemyMath.A_ATTACK || Time.time >= oneShotUntil[i]) PlayOneShot(i, EnemyMath.A_HIT);   // 攻撃の途中はのけぞらない（大物の重さ）
+        }
+
         void Show()
         {
             float k = 1f - Mathf.Exp(-8f * Time.deltaTime);
+            float now = Time.time;
             for (int i = 0; i < EnemyMath.SLOTS; i++)
             {
                 int v = view[i];
                 if (v < 0 || info[i] < 0 || bodies[v] == null) continue;
-                int t = TypeOf(info[i]), st = StateOf(info[i]);
+                int t = TypeOf(info[i]), st = StateOf(info[i]), hp = HpOf(info[i]);
+                Transform tr = bodies[v];
+                // 状態が変わった：倒れた・吼えた（ハンターが気づいた）
+                if (st != lastState[i])
+                {
+                    if (st == EnemyMath.S_DEAD && lastState[i] >= 0)
+                    {
+                        float dl = ClipLen(t, EnemyMath.A_DEATH);
+                        PlayOneShot(i, EnemyMath.A_DEATH); oneShotUntil[i] = now + 999f;
+                        hideAt[i] = now + (dl > 0f ? dl + 0.8f : 0.2f);
+                        windup[i] = 0f;
+                    }
+                    else if (st == EnemyMath.S_DEAD) hideAt[i] = now;   // 途中から見た（もう倒れている）
+                    if (t == EnemyMath.NUSHI && st == EnemyMath.S_CHASE && lastState[i] == EnemyMath.S_WANDER) PlayOneShot(i, EnemyMath.A_NOTICE);
+                    lastState[i] = st;
+                }
+                if (st == EnemyMath.S_DEAD)
+                {
+                    if (hideAt[i] > 0f && now >= hideAt[i] && tr.gameObject.activeSelf) tr.gameObject.SetActive(false);
+                    continue;
+                }
+                // 体力が減った（だれかが叩いた）：手ごたえ
+                if (lastHp[i] >= 0 && hp < lastHp[i] && t != EnemyMath.NUSHI) HitReact(i, false);
+                lastHp[i] = hp;
                 Vector3 before = shown[i];
                 shown[i] = Vector3.Lerp(shown[i], pos[i], k);
                 shownYaw[i] = Mathf.LerpAngle(shownYaw[i], yaw[i], k);
-                Transform tr = bodies[v];
                 tr.localPosition = shown[i];
                 tr.localRotation = Quaternion.Euler(0f, shownYaw[i], 0f);
-                float speed = (shown[i] - before).magnitude / Mathf.Max(Time.deltaTime, 0.001f);
-                animPhase[i] += Time.deltaTime * (2f + speed * 3f);
-                bodyAmp[v] = Mathf.Clamp01(speed * 0.8f) * (st == EnemyMath.S_CHASE ? 40f : 25f);
-                bodyPhase[v] = animPhase[i]; bodyState[v] = st;
-                if (EnemyMath.Flies(t)) tr.localPosition = shown[i] + new Vector3(0f, Mathf.Sin(animPhase[i] * 1.7f) * 0.15f, 0f);
-                else tr.localPosition = shown[i] + new Vector3(0f, Mathf.Abs(Mathf.Sin(animPhase[i] * 2f)) * bodyAmp[v] * 0.002f, 0f);   // 歩くと少し上下
+                Vector3 mv = shown[i] - before; mv.y = 0f;
+                float speed = mv.magnitude / Mathf.Max(Time.deltaTime, 0.001f);
+                // 動きの切り替え（1 回だけのクリップの間はそのまま）
+                Animator an = AnimOf(i);
+                if (an != null && tr.gameObject.activeInHierarchy)
+                {
+                    an.speed = now < hitstopUntil[i] ? 0f : 1f;
+                    if (now >= oneShotUntil[i])
+                    {
+                        int c = EnemyMath.LoopClip(st, speed);
+                        if (c != curClip[i] && ClipLen(t, c) > 0f) { an.CrossFadeInFixedTime(EnemyMath.ClipName(c), 0.2f); curClip[i] = c; }
+                        if (c == EnemyMath.A_WALK || c == EnemyMath.A_RUN)
+                        {
+                            int kk = t * EnemyMath.CLIPS + c;
+                            an.SetFloat("spd", EnemyMath.PlayRate(speed, ClipLen(t, c), clipStride != null && kk < clipStride.Length ? clipStride[kk] : 0f));
+                        }
+                    }
+                }
+                // 光：叩かれた白（0.14 秒で消える）と、攻撃の溜めの赤（だんだん強く）
+                float fl = Mathf.Clamp01((flashUntil[i] - now) / 0.14f);
+                float gl = windup[i] > 0f ? Mathf.Clamp01(1f - windup[i] / Mathf.Max(0.1f, EnemyMath.WindupSeconds(t))) * (0.75f + 0.25f * Mathf.Sin(now * 30f)) : 0f;
+                ApplyFx(v, fl, gl);
             }
-            if (limbs == null) return;
-            for (int j = 0; j < limbs.Length; j++)
-            {
-                Transform l = limbs[j];
-                if (l == null) continue;
-                int v = limbOwner[j];
-                if (v < 0 || v >= bodies.Length || !bodies[v].gameObject.activeSelf) continue;
-                float ph = bodyPhase[v], amp = bodyAmp[v];
-                int kind = limbKind[j];
-                if (kind == 0) l.localRotation = Quaternion.Euler(Mathf.Sin(ph * 2f) * amp, 0f, 0f);
-                else if (kind == 1) l.localRotation = Quaternion.Euler(-Mathf.Sin(ph * 2f) * amp, 0f, 0f);
-                else if (kind == 2) l.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(ph * 9f) * 35f);
-                else if (kind == 3) l.localRotation = Quaternion.Euler(0f, 0f, -Mathf.Sin(ph * 9f) * 35f);
-                else l.localRotation = Quaternion.Euler(bodyState[v] == EnemyMath.S_CHASE ? -8f : Mathf.Sin(ph * 0.5f) * 6f, Mathf.Sin(ph * 0.3f) * (bodyState[v] == EnemyMath.S_WANDER ? 20f : 0f), 0f);
-            }
+        }
+
+        void ApplyFx(int v, float fl, float gl)
+        {
+            if (bodyRenderers == null || rendererStart == null || v >= rendererStart.Length) return;
+            if (Mathf.Abs(fl - fxFlash[v]) < 0.02f && Mathf.Abs(gl - fxGlow[v]) < 0.02f) return;
+            fxFlash[v] = fl; fxGlow[v] = gl;
+            mpb.SetFloat("_Flash", fl); mpb.SetFloat("_Glow", gl);
+            int a = rendererStart[v], n = rendererCount[v];
+            for (int r = a; r < a + n && r < bodyRenderers.Length; r++) if (bodyRenderers[r] != null) bodyRenderers[r].SetPropertyBlock(mpb);
         }
 
         // ---- 自分の手元：当たり・前触れ・起こす ----
@@ -256,6 +341,7 @@ namespace BlockWorld
                 if (d < EnemyMath.AttackStartRange(t) && dy < 2.2f)
                 {
                     windup[i] = EnemyMath.WindupSeconds(t);
+                    PlayOneShot(i, EnemyMath.A_ATTACK);   // 溜め → 一撃（クリップの一撃の時刻 = 溜めの秒）
                     if (t != EnemyMath.LAMP && hud != null) hud.Message("<color=#ff6a4a>" + EnemyMath.Name(t) + "が構えた！ 離れろ！</color>", 0.8f);
                 }
             }
@@ -320,12 +406,13 @@ namespace BlockWorld
             }
             if (best < 0) return false;
             if (hitSound != null) { hitSound.transform.position = origin + dir * bestT; hitSound.Play(); }
+            HitReact(best, true);   // 叩いた人の手元はすぐ（白く光る・一瞬止まる・のけぞる）
             if (TypeOf(info[best]) == EnemyMath.NUSHI)
             {
                 if (stagger > 0f)
                 {
                     hud.Message("ハンターがひるんだ！ 今のうちに逃げろ！", 1.5f);
-                    if (Networking.IsOwner(gameObject)) NetStagger(stagger); else SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(NetStagger), stagger);
+                    SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetStagger), stagger);   // 全員でひるむ動きを見る（持ち主は止める）
                 }
                 else hud.Message("ハンターには効かない！ 逃げろ！", 1.5f);
                 return true;
@@ -339,18 +426,28 @@ namespace BlockWorld
         [NetworkCallable(5)]
         public void NetStagger(float seconds)
         {
+            Ensure();
             if (staggerUntil < Time.time + seconds) staggerUntil = Time.time + seconds;
+            if (info != null && info[0] >= 0 && TypeOf(info[0]) == EnemyMath.NUSHI) { PlayOneShot(0, EnemyMath.A_STAGGER); windup[0] = 0f; }   // ひるむと一撃も取り消す
         }
 
         [NetworkCallable(20)]
         public void NetHit(int slot, int playerId, int damage)
         {
+            Ensure();
             if (slot < 0 || slot >= EnemyMath.SLOTS || info[slot] < 0) return;
             int t = TypeOf(info[slot]), st = StateOf(info[slot]), hp = HpOf(info[slot]);
             if (t == EnemyMath.NUSHI || st == EnemyMath.S_DEAD) return;
             hp -= Mathf.Max(1, damage);
-            // 叩かれたら叩いた人を追う
+            // 叩かれたら叩いた人を追う。少しのけぞって止まり、押し返される
             target[slot] = playerId; lastHeard[slot] = Time.time;
+            stunUntil[slot] = Time.time + EnemyMath.HIT_STUN;
+            VRCPlayerApi hitter = VRCPlayerApi.GetPlayerById(playerId);
+            if (hitter != null && world != null && world.IsReady())
+            {
+                Vector3 away = pos[slot] - world.mineRoot.InverseTransformPoint(hitter.GetPosition()); away.y = 0f;
+                if (away.sqrMagnitude > 0.01f) Move(slot, t, world.Blocks(), pos[slot], away.normalized, 0.4f, 0.1f, Rank());
+            }
             if (hp <= 0)
             {
                 info[slot] = Pack(t, EnemyMath.S_DEAD, 0);
@@ -365,8 +462,7 @@ namespace BlockWorld
         public void NetKilled(int slot, int playerId)
         {
             if (slot < 0 || slot >= EnemyMath.SLOTS) return;
-            if (info[slot] >= 0) info[slot] = Pack(TypeOf(info[slot]), EnemyMath.S_DEAD, 0);
-            if (view[slot] >= 0 && bodies[view[slot]] != null) bodies[view[slot]].gameObject.SetActive(false);
+            if (info[slot] >= 0) info[slot] = Pack(TypeOf(info[slot]), EnemyMath.S_DEAD, 0);   // 倒れる動きは Show が流して、そのあと消す
             VRCPlayerApi lp = Networking.LocalPlayer;
             if (lp == null || lp.playerId != playerId) return;
             int t = TypeOf(info[slot]);
@@ -428,7 +524,7 @@ namespace BlockWorld
             float r = EnemyMath.NoiseRadius(kind % 10, Rank()) * (kind >= 10 ? GadgetMath.SILENCER_MUL : 1f);
             if (Vector3.Distance(p, pos[0]) > r || (blindUntil != null && Time.time < blindUntil[0])) return;
             int t = TypeOf(info[0]);
-            if (StateOf(info[0]) != EnemyMath.S_CHASE) info[0] = Pack(t, EnemyMath.S_CHASE, 0);
+            if (StateOf(info[0]) != EnemyMath.S_CHASE) { info[0] = Pack(t, EnemyMath.S_CHASE, 0); noticeUntil[0] = Time.time + EnemyMath.NOTICE_SECONDS; RequestSerialization(); }   // 吼えてから追う
             target[0] = playerId; lastHeard[0] = Time.time; wanderTo[0] = p;
         }
 
@@ -448,6 +544,7 @@ namespace BlockWorld
                 bool chasing = false;
                 VRCPlayerApi tp = target[i] >= 0 ? VRCPlayerApi.GetPlayerById(target[i]) : null;
                 if (t == EnemyMath.NUSHI && Time.time < staggerUntil) { info[i] = Pack(t, st, 0); continue; }   // ひるんで動けない
+                if (Time.time < stunUntil[i] || Time.time < noticeUntil[i]) continue;                         // のけぞり・吼えている間は動かない
                 if (Time.time < blindUntil[i]) { tp = null; target[i] = -1; st = EnemyMath.S_WANDER; }
                 else if (t == EnemyMath.NUSHI)
                 {

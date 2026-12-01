@@ -280,6 +280,14 @@ namespace UnityEngine
         public Material sharedMaterial { get; set; }
         public Material material { get; set; }
         public Material[] sharedMaterials { get; set; }
+        public void SetPropertyBlock(MaterialPropertyBlock properties) { }
+    }
+
+    public sealed class MaterialPropertyBlock
+    {
+        public void SetFloat(string name, float value) { }
+        public void SetColor(string name, Color value) { }
+        public void Clear() { }
     }
 
     public partial class LineRenderer : Renderer
@@ -351,6 +359,9 @@ namespace UnityEngine
         public void ResetTrigger(string name) { }
         public int GetInteger(string name) => 0;
         public static int StringToHash(string name) => 0;
+        public void Play(string stateName, int layer, float normalizedTime) { }
+        public void CrossFadeInFixedTime(string stateName, float fixedTransitionDuration) { }
+        public void CrossFade(string stateName, float normalizedTransitionDuration) { }
         public AnimatorStateInfo GetCurrentAnimatorStateInfo(int layerIndex) => default(AnimatorStateInfo);
     }
 

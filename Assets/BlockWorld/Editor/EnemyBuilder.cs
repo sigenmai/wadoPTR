@@ -11,7 +11,7 @@ namespace BlockWorld.EditorTools
     /// <summary>
     /// 敵のモデル（Models/Enemies/enemies.json、tools/blockbench/export_enemies.py が書き出す）から、
     /// 部品ごとに動かせる GameObject の入れ子を作り、種類ごとのプールにして EnemyManager につなぐ。
-    /// 部品の名前で動きを決める：leg_l*・arm_r・偶数番の脚 = A、leg_r*・arm_l・奇数番の脚 = B（逆に振る）、wing_l / wing_r = 羽ばたき、head = 首。
+    /// 動き：enemies.json の clips（tools/blockbench/anims.py）から AnimationClip と AnimatorController を作り、体ごとに Animator を付ける。
     /// </summary>
     public static class EnemyBuilder
     {
@@ -20,7 +20,9 @@ namespace BlockWorld.EditorTools
         const string MAT = "Assets/BlockWorld/Materials/Enemies";
 
         [System.Serializable] class EGroup { public string name; public int parent; public float[] pivot; public float[] v; public float[] n; public float[] uv; public int[] t; }
-        [System.Serializable] class EModel { public string name; public string title; public string texture; public string emission; public float[] glow; public EGroup[] groups; }
+        [System.Serializable] class ECurve { public string path; public int kind; public float[] t; public float[] v; }
+        [System.Serializable] class EClip { public string name; public float length; public int loop; public float hit; public float stride; public ECurve[] curves; }
+        [System.Serializable] class EModel { public string name; public string title; public string texture; public string emission; public float[] glow; public EGroup[] groups; public EClip[] clips; }
         [System.Serializable] class EFile { public EModel[] enemies; }
 
         /// <summary>種類ごとの数（EnemyMath の種類の順）：ハンター 1・番人 2・巣グモ 8・溶岩ナメクジ 4・苔ダニ 6・灯り食い 6。</summary>
@@ -34,7 +36,9 @@ namespace BlockWorld.EditorTools
             var file = JsonUtility.FromJson<EFile>(json);
             Directory.CreateDirectory(OUT); Directory.CreateDirectory(MAT);
             var parent = new GameObject("Enemies"); parent.transform.SetParent(mineRoot, false);
-            var bodies = new List<Transform>(); var limbs = new List<Transform>(); var owner = new List<int>(); var kinds = new List<int>();
+            var bodies = new List<Transform>(); var anims = new List<Animator>();
+            var rends = new List<Renderer>(); var rStart = new List<int>(); var rCount = new List<int>();
+            var clipLen = new float[EnemyMath.TYPES * EnemyMath.CLIPS]; var clipStride = new float[EnemyMath.TYPES * EnemyMath.CLIPS];
             var starts = new int[EnemyMath.TYPES]; var counts = new int[EnemyMath.TYPES];
             var shader = Shader.Find("BlockWorld/BlockLitCutout");
             for (int type = 0; type < EnemyMath.TYPES; type++)
@@ -47,6 +51,7 @@ namespace BlockWorld.EditorTools
                 var mat = Material(em, shader);
                 var meshes = new Mesh[em.groups.Length];
                 for (int g = 0; g < em.groups.Length; g++) meshes[g] = GroupMesh(em, g);
+                var ctrl = Controller(em, type, clipLen, clipStride);
                 for (int k = 0; k < POOL[type]; k++)
                 {
                     var root = new GameObject(key + "_" + k);
@@ -67,28 +72,92 @@ namespace BlockWorld.EditorTools
                             go.AddComponent<MeshFilter>().sharedMesh = meshes[g];
                             var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat; mr.shadowCastingMode = ShadowCastingMode.Off;
                         }
-                        string n = gr.name;
-                        int kind = -1;
-                        if (n.StartsWith("wing_l")) kind = 2;
-                        else if (n.StartsWith("wing_r")) kind = 3;
-                        else if (n == "head") kind = 4;
-                        else if (n.StartsWith("leg_") || n.StartsWith("arm_"))
-                        {
-                            bool a = n.StartsWith("leg_l") || n == "arm_r";
-                            int digit = char.IsDigit(n[n.Length - 1]) ? n[n.Length - 1] - '0' : 0;
-                            if ((digit & 1) == 1) a = !a;      // 多い脚は互い違い
-                            kind = a ? 0 : 1;
-                        }
-                        if (kind >= 0) { limbs.Add(go.transform); owner.Add(bodies.Count); kinds.Add(kind); }
+                        if (meshes[g] != null) rends.Add(go.GetComponent<MeshRenderer>());
                     }
                     if (type == EnemyMath.NUSHI) Xray(mgr, root.transform, em.glow);
+                    // 動き：部品の名前の道（body/arm_r/harpoon …）にクリップのキーが当たる
+                    var an = root.AddComponent<Animator>();
+                    an.runtimeAnimatorController = ctrl; an.applyRootMotion = false;
+                    an.cullingMode = AnimatorCullingMode.CullUpdateTransforms;   // 見えない間は骨を動かさない（軽く）
+                    anims.Add(an);
+                    rStart.Add(rends.Count - CountRenderers(meshes)); rCount.Add(CountRenderers(meshes));
                     root.SetActive(false);
                     bodies.Add(root.transform);
                 }
                 counts[type] = POOL[type];
             }
-            mgr.bodies = bodies.ToArray(); mgr.limbs = limbs.ToArray(); mgr.limbOwner = owner.ToArray(); mgr.limbKind = kinds.ToArray();
+            mgr.bodies = bodies.ToArray(); mgr.animators = anims.ToArray();
+            mgr.bodyRenderers = rends.ToArray(); mgr.rendererStart = rStart.ToArray(); mgr.rendererCount = rCount.ToArray();
+            mgr.clipLength = clipLen; mgr.clipStride = clipStride;
             mgr.poolStart = starts; mgr.poolCount = counts;
+        }
+
+        static int CountRenderers(Mesh[] meshes) { int n = 0; foreach (var m in meshes) if (m != null) n++; return n; }
+
+        /// <summary>種類ごとのクリップ（enemies.json の clips）と、状態を 1 つずつ並べた AnimatorController（切り替えは EnemyManager が CrossFade で）。</summary>
+        static RuntimeAnimatorController Controller(EModel em, int type, float[] clipLen, float[] clipStride)
+        {
+            if (em.clips == null || em.clips.Length == 0) return null;
+            // 部品の道と、休みの姿勢の位置（位置のキーは「ずれ」なので足す）
+            var path = new Dictionary<string, Vector3>();
+            var names = new string[em.groups.Length];
+            for (int g = 0; g < em.groups.Length; g++)
+            {
+                var gr = em.groups[g];
+                names[g] = gr.parent < 0 ? "" : (names[gr.parent].Length > 0 ? names[gr.parent] + "/" : "") + gr.name;
+                Vector3 pv = new Vector3(gr.pivot[0], gr.pivot[1], gr.pivot[2]);
+                Vector3 ppv = gr.parent < 0 ? Vector3.zero : new Vector3(em.groups[gr.parent].pivot[0], em.groups[gr.parent].pivot[1], em.groups[gr.parent].pivot[2]);
+                path[names[g]] = pv - ppv;
+            }
+            string cp = OUT + "/Anim_" + em.name + ".controller";
+            AssetDatabase.DeleteAsset(cp);
+            var ctrl = UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(cp);
+            ctrl.AddParameter("spd", AnimatorControllerParameterType.Float);
+            var sm = ctrl.layers[0].stateMachine;
+            UnityEditor.Animations.AnimatorState first = null;
+            for (int ci = 0; ci < em.clips.Length; ci++)
+            {
+                var c = em.clips[ci];
+                int idx = -1;
+                for (int k = 0; k < EnemyMath.CLIPS; k++) if (EnemyMath.ClipName(k) == c.name) idx = k;
+                if (idx < 0) continue;
+                clipLen[type * EnemyMath.CLIPS + idx] = c.length; clipStride[type * EnemyMath.CLIPS + idx] = c.stride;
+                var clip = new AnimationClip(); clip.name = em.name + "_" + c.name; clip.frameRate = 30f;
+                foreach (var cu in c.curves)
+                {
+                    Vector3 basePos; if (!path.TryGetValue(cu.path, out basePos)) { Debug.LogWarning("[BlockWorld] 動きの節が無い：" + em.name + " " + cu.path); continue; }
+                    int nk = cu.t.Length;
+                    for (int ax = 0; ax < 3; ax++)
+                    {
+                        var keys = new Keyframe[nk];
+                        for (int i = 0; i < nk; i++)
+                        {
+                            float v = cu.v[i * 3 + ax] + (cu.kind == 1 ? (ax == 0 ? basePos.x : ax == 1 ? basePos.y : basePos.z) : 0f);
+                            keys[i] = new Keyframe(cu.t[i], v);
+                        }
+                        // なめらかなつなぎ（となりのキーとの差から傾き）
+                        for (int i = 0; i < nk; i++)
+                        {
+                            int a = Mathf.Max(0, i - 1), b = Mathf.Min(nk - 1, i + 1);
+                            float dt = keys[b].time - keys[a].time;
+                            float tan = dt > 1e-5f ? (keys[b].value - keys[a].value) / dt : 0f;
+                            keys[i].inTangent = tan; keys[i].outTangent = tan;
+                        }
+                        string prop = cu.kind == 0 ? "localEulerAnglesRaw." + "xyz"[ax] : "m_LocalPosition." + "xyz"[ax];
+                        AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve(cu.path, typeof(Transform), prop), new AnimationCurve(keys));
+                    }
+                }
+                var st = AnimationUtility.GetAnimationClipSettings(clip); st.loopTime = c.loop == 1; AnimationUtility.SetAnimationClipSettings(clip, st);
+                string ap = OUT + "/Anim_" + clip.name + ".anim";
+                AssetDatabase.DeleteAsset(ap); AssetDatabase.CreateAsset(clip, ap);
+                var state = sm.AddState(c.name, new Vector3(250f, 60f * ci, 0f));
+                state.motion = clip; state.writeDefaultValues = true;
+                if (idx == EnemyMath.A_WALK || idx == EnemyMath.A_RUN) { state.speedParameterActive = true; state.speedParameter = "spd"; }   // 足が滑らない速さ
+                if (idx == EnemyMath.A_IDLE) first = state;
+            }
+            if (first != null) sm.defaultState = first;
+            EditorUtility.SetDirty(ctrl);
+            return ctrl;
         }
 
         static void Xray(EnemyManager mgr, Transform root, float[] glow)

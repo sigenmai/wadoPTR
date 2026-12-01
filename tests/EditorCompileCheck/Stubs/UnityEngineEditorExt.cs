@@ -481,8 +481,19 @@ namespace UnityEngine
     }
 
     /// <summary>Mirrors UnityEngine.AnimationCurve.</summary>
+    public struct Keyframe
+    {
+        public Keyframe(float time, float value) { this.time = time; this.value = value; inTangent = 0f; outTangent = 0f; }
+        public float time { get; set; }
+        public float value { get; set; }
+        public float inTangent { get; set; }
+        public float outTangent { get; set; }
+    }
+
     public partial class AnimationCurve
     {
+        public AnimationCurve() { }
+        public AnimationCurve(params Keyframe[] keys) { }
         public static AnimationCurve Constant(float timeStart, float timeEnd, float value) => new AnimationCurve();
     }
 
