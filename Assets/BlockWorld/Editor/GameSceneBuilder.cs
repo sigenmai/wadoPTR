@@ -49,7 +49,7 @@ namespace BlockWorld.EditorTools
             var world = UdonSharpUndo.AddComponent<MineWorld>(mineRoot);
             world.chunkFilters = filters; world.chunkColliders = colliders; world.mineRoot = mineRoot.transform;
             // 小物のプール（モデルごとに MaxOf 個、最初は隠す。同じモデルはまとめて描く）
-            var pool = new List<GameObject>(); var starts = new int[MineDeco.MODELS];
+            var pool = new List<GameObject>(); var starts = new int[MineDeco.MODELS]; var chests = new List<LootChest>();
             var poolRoot = new GameObject("PropPool"); poolRoot.transform.SetParent(mineRoot.transform, false);
             for (int m = 0; m < MineDeco.MODELS; m++)
             {
@@ -64,6 +64,13 @@ namespace BlockWorld.EditorTools
                     var go = new GameObject(model + "_" + k);
                     go.transform.SetParent(poolRoot.transform, false);
                     if (mesh != null && mat != null) { go.AddComponent<MeshFilter>().sharedMesh = mesh; go.AddComponent<MeshRenderer>().sharedMaterial = mat; }
+                    if (m == MineDeco.MODEL_LOOT_CHEST)
+                    {
+                        var bc = go.AddComponent<BoxCollider>(); bc.center = new Vector3(0f, 0.4f, 0f); bc.size = new Vector3(1f, 0.8f, 0.8f);
+                        var lc = UdonSharpUndo.AddComponent<LootChest>(go);
+                        lc.body = go.GetComponent<MeshRenderer>();
+                        chests.Add(lc);
+                    }
                     go.SetActive(false);
                     pool.Add(go);
                 }
@@ -79,6 +86,15 @@ namespace BlockWorld.EditorTools
             hud.bottomText = Text(hudRoot.transform, "Status", new Vector3(0f, -0.36f, 0f), 0.55f);
             hud.centerText = Text(hudRoot.transform, "Progress", new Vector3(0f, -0.1f, 0f), 0.6f);
             hud.messageText = Text(hudRoot.transform, "Message", new Vector3(0f, 0.16f, 0f), 0.6f);
+            // ダメージのとき一瞬見える赤い板
+            var flash = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            flash.name = "DamageFlash"; Object.DestroyImmediate(flash.GetComponent<MeshCollider>());
+            flash.transform.SetParent(hudRoot.transform, false);
+            flash.transform.localPosition = new Vector3(0f, 0f, 0.05f); flash.transform.localScale = new Vector3(3f, 2f, 1f);
+            var fm = new Material(Shader.Find("Sprites/Default")); fm.color = new Color(0.9f, 0.08f, 0.05f, 0.28f);
+            AssetDatabase.CreateAsset(fm, "Assets/BlockWorld/Materials/DamageFlash.mat");
+            var fr = flash.GetComponent<MeshRenderer>(); fr.sharedMaterial = fm; fr.enabled = false;
+            hud.flashQuad = fr;
 
             var state = UdonSharpUndo.AddComponent<PlayerState>(gameObj); state.hud = hud;
             var run = UdonSharpUndo.AddComponent<RunController>(gameObj);
@@ -108,6 +124,11 @@ namespace BlockWorld.EditorTools
             run.train = train; run.world = world; run.state = state; run.hud = hud; run.headLamp = lampGo.transform;
             run.lobbySpawn = spawn != null ? spawn.transform : null;
             miner.world = world; miner.state = state; miner.run = run; miner.hud = hud; miner.highlight = hl.transform;
+            foreach (var lc in chests)
+            {
+                lc.world = world; lc.state = state; lc.hud = hud; lc.train = train;
+                Interact(lc, "宝箱を開ける"); EditorUtility.SetDirty(lc);
+            }
             if (train != null)
             {
                 train.onArrive = run; train.onArriveEvent = "OnTrainArrived"; train.arrival = null;   // 鉱山の入口へは RunController が送る

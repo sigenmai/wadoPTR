@@ -21,6 +21,11 @@ namespace BlockWorld
         float messageUntil;
         [System.NonSerialized] public string timerLine = "", statusLine = "", progressLine = "";
 
+        public Renderer flashQuad;             // ダメージのとき一瞬赤くなる板（無くてもよい）
+        float flashUntil;
+
+        public void Flash() { flashUntil = Time.time + 0.18f; }
+
         public void Message(string s, float seconds)
         {
             if (messageText != null) messageText.text = s;
@@ -40,6 +45,7 @@ namespace BlockWorld
             if (bottomText != null) bottomText.text = statusLine;
             if (centerText != null) centerText.text = progressLine;
             if (messageText != null && Time.time > messageUntil) messageText.text = "";
+            if (flashQuad != null) flashQuad.enabled = Time.time < flashUntil;
         }
 
         /// <summary>残り秒 → 「残り 8:24」（2 分で橙、1 分で赤い太字）。</summary>

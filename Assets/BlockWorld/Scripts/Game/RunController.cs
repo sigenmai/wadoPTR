@@ -28,6 +28,12 @@ namespace BlockWorld
         int lastDepart = -1;
         int lastPhase;
 
+        // 体力（SurvivalMath）
+        [System.NonSerialized] public float hp = SurvivalMath.MAX_HP;
+        float lastHurt = -100f, rockTimer;
+        int[] feet = new int[3];
+        int[] rngRock = new int[1];
+
         public bool InMine() { return inMine; }
 
         /// <summary>トロッコの秒読みが始まった（DepartureTrain から、全員の手元で）。</summary>
@@ -45,6 +51,10 @@ namespace BlockWorld
             arriveMs = Networking.GetServerTimeInMilliseconds();
             total = RunRules.TotalSeconds(false, 1);
             lastPhase = RunRules.PHASE_NORMAL;
+            hp = SurvivalMath.MAX_HP; lastHurt = -100f;
+            VRCPlayerApi lp0 = Networking.LocalPlayer;
+            MineGen.Seed(rngRock, train.seed ^ (lp0 != null ? lp0.playerId * 7919 : 1));
+            state.BeginRun();
             VRCPlayerApi lp = Networking.LocalPlayer;
             if (lp != null) lp.TeleportTo(world.EntryPosition(), world.EntryRotation());
             hud.Message(world.IsReady() ? "掘れ！ 時間内に帰りのトロッコへ" : "鉱山を作っています…", 3f);
@@ -58,15 +68,33 @@ namespace BlockWorld
             int[] c = new int[MineGen.BLOCK_TYPES]; state.CountOres(c);
             int n = 0; for (int i = 0; i < c.Length; i++) n += c[i];
             Teleport(lobbySpawn);
-            hud.Message("生還！ 鉱石 " + n + " 個。買い取り所で売るか、倉庫に預けよう", 4f);
+            string art = state.EndRun(true, train != null ? train.rank : 1, 0);
+            hud.Message("生還！ 鉱石 " + n + " 個。買い取り所で売るか、倉庫に預けよう" + art, 5f);
         }
 
         void Die(string why)
         {
             inMine = false;
             state.ClearBackpack();
+            state.EndRun(false, train != null ? train.rank : 1, 0);
             Teleport(lobbySpawn);
             hud.Message(why + "\nバックパックの中身を失った…", 4f);
+        }
+
+        /// <summary>ダメージ（敵・溶岩・落石から）。知らせは 1 秒に 1 回まで。</summary>
+        public void Hurt(float dmg, string why)
+        {
+            if (!inMine || dmg <= 0f) return;
+            if (Time.time - lastHurt > 1f && hud != null) hud.Message(why, 1.2f);
+            if (hud != null) hud.Flash();
+            hp -= dmg; lastHurt = Time.time;
+        }
+
+        string HpText()
+        {
+            int v = Mathf.CeilToInt(Mathf.Max(0f, hp));
+            string c = v > 60 ? "#7dff8a" : v > 30 ? "#ffd24a" : "#ff4a3a";
+            return "<color=" + c + ">♥ " + v + "</color>";
         }
 
         void Teleport(Transform t)
@@ -87,8 +115,22 @@ namespace BlockWorld
                 headLamp.gameObject.SetActive(inMine);
                 if (inMine) { VRCPlayerApi.TrackingData h = lp.GetTrackingData(VRCPlayerApi.TrackingDataType.Head); headLamp.SetPositionAndRotation(h.position, h.rotation); }
             }
-            state.ApplySpeed(baseWalk, baseRun);
-            string status = state.money + " G   バックパック " + state.UsedCells() + "/" + state.TotalCells() + "   " + PlayerState.PickaxeName(state.tier);
+            float speedMul = 1f;
+            if (inMine && world.IsReady())
+            {
+                // 足元と体のブロック（溶岩・マグマ・水）
+                world.ToBlock(lp.GetPosition() + Vector3.up * 0.1f, feet);
+                int at = world.BlockAt(feet[0], feet[1], feet[2]);
+                int under = world.BlockAt(feet[0], feet[1] - 1, feet[2]);
+                float dps = SurvivalMath.FloorDps(under, at);
+                if (dps > 0f) Hurt(dps * Time.deltaTime, under == MineGen.MAGMA && at != MineGen.LAVA ? "熱い！" : "溶岩だ！ 離れろ！");
+                speedMul = SurvivalMath.SpeedMul(under, at);
+                int layer = LootMath.LayerOf(feet[1]);
+                if (layer > state.runDeepest) state.runDeepest = layer;
+            }
+            state.ApplySpeed(baseWalk * speedMul, baseRun * speedMul);
+            if (inMine) hp = SurvivalMath.Regen(hp, Time.time - lastHurt, Time.deltaTime);
+            string status = (inMine ? HpText() + "   " : "") + state.money + " G   バックパック " + state.UsedCells() + "/" + state.TotalCells() + "   " + PlayerState.PickaxeName(state.tier);
             hud.statusLine = status;
             if (!inMine)
             {
@@ -104,6 +146,16 @@ namespace BlockWorld
                 if (ph == RunRules.PHASE_ROCKS) hud.Message("岩が落ちてきた！ 急いで戻れ！（残り 1 分）", 3f);
                 lastPhase = ph;
             }
+            if (ph == RunRules.PHASE_ROCKS)
+            {
+                rockTimer += Time.deltaTime;
+                if (rockTimer >= 1f)
+                {
+                    rockTimer -= 1f;
+                    if (MineGen.Range(rngRock, 100) < (int)(SurvivalMath.ROCK_CHANCE * 100f)) Hurt(SurvivalMath.ROCK_HIT, "落石！");
+                }
+            }
+            if (inMine && hp <= 0f) { Die("倒れてしまった！"); return; }
             if (ph == RunRules.PHASE_COLLAPSED) Die("鉱山が崩れた！");
         }
     }

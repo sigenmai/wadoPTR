@@ -21,6 +21,12 @@ namespace BlockWorld
         [System.NonSerialized] public int[] storage;        // 倉庫の鉱石（ブロックの番号ごとの数）
         [System.NonSerialized] public bool loaded;
 
+        // アーティファクト（遺物）：持っている数・かけら（保存）と、この潜りで見つけた物（生還したら持ち帰る。死ぬと失う）
+        [System.NonSerialized] public int[] artifacts;
+        [System.NonSerialized] public int[] fragments;
+        [System.NonSerialized] public int[] runFound;
+        [System.NonSerialized] public int runDeepest;     // この潜りで行った一番深い層（0〜3）
+
         // バックパック：マス目と、入っている物（鉱石）
         [System.NonSerialized] public int[] cells;
         [System.NonSerialized] public int gridW, gridH;
@@ -28,7 +34,7 @@ namespace BlockWorld
         int[] itemCount;   // 重ねた数
         const int MAX_ITEMS = 64;
 
-        const string K_MONEY = "bw.money", K_TIER = "bw.tier", K_PACK = "bw.pack", K_STORE = "bw.store.";
+        const string K_MONEY = "bw.money", K_TIER = "bw.tier", K_PACK = "bw.pack", K_STORE = "bw.store.", K_ART = "bw.art.", K_FRAG = "bw.frag.";
 
         void Start() { Ensure(); }
 
@@ -38,6 +44,7 @@ namespace BlockWorld
             if (storage != null) return;
             storage = new int[MineGen.BLOCK_TYPES];
             itemOre = new int[MAX_ITEMS]; itemCount = new int[MAX_ITEMS];
+            artifacts = new int[ArtifactMath.COUNT]; fragments = new int[ArtifactMath.COUNT]; runFound = new int[ArtifactMath.COUNT];
             ResizeBackpack();
         }
 
@@ -51,6 +58,11 @@ namespace BlockWorld
             if (PlayerData.TryGetInt(player, K_PACK, out v)) packLevel = Mathf.Clamp(v, 1, BackpackMath.LEVELS);
             for (int o = 0; o < MineGen.BLOCK_TYPES; o++)
                 if (PlayerData.TryGetInt(player, K_STORE + o, out v)) storage[o] = v;
+            for (int a = 0; a < ArtifactMath.COUNT; a++)
+            {
+                if (PlayerData.TryGetInt(player, K_ART + a, out v)) artifacts[a] = v;
+                if (PlayerData.TryGetInt(player, K_FRAG + a, out v)) fragments[a] = v;
+            }
             loaded = true;
             ResizeBackpack();
         }
@@ -61,6 +73,7 @@ namespace BlockWorld
             PlayerData.SetInt(K_TIER, tier);
             PlayerData.SetInt(K_PACK, packLevel);
             for (int o = MineGen.COAL; o <= MineGen.RAINBOW; o++) PlayerData.SetInt(K_STORE + o, storage[o]);
+            for (int a = 0; a < ArtifactMath.COUNT; a++) { PlayerData.SetInt(K_ART + a, artifacts[a]); PlayerData.SetInt(K_FRAG + a, fragments[a]); }
         }
 
         // ---- バックパック ----
@@ -98,6 +111,71 @@ namespace BlockWorld
         public void CountOres(int[] counts)
         {
             for (int i = 0; i < MAX_ITEMS; i++) if (itemOre[i] != 0) counts[itemOre[i]] += itemCount[i];
+        }
+
+        // ---- 潜り（ラン）の始まりと終わり ----
+        public void BeginRun()
+        {
+            Ensure();
+            for (int a = 0; a < ArtifactMath.COUNT; a++) runFound[a] = 0;
+            runDeepest = 0;
+        }
+
+        public void FoundArtifact(int a) { if (a >= 0 && a < ArtifactMath.COUNT) runFound[a]++; }
+
+        public void AddMoney(int g) { money += g; Save(); }
+
+        /// <summary>
+        /// 潜りの終わり：生還なら見つけた遺物を持ち帰り、行った層までの遺物のかけらをもらう（死んだら両方 0）。
+        /// eventsMask はその回のイベント（ビット）。条件つきの遺物はそのイベントがあった回だけ。知らせの文を返す。
+        /// </summary>
+        public string EndRun(bool survived, int rank, int eventsMask)
+        {
+            Ensure();
+            string msg = "";
+            for (int a = 0; a < ArtifactMath.COUNT; a++)
+            {
+                if (survived && runFound[a] > 0) { artifacts[a] += runFound[a]; msg += "\n遺物：" + ArtifactMath.Name(a) + "！"; }
+                int ev = ArtifactMath.NeedsEvent(a);
+                if (ArtifactMath.NeedsStructure(a) != -1 && runFound[a] == 0) continue;   // 生成物の遺物のかけらは、その生成物で何か見つけた回だけ
+                if (ev != -1 && (eventsMask & (1 << ev)) == 0) continue;
+                int f = ArtifactMath.FragmentsPerRun(a, runDeepest, rank, survived);
+                fragments[a] += f;
+                runFound[a] = 0;
+            }
+            for (int a = 0; a < ArtifactMath.COUNT; a++) runFound[a] = 0;
+            Save();
+            return msg;
+        }
+
+        /// <summary>工房：かけらが 10 個たまった遺物を組み直す。組み直した数を返す。</summary>
+        public int CraftArtifacts()
+        {
+            int n = 0;
+            for (int a = 0; a < ArtifactMath.COUNT; a++)
+            {
+                int c = ArtifactMath.Craftable(fragments[a]);
+                if (c > 0) { artifacts[a] += c; fragments[a] -= c * ArtifactMath.FRAGMENTS_PER_ARTIFACT; n += c; }
+            }
+            if (n > 0) Save();
+            return n;
+        }
+
+        /// <summary>遺物 a を count 個、b を bCount 個持っているか（無い物は「要らない」）。</summary>
+        bool HasArt(int a, int aCount, int b, int bCount) { return ArtifactMath.Has(artifacts, a, aCount, b, bCount); }
+
+        void UseArt(int a, int aCount, int b, int bCount)
+        {
+            if (a != ArtifactMath.NONE) artifacts[a] -= aCount;
+            if (b != ArtifactMath.NONE) artifacts[b] -= bCount;
+        }
+
+        string NeedArtText(int a, int aCount, int b, int bCount)
+        {
+            string s = "";
+            if (a != ArtifactMath.NONE) s += ArtifactMath.Name(a) + " ×" + aCount + "（" + artifacts[a] + "）";
+            if (b != ArtifactMath.NONE) s += (s.Length > 0 ? "・" : "") + ArtifactMath.Name(b) + " ×" + bCount + "（" + artifacts[b] + "）";
+            return s + " が要ります";
         }
 
         public void ClearBackpack()
@@ -151,11 +229,12 @@ namespace BlockWorld
             int t = tier + 1;
             if (t >= PickaxeMath.TIERS) return "もう一番上のツルハシです";
             if (t > PickaxeMath.MaxTierForShop(shopLevel)) return "道具屋のレベルが足りません";
-            if (ArtifactMath.PickaxeReqA(t) != ArtifactMath.NONE) return ArtifactMath.Name(ArtifactMath.PickaxeReqA(t)) + " が要ります（遺物はこれから）";
+            int aa = ArtifactMath.PickaxeReqA(t), ac = ArtifactMath.PickaxeReqACount(t), ab = ArtifactMath.PickaxeReqB(t), bc = ArtifactMath.PickaxeReqBCount(t);
+            if (!HasArt(aa, ac, ab, bc)) return NeedArtText(aa, ac, ab, bc);
             int m = PickaxeMath.UpgradeMoney(t), ore = PickaxeMath.UpgradeOre(t), oc = PickaxeMath.UpgradeOreCount(t);
             if (money < m) return "お金が足りません（" + m + "）";
             if (storage[ore] < oc) return "倉庫の " + OreName(ore) + " が足りません（" + storage[ore] + " / " + oc + "）";
-            money -= m; storage[ore] -= oc; tier = t;
+            money -= m; storage[ore] -= oc; tier = t; UseArt(aa, ac, ab, bc);
             Save();
             return "ツルハシを強化しました：" + PickaxeName(t);
         }
@@ -166,11 +245,12 @@ namespace BlockWorld
             int b = packLevel + 1;
             if (b > BackpackMath.LEVELS) return "もう一番大きいバックパックです";
             if (UsedCells() > 0) return "先にバックパックを空にしてください";
-            if (ArtifactMath.BackpackReq(b) != ArtifactMath.NONE) return ArtifactMath.Name(ArtifactMath.BackpackReq(b)) + " が要ります（遺物はこれから）";
+            int ba = ArtifactMath.BackpackReq(b), bn = ba == ArtifactMath.NONE ? 0 : 1;
+            if (!HasArt(ba, bn, ArtifactMath.NONE, 0)) return NeedArtText(ba, bn, ArtifactMath.NONE, 0);
             int m = BackpackMath.UpgradeMoney(b), ore = BackpackMath.UpgradeOre(b), oc = BackpackMath.UpgradeOreCount(b);
             if (money < m) return "お金が足りません（" + m + "）";
             if (storage[ore] < oc) return "倉庫の " + OreName(ore) + " が足りません（" + storage[ore] + " / " + oc + "）";
-            money -= m; storage[ore] -= oc; packLevel = b;
+            money -= m; storage[ore] -= oc; packLevel = b; UseArt(ba, bn, ArtifactMath.NONE, 0);
             ResizeBackpack();
             Save();
             return "バックパックが広くなりました：" + gridW + "×" + gridH;

@@ -27,7 +27,11 @@ namespace BlockWorld
                 hud.Message(n > 0 ? "倉庫に " + n + " 個預けました（強化の材料）" : "預ける鉱石がありません", 3f);
             }
             else if (mode == PICKAXE) hud.Message(state.TryUpgradePickaxe(shopLevel), 4f);
-            else if (mode == BACKPACK) hud.Message(state.TryUpgradeBackpack(), 4f);
+            else if (mode == BACKPACK)
+            {
+                int c = state.CraftArtifacts();   // 工房：かけらが 10 個たまった遺物は先に組み直す
+                hud.Message((c > 0 ? "遺物のかけらから " + c + " 個組み直しました\n" : "") + state.TryUpgradeBackpack(), 4f);
+            }
             else if (mode == RETURN) run.ReturnToLobby();
         }
     }
