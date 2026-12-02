@@ -59,7 +59,7 @@ namespace BlockWorld
                 int before = state.packLevel;
                 state.TryUpgradeBackpack();
                 if (state.packLevel > before) hud.Celebrate(state.gridW + " × " + state.gridH);
-                else if (c > 0) hud.Celebrate("RELIC");
+                else if (c > 0) hud.CelebrateArtifact(state.lastCrafted);
                 else hud.Deny();
             }
             else if (mode == RETURN) run.UseReturnCart();

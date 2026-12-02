@@ -13,7 +13,9 @@ namespace BlockWorld
         public PlayerState state;
         public Hud hud;
         public TMPro.TextMeshPro text;
-        public TMPro.TextMeshPro artifactText;
+        public MeshFilter[] artSlots;              // 遺物 12 個の絵（持っていないものは影）
+        public TMPro.TextMeshPro[] artCounts;
+        public Mesh[] artIcons, artDim;
         float refresh;
 
         public void Upgrade(int f)
@@ -42,17 +44,16 @@ namespace BlockWorld
                           + " <color=#aaaaaa>(" + state.storage[RunRules.FacilityOre(lv)] + ")</color></size>\n";
             }
             text.text = s;
-            if (artifactText == null) return;
-            string a = "<b>遺物</b>\n<size=80%>";
-            int shown = 0;
-            for (int k = 0; k < ArtifactMath.COUNT; k++)
+            if (artSlots == null) return;
+            for (int k = 0; k < ArtifactMath.COUNT && k < artSlots.Length; k++)
             {
-                if (state.artifacts[k] == 0 && state.fragments[k] == 0) continue;
-                a += ArtifactMath.Name(k) + " ×" + state.artifacts[k] + " <color=#aaaaaa>(" + state.fragments[k] + "/10)</color>" + (shown % 2 == 1 ? "\n" : "   ");
-                shown++;
+                int n = state.artifacts[k], fr = state.fragments[k];
+                if (artSlots[k] != null) artSlots[k].sharedMesh = n > 0 ? artIcons[k] : artDim[k];
+                if (artCounts[k] == null) continue;
+                string t = n > 0 ? "<b>×" + n + "</b>" : "";
+                if (fr > 0) t += "\n<size=60%><color=#aaaaaa>" + fr + "/10</color></size>";
+                artCounts[k].text = t;
             }
-            if (shown == 0) a += "<color=#888888>—</color>";
-            artifactText.text = a + "</size>";
         }
     }
 }

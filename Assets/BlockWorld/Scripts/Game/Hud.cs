@@ -30,6 +30,9 @@ namespace BlockWorld
         [Header("絵（HudBuilder が作る）")]
         public GameObject mineGroup;                // 鉱山の中だけ出す物（玉・道具・時間）
         public Transform timerPlate, orbRoot, ribbonRoot, bannerRoot;
+        public MeshFilter bannerIcon;               // 遺物を見つけたときだけ旗の上に出る
+        public Mesh[] artIcons;
+        Vector3 iconBase, iconScale;
         public Renderer orbLiquid;                  // _Fill で液体の高さ
         public GameObject[] slotRoots;              // 道具のスロット（0 = 選んでいる物）
         public MeshFilter[] slotIcons;
@@ -160,8 +163,19 @@ namespace BlockWorld
             Sfx(hurtClip);
         }
 
+        /// <summary>遺物：名前の旗と、その上で跳ねるアイコン。</summary>
+        public void CelebrateArtifact(int a)
+        {
+            Celebrate(ArtifactMath.Name(a));
+            if (bannerIcon != null && artIcons != null && a >= 0 && a < artIcons.Length)
+            {
+                bannerIcon.sharedMesh = artIcons[a]; bannerIcon.gameObject.SetActive(true);
+            }
+        }
+
         public void Celebrate(string s)
         {
+            if (bannerIcon != null) bannerIcon.gameObject.SetActive(false);
             if (titleText != null) { titleText.text = s; titleText.color = new Color(1f, 0.85f, 0.3f); }
             titleStart = Time.time; titleUntil = Time.time + 2.8f;
             if (bannerRoot != null) bannerRoot.gameObject.SetActive(true);
@@ -219,6 +233,7 @@ namespace BlockWorld
                 if (timerPlate != null) timerBase = timerPlate.localScale;
                 if (ribbonRoot != null) ribbonBase = ribbonRoot.localScale;
                 if (bannerRoot != null) bannerBase = bannerRoot.localPosition;
+                if (bannerIcon != null) { iconBase = bannerIcon.transform.localPosition; iconScale = bannerIcon.transform.localScale; bannerIcon.gameObject.SetActive(false); }
                 if (feedRoots != null) { feedBase = new Vector3[feedRoots.Length]; for (int i = 0; i < feedRoots.Length; i++) feedBase[i] = feedRoots[i].localPosition; }
             }
 
@@ -306,6 +321,14 @@ namespace BlockWorld
                     float drop = 1f - EaseOutBack(a / 0.45f);
                     bannerRoot.localPosition = bannerBase + new Vector3(0f, drop * 0.25f, 0f);
                     bannerRoot.localScale = Vector3.one * (1f + 0.03f * Mathf.Sin(a * 6f)) * Mathf.Clamp01((titleUntil - now) / 0.4f + 0.2f);
+                    if (bannerIcon != null && bannerIcon.gameObject.activeSelf)
+                    {
+                        // 旗のあとから飛び出して、ふわふわ浮く
+                        float pop = EaseOutBack((a - 0.25f) / 0.35f) * (a > 0.25f ? 1f : 0f);
+                        bannerIcon.transform.localScale = iconScale * pop;
+                        bannerIcon.transform.localPosition = iconBase + new Vector3(0f, 0.008f * Mathf.Sin(a * 4f), 0f);
+                        bannerIcon.transform.localRotation = Quaternion.Euler(0f, 0f, 6f * Mathf.Sin(a * 3f));
+                    }
                 }
             }
 

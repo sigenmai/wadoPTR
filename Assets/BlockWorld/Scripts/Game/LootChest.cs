@@ -50,7 +50,7 @@ namespace BlockWorld
             int got = 0;
             for (int i = 0; i < roll[2]; i++) if (state.AddOre(roll[1])) got++;
             if (hud != null) { hud.PopCoin("+" + roll[0] + " G"); hud.SfxCoin(); if (got > 0) hud.PopOre(roll[1], "+" + got); }
-            if (roll[3] != ArtifactMath.NONE) { state.FoundArtifact(roll[3]); if (hud != null) hud.Celebrate(ArtifactMath.Name(roll[3])); }
+            if (roll[3] != ArtifactMath.NONE) { state.FoundArtifact(roll[3]); if (hud != null) hud.CelebrateArtifact(roll[3]); }
             if (openSound != null) openSound.Play();
             animT = 0f;
         }

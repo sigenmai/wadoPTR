@@ -35,6 +35,9 @@ namespace BlockWorld
         public TMPro.TextMeshPro[] shelfTexts;
         // 今 → 次
         public MeshFilter curIcon, nextIcon;
+        public MeshFilter[] reqIcons;             // 要る遺物（右上）
+        public TMPro.TextMeshPro[] reqTexts;
+        public Mesh[] artIcons;
         public Transform curGrid, nextGrid;
         public Transform[] curCells, nextCells;
         public MeshFilter[] nextCellFilters;
@@ -166,10 +169,15 @@ namespace BlockWorld
 
         string Money(int m) { return Col(m + " G", state.money >= m); }
 
-        string Art(int a, int n)
+        /// <summary>要る遺物をボタンの右のアイコンで見せる（k 番目の枠）。</summary>
+        void Req(int k, int a, int n)
         {
-            if (a == ArtifactMath.NONE || n <= 0) return "";
-            return "  " + Col(ArtifactMath.Name(a) + " " + state.artifacts[a] + " / " + n, state.artifacts[a] >= n);
+            if (reqIcons == null || k >= reqIcons.Length || reqIcons[k] == null) return;
+            bool on = a != ArtifactMath.NONE && n > 0;
+            reqIcons[k].gameObject.SetActive(on); reqTexts[k].gameObject.SetActive(on);
+            if (!on) return;
+            reqIcons[k].sharedMesh = At(artIcons, a);
+            reqTexts[k].text = Col(state.artifacts[a] + "/" + n, state.artifacts[a] >= n);
         }
 
         static string F1(float v) { int k = Mathf.RoundToInt(v * 10f); return (k / 10) + "." + (k % 10); }
@@ -178,6 +186,7 @@ namespace BlockWorld
         void DrawPickaxe()
         {
             int c = state.tier, t = c + 1;
+            Req(0, ArtifactMath.NONE, 0); Req(1, ArtifactMath.NONE, 0);
             curIcon.sharedMesh = At(pickIcons, c);
             tCur.text = PlayerState.PickaxeName(c) + "\n速さ ×" + F1(PickaxeMath.Speed(c)) + "\n硬さ " + PickaxeMath.Hardness(c);
             if (t >= PickaxeMath.TIERS)
@@ -190,7 +199,8 @@ namespace BlockWorld
             if (t > PickaxeMath.MaxTierForShop(lv)) { tCost.text = Col("道具屋 Lv " + (lv + 1), false); SetButton(false); return; }
             int m = PickaxeMath.UpgradeMoney(t), ore = PickaxeMath.UpgradeOre(t), oc = PickaxeMath.UpgradeOreCount(t);
             int aa = ArtifactMath.PickaxeReqA(t), ac = ArtifactMath.PickaxeReqACount(t), ab = ArtifactMath.PickaxeReqB(t), bc = ArtifactMath.PickaxeReqBCount(t);
-            tCost.text = Money(m) + "   " + Have(ore, oc) + Art(aa, ac) + Art(ab, bc);
+            tCost.text = Money(m) + "   " + Have(ore, oc);
+            Req(0, aa, ac); Req(1, ab, bc);
             bool ok = state.money >= m && state.storage[ore] >= oc
                       && (aa == ArtifactMath.NONE || state.artifacts[aa] >= ac) && (ab == ArtifactMath.NONE || state.artifacts[ab] >= bc);
             SetButton(ok);
@@ -208,6 +218,7 @@ namespace BlockWorld
         void DrawWeapon()
         {
             int c = state.weaponTier, t = c + 1;
+            Req(0, ArtifactMath.NONE, 0); Req(1, ArtifactMath.NONE, 0);
             curIcon.sharedMesh = At(swordIcons, c);
             tCur.text = SwordText(c);
             if (t >= WeaponMath.TIERS)
@@ -258,7 +269,8 @@ namespace BlockWorld
             tNext.text = nw + " × " + nh;
             int m = BackpackMath.UpgradeMoney(b), ore = BackpackMath.UpgradeOre(b), oc = BackpackMath.UpgradeOreCount(b);
             int ba = ArtifactMath.BackpackReq(b);
-            string s = Money(m) + "   " + Have(ore, oc) + Art(ba, 1);
+            string s = Money(m) + "   " + Have(ore, oc);
+            Req(0, ba, ba == ArtifactMath.NONE ? 0 : 1); Req(1, ArtifactMath.NONE, 0);
             bool empty = state.UsedCells() == 0;
             if (!empty) s += "\n" + Col("0 / " + state.UsedCells(), false);
             tCost.text = s;

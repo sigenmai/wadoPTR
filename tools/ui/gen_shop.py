@@ -17,7 +17,7 @@ import json, os, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gen_hud import C, hx, ORES, ore_icon, pickaxe_icon, PICK, item_icons, simple_icon
+from gen_hud import C, hx, ORES, ore_icon, pickaxe_icon, PICK, item_icons, simple_icon, artifact_icons
 
 W, H = 512, 1024
 PX = 0.01          # 1 ピクセル = 1cm（板 160px = 1.6m）
@@ -287,6 +287,9 @@ def main():
         put('sword_%d' % t, simple_icon(sw))
     for k, f in item_icons().items(): put('item_%d' % k, simple_icon(f))
     put('panel_guild', panel_guild()); put('panel_prices', panel_prices())   # 拠点の掲示板の板（最後に足す：前の絵の場所を変えない）
+    for k, f in enumerate(artifact_icons()):   # 遺物：持っている絵と、まだの影
+        c = simple_icon(f); put('art_%d' % k, c)
+        d = C(c.w, c.h); m = c.a[..., 3] > 0; d.a[m] = (58, 50, 44, 255); d.a[m & (c.a[..., :3].sum(-1) < 60)] = (30, 25, 22, 255); put('art_%d_dim' % k, d)
     os.makedirs(out, exist_ok=True)
     Image.fromarray(atlas, 'RGBA').save(os.path.join(out, 'shop_atlas.png'))
     names = list(sprites)
@@ -318,7 +321,7 @@ SAMPLE = {
                       (6, ('石炭 ×31', '5 G', '155 G'), False), (12, ('赤い結晶 ×1', '141 G', '141 G'), True)]},
     'DEPOSIT': {'title': '倉庫', 'info': 'バックパックの鉱石 34 個', 'status': '開くと 1 つずつ出し入れできる'},
     'PICKAXE': {'title': 'ツルハシを鍛える', 'cur': '鉄のツルハシ\n速さ ×1.6\n硬さ 3 まで', 'next': '金のツルハシ\n速さ ×2.2\n硬さ 4 まで',
-                'cost': '1,200 G ✓   金鉱石 6 / 10'},
+                'cost': '1,200 G   金鉱石 6 / 10'},
     'WEAPON': {'title': '剣を鍛える', 'cur': '鉄の剣\nダメージ 9', 'next': '金の剣\nダメージ 13\nハンターがひるむ', 'cost': '900 G ✓   金鉱石 8 / 8 ✓'},
     'BACKPACK': {'title': 'バックパックの改造', 'cur': '今 5×4', 'next': '次 6×5', 'cost': '800 G ✓   銀鉱石 2 / 12'},
     'RETURN': {'title': '帰りのトロッコ', 'quota': 'ノルマ 186 / 310', 'info': '積める鉱石 14 個（値打ち 92）'},
@@ -384,6 +387,9 @@ def preview(folder):
             blit(('pick_%d' if k == 'pick' else 'sword_%d') % 3, xa, yy, 1.4)
             blit(('pick_%d' if k == 'pick' else 'sword_%d') % 4, xb, yy, 1.4)
             blit('arrow_right', 0, yy, 1.2)
+        if key in ('PICKAXE', 'BACKPACK'):   # 要る遺物（ShopUIBuilder の ReqArt と同じ場所）
+            for k, (a, t) in enumerate(((6, '1/3'), (9, '0/2')) if key == 'PICKAXE' else ((3, '1/1'),)):
+                blit('art_%d' % a, 36 + k * 22, -45, 0.9); text(t, 44 + k * 22, -45, 0.55, 14, 'l', (125, 255, 138) if t[0] == t[2] else (255, 110, 100))
         if s.get('grids'):
             xa, xb, yy = s['grids']
             for gi, (gw, gh, gx) in enumerate(((5, 4, xa), (6, 5, xb))):

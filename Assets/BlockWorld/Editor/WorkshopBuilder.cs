@@ -334,8 +334,22 @@ namespace BlockWorld.EditorTools
                     fb.state = state; fb.hud = hud;
                     fb.text = text(root.transform, "FacilityText", c + Vector3.up * 0.25f + frontW * 0.02f, 0.9f);
                     fb.text.transform.rotation = face; fb.text.rectTransform.sizeDelta = new Vector2(2.7f, 1.1f); fb.text.alignment = TMPro.TextAlignmentOptions.TopLeft;
-                    fb.artifactText = text(root.transform, "ArtifactText", c - Vector3.up * 0.58f + frontW * 0.02f, 0.7f);
-                    fb.artifactText.transform.rotation = face; fb.artifactText.rectTransform.sizeDelta = new Vector2(2.7f, 0.5f); fb.artifactText.alignment = TMPro.TextAlignmentOptions.TopLeft;
+                    // 遺物：12 個の絵を 6 × 2 に並べる（持っていない物は影・下に数とかけら）
+                    fb.artSlots = new MeshFilter[ArtifactMath.COUNT]; fb.artCounts = new TMPro.TextMeshPro[ArtifactMath.COUNT];
+                    fb.artIcons = new Mesh[ArtifactMath.COUNT]; fb.artDim = new Mesh[ArtifactMath.COUNT];
+                    Vector3 right = Vector3.Cross(Vector3.up, -frontW).normalized;   // 読む向きの右
+                    if (Vector3.Dot(face * Vector3.right, right) < 0f) right = -right;
+                    for (int a = 0; a < ArtifactMath.COUNT; a++)
+                    {
+                        fb.artIcons[a] = ShopUIBuilder.ArtMesh(a, false); fb.artDim[a] = ShopUIBuilder.ArtMesh(a, true);
+                        Vector3 p = c + right * (-1.12f + (a % 6) * 0.45f) - Vector3.up * (0.4f + (a / 6) * 0.25f) + frontW * 0.02f;
+                        var q = ShopUIBuilder.ArtQuad(root.transform, "Art" + a, a, true);
+                        if (q != null) { q.transform.position = p; q.transform.rotation = face; q.transform.localScale = new Vector3(1.1f, 1.1f, 1f); fb.artSlots[a] = q; }
+                        var ct = text(root.transform, "ArtCount" + a, p + right * 0.2f, 0.5f);
+                        ct.transform.rotation = face; ct.rectTransform.sizeDelta = new Vector2(0.24f, 0.22f); ct.alignment = TMPro.TextAlignmentOptions.Left;
+                        ct.transform.position = p + right * 0.21f; ct.text = "";
+                        fb.artCounts[a] = ct;
+                    }
                     // 行ごとの見えないボタン（文字の行の高さ 0.135）
                     for (int f = 0; f < RunRules.FACILITIES; f++)
                     {

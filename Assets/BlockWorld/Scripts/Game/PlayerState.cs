@@ -386,13 +386,14 @@ namespace BlockWorld
         }
 
         /// <summary>工房：かけらが 10 個たまった遺物を組み直す。組み直した数を返す。</summary>
+        [System.NonSerialized] public int lastCrafted = -1;
         public int CraftArtifacts()
         {
             int n = 0;
             for (int a = 0; a < ArtifactMath.COUNT; a++)
             {
                 int c = ArtifactMath.Craftable(fragments[a]);
-                if (c > 0) { artifacts[a] += c; fragments[a] -= c * ArtifactMath.FRAGMENTS_PER_ARTIFACT; n += c; }
+                if (c > 0) { artifacts[a] += c; fragments[a] -= c * ArtifactMath.FRAGMENTS_PER_ARTIFACT; n += c; lastCrafted = a; }
             }
             if (n > 0) Save();
             return n;

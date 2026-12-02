@@ -222,6 +222,19 @@ namespace BlockWorld.EditorTools
                 ui.nextIcon = Quad(root.transform, "NextIcon", null, s.compareXY[1] * px, y, Z_ART, 1.4f);
                 Quad(root.transform, "Arrow", "arrow_right", 0f, y, Z_ART, 1.2f);
             }
+            // 要る遺物（ボタンの右：アイコンと 持っている数 / 要る数）
+            if (!string.IsNullOrEmpty(s.compare) || (s.grids != null && s.grids.Length == 3))
+            {
+                ui.reqIcons = new MeshFilter[2]; ui.reqTexts = new TMPro.TextMeshPro[2];
+                for (int k = 0; k < 2; k++)
+                {
+                    float rx = (36f + k * 22f) * px, ry = -45f * px;
+                    ui.reqIcons[k] = Quad(root.transform, "ReqArt" + k, null, rx, ry, Z_ART, 0.9f);
+                    ui.reqTexts[k] = Label(root.transform, "ReqArtText" + k, rx + 8f * px + 7f * px, ry, 0.55f, 14f * px, "l", ink, 1);
+                }
+                ui.artIcons = new Mesh[ArtifactMath.COUNT];
+                for (int a = 0; a < ArtifactMath.COUNT; a++) ui.artIcons[a] = ArtMesh(a, false);
+            }
             // 今 → 次 のマス目（工房）
             if (s.grids != null && s.grids.Length == 3)
             {
@@ -238,6 +251,19 @@ namespace BlockWorld.EditorTools
                     ui.nextCells[k] = nf.transform; ui.nextCellFilters[k] = nf;
                 }
                 Quad(root.transform, "Arrow", "arrow_right", 0f, y, Z_ART, 1.2f);
+            }
+            // 要る遺物（ボタンの右：アイコンと 持っている数 / 要る数）
+            if (!string.IsNullOrEmpty(s.compare) || (s.grids != null && s.grids.Length == 3))
+            {
+                ui.reqIcons = new MeshFilter[2]; ui.reqTexts = new TMPro.TextMeshPro[2];
+                for (int k = 0; k < 2; k++)
+                {
+                    float rx = (36f + k * 22f) * px, ry = -45f * px;
+                    ui.reqIcons[k] = Quad(root.transform, "ReqArt" + k, null, rx, ry, Z_ART, 0.9f);
+                    ui.reqTexts[k] = Label(root.transform, "ReqArtText" + k, rx + 8f * px + 7f * px, ry, 0.55f, 14f * px, "l", ink, 1);
+                }
+                ui.artIcons = new Mesh[ArtifactMath.COUNT];
+                for (int a = 0; a < ArtifactMath.COUNT; a++) ui.artIcons[a] = ArtMesh(a, false);
             }
             // ノルマの棒（帰りのトロッコ）
             if (s.bar != null && s.bar.Length == 2)
@@ -279,6 +305,15 @@ namespace BlockWorld.EditorTools
             mf.transform.position = worldPos; mf.transform.rotation = worldRot;
             return mf.transform;
         }
+
+        /// <summary>遺物のアイコンの板（dim = まだ持っていない影）。看板の絵が無ければ null。</summary>
+        public static MeshFilter ArtQuad(Transform parent, string name, int a, bool dim)
+        {
+            if (data == null || !Has("art_" + a)) return null;
+            return Quad(parent, name, "art_" + a + (dim ? "_dim" : ""), 0f, 0f, 0f, 1f);
+        }
+
+        public static Mesh ArtMesh(int a, bool dim) { return data != null && Has("art_" + a) ? SpriteMesh("art_" + a + (dim ? "_dim" : ""), false) : null; }
 
         public static void Finish() { AssetDatabase.SaveAssets(); }
     }

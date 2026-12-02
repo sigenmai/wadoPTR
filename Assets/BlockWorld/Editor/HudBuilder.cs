@@ -82,6 +82,7 @@ namespace BlockWorld.EditorTools
             }
             // つなぐ
             hud.timerPlate = nodes["Timer"]; hud.orbRoot = nodes["Orb"]; hud.ribbonRoot = nodes["Ribbon"]; hud.bannerRoot = nodes["Banner"];
+            hud.bannerIcon = nodes["BannerIcon"].GetComponent<MeshFilter>();
             hud.orbLiquid = nodes["OrbLiquid"].GetComponent<MeshRenderer>();
             hud.slotRoots = new[] { nodes["Slot0"].gameObject, nodes["Slot1"].gameObject, nodes["Slot2"].gameObject };
             hud.slotIcons = new[] { nodes["Slot0Icon"].GetComponent<MeshFilter>(), nodes["Slot1Icon"].GetComponent<MeshFilter>(), nodes["Slot2Icon"].GetComponent<MeshFilter>() };
@@ -107,6 +108,8 @@ namespace BlockWorld.EditorTools
             for (int k = 0; k < BackpackMath.ITEM_KINDS; k++) if (Has("item_" + k)) hud.itemIcons[k] = SpriteMesh("item_" + k, false);
             hud.pickIcons = new Mesh[PickaxeMath.TIERS];
             for (int t = 0; t < PickaxeMath.TIERS; t++) hud.pickIcons[t] = SpriteMesh("pick_" + t, false);
+            hud.artIcons = new Mesh[ArtifactMath.COUNT];
+            for (int a = 0; a < ArtifactMath.COUNT; a++) hud.artIcons[a] = SpriteMesh("art_" + a, false);
             hud.coinIcon = SpriteMesh("coin", false); hud.gemIcon = SpriteMesh("gem", false);
             hud.weaponIcons = new Mesh[WeaponMath.TIERS];
             for (int t = 1; t < WeaponMath.TIERS; t++) hud.weaponIcons[t] = SpriteMesh("sword_" + t, false);

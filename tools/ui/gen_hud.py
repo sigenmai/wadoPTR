@@ -266,6 +266,75 @@ def item_icons():
             15: p_wood, 16: p_powder, 17: p_spring, 18: p_rope, 19: p_relic}
 
 
+def artifact_icons():
+    """遺物（ArtifactMath：0 ランプ 1 苔の歯車 2 羅針盤 3 真珠 4 溶岩の心臓 5 金槌 6 深淵の目 7 星の欠片 8 歯車の王冠 9 帝国の印章 10 虹の羽根 11 ハンターの涙）。"""
+    def gear(c, cx, cy, r, col, hole):
+        for k in range(8):
+            import math
+            a = k * math.pi / 4; c.rect(int(cx + math.cos(a) * r) - 1, int(cy + math.sin(a) * r) - 1, int(cx + math.cos(a) * r), int(cy + math.sin(a) * r), hx(col))
+        c.disc(cx, cy, r - 0.8, hx(col)); c.disc(cx, cy, hole, hx(OUT_HOLE))
+    def lamp(c):
+        c.rect(6, 1, 9, 2, hx('#4a4e56')); c.rect(4, 3, 11, 4, hx('#6a5a3a')); c.rect(4, 5, 11, 11, hx('#3a3e46'))
+        c.rect(5, 5, 10, 11, hx('#ffb43a')); c.rect(6, 6, 9, 9, hx('#fff2b0')); c.rect(4, 12, 11, 14, hx('#6a5a3a'))
+    def mossy(c):
+        gear(c, 7.5, 8.5, 6, '#8a8e96', 2)
+        for (x, y) in ((3, 5), (4, 4), (5, 3), (4, 5), (3, 6), (10, 12), (11, 11), (10, 11), (12, 10), (12, 6), (2, 9), (2, 10), (3, 11)): c.px(x, y, hx('#5ac85a'))
+        for (x, y) in ((6, 12), (11, 4), (4, 6), (9, 13), (2, 8)): c.px(x, y, hx('#2a8a3a'))
+    def compass(c):
+        c.disc(7.5, 8.5, 6.5, hx('#c89a3a')); c.disc(7.5, 8.5, 5.3, hx('#1e4a50')); c.rect(7, 0, 8, 2, hx('#c89a3a'))
+        for i in range(4): c.px(7 + (i > 1), 4 + i, hx('#4fd8c8')); c.px(7 + (i > 1), 9 + i, hx('#d8e0e8'))
+        c.px(7, 8, hx('#ffffff')); c.px(8, 8, hx('#ffffff'))
+    def pearl(c):
+        c.rect(2, 10, 13, 13, hx('#6a7a9a')); c.rect(3, 9, 12, 9, hx('#8a9aba'))
+        c.disc(7.5, 7, 4.3, hx('#e8eef8')); c.disc(6.5, 6, 1.6, hx('#ffffff')); c.px(9, 9, hx('#b8c4dc')); c.px(10, 8, hx('#b8c4dc'))
+    def heart(c):
+        c.disc(5, 6, 3.4, hx('#c81c24')); c.disc(10, 6, 3.4, hx('#c81c24'))
+        for y in range(7, 14): c.rect(1 + (y - 6), y, 14 - (y - 6), y, hx('#c81c24'))
+        c.rect(5, 6, 6, 8, hx('#ffb43a')); c.rect(8, 8, 10, 9, hx('#ffb43a')); c.px(7, 10, hx('#ffe060')); c.px(4, 4, hx('#ff6a5a'))
+    def hammer(c):
+        for i in range(9): c.px(3 + i, 14 - i, hx('#6a4428')); c.px(4 + i, 14 - i, hx('#8a5a34'))
+        for i in range(7): c.rect(6 + i, 1 + i - 2, 7 + i, 4 + i - 2, hx('#4a4e56'))
+        for i in range(3): c.rect(6 + i, -1 + i, 7 + i, 2 + i, hx('#ff7a2a'))
+        c.px(7, 0, hx('#ffd24a')); c.px(13, 6, hx('#8a8e96'))
+    def eye(c):
+        for x in range(1, 15):
+            h = int(5 - abs(x - 7.5) ** 2 / 11.5)
+            c.rect(x, 8 - h, x, 8 + h, hx('#2a1a3a'))
+        c.disc(7.5, 8, 3.6, hx('#9a3aff')); c.disc(7.5, 8, 2.2, hx('#ff7aff')); c.rect(7, 6, 8, 10, hx('#0a0410'))
+        c.px(6, 6, hx('#ffffff'))
+    def star(c):
+        pts = [(7, 1), (8, 1), (6, 3), (9, 3), (5, 5), (10, 5)]
+        for y in range(1, 15):
+            w = 1 + (y if y < 7 else 14 - y) // 2
+            c.rect(7 - w + 1, y, 8 + w - 1, y, hx('#9ac0ff'))
+        c.rect(7, 3, 8, 11, hx('#e8f0ff')); c.px(6, 5, hx('#ffffff')); c.px(11, 2, hx('#ffffff')); c.px(2, 12, hx('#ffffff'))
+    def crown(c):
+        c.rect(2, 8, 13, 13, hx('#c89a3a')); c.rect(2, 13, 13, 13, hx('#8a6a2a'))
+        for x in (2, 7, 12): c.rect(x, 4, x + 1, 8, hx('#c89a3a'))
+        for x in (2, 7, 12): c.rect(x, 2, x + 1, 3, hx('#ffe060'))
+        c.rect(4, 10, 5, 11, hx('#4fd8c8')); c.rect(7, 10, 8, 11, hx('#c8343a')); c.rect(10, 10, 11, 11, hx('#4fd8c8')); c.rect(2, 8, 13, 8, hx('#ffe060'))
+    def seal(c):
+        c.disc(7.5, 8.5, 6.5, hx('#8a1c24')); c.disc(7.5, 8.5, 5, hx('#c8343a'))
+        c.rect(5, 6, 10, 6, hx('#ffd24a')); c.rect(7, 6, 8, 11, hx('#ffd24a')); c.rect(5, 11, 10, 11, hx('#ffd24a'))
+        c.px(2, 4, hx('#c8343a')); c.px(13, 13, hx('#c8343a'))
+    def feather(c):
+        cols = ['#ff5a4a', '#ffb43a', '#ffe060', '#7dff8a', '#4fd8c8', '#7a8aff', '#ff7aff']
+        for i in range(10):
+            y = 1 + i; w = 2 if i < 2 else 3 if i < 8 else 2
+            c.rect(9 - w - i // 3, y, 9 + w - i // 3 - 1, y, hx(cols[i * 7 // 10]))
+        for i in range(5): c.px(4 - i // 3 + 0, 11 + i // 1 if 11 + i < 16 else 15, hx('#e8e0d0'))
+        for i in range(12): c.px(8 - i // 3, 2 + i, hx('#ffffff'))
+    def tear(c):
+        for y in range(1, 15):
+            w = 0 if y < 3 else min(5, (y - 1) // 2) if y < 11 else 5 - (y - 11)
+            c.rect(7 - w, y, 8 + w, y, hx('#c81c24'))
+        c.rect(5, 9, 6, 11, hx('#ff8a7a')); c.px(9, 12, hx('#ff5a4a')); c.px(7, 2, hx('#ff5a4a'))
+    return [lamp, mossy, compass, pearl, heart, hammer, eye, star, crown, seal, feather, tear]
+
+
+OUT_HOLE = '#120c0a'
+
+
 ORES = {6: '#2a2a2e', 7: '#e07a3a', 8: '#d8c8b8', 9: '#e8ecf4', 10: '#4fd8c8', 11: '#ffd24a', 12: '#ff5a4a', 13: '#6ae0f0', 14: '#ff7aff', 25: '#9ac0ff'}
 
 
@@ -312,6 +381,7 @@ LAYOUT = [
     ['MoneyIcon', 'root', 'Money', 'coin', -0.122, 0, -0.001, 1.15, 'c'],
     ['Ribbon', 'root', '', 'ribbon', 0.0, 0.15, 0.002, K, 'c'],
     ['Banner', 'root', '', 'banner', 0.0, 0.02, 0.002, K, 'c'],
+    ['BannerIcon', 'root', 'Banner', 'art_6', 0.0, 0.1, -0.002, 2.6, 'c'],   # 遺物を見つけたとき：旗の上で跳ねる
 ] + [x for i in range(4) for x in (
     ['Feed%d' % i, 'root', '', 'plate_feed', 0.54, -0.23 + i * 0.095, 0.002, K, 'c'],
     ['Feed%dIcon' % i, 'root', 'Feed%d' % i, 'ore_11', -0.105, 0, -0.001, 1.1, 'c'])]
@@ -355,6 +425,7 @@ def main():
         put('sword_%d' % t, simple_icon(sw))
     for o, col in ORES.items(): put('ore_%d' % o, ore_icon(col))
     slot('slot_hud', light=True); slot('slot_hud_sel', gold=True, light=True)   # 最後に足す（前の絵の場所を変えない）
+    for k, f in enumerate(artifact_icons()): put('art_%d' % k, simple_icon(f))
     os.makedirs(out, exist_ok=True)
     Image.fromarray(atlas, 'RGBA').save(os.path.join(out, 'hud_atlas.png'))
     # 確認画面用（辞書・配列）と Unity の JsonUtility 用（名前の配列・物の配列）を両方
