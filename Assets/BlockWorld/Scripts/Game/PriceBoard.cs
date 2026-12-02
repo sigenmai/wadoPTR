@@ -19,7 +19,7 @@ namespace BlockWorld
             int day = PlayerState.Today();
             if (day == shownDay) return;
             shownDay = day;
-            string s = "<b>今日の買い取り値</b>\n";
+            string s = "<b>今日の買い取り値</b>\n<size=40%> </size>\n";
             int col = 0;
             for (int o = MineGen.COAL; o <= MineGen.RAINBOW; o++)
             {

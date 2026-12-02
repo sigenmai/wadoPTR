@@ -315,10 +315,12 @@ namespace BlockWorld.EditorTools
                 Vector3 data = new Vector3(pi.pos[0], pi.pos[1], pi.pos[2]);
                 Vector3 frontW = lobbyRoot.TransformVector(new Vector3(fx, 0f, fz)).normalized;   // 根の z の −1 倍も入れる
                 Quaternion face = Quaternion.LookRotation(-frontW);   // 文字は前から読める
+                float front = FrontDepth(d, pi.model) + 0.03f;        // モデルの一番前（貼った紙や飾り）より前に板を出す
                 if (pi.model == "quest_board")
                 {
-                    Vector3 c = lobbyRoot.TransformPoint(data + new Vector3(fx, 0f, fz) * 0.12f + Vector3.up * 1.62f);
-                    var bq = Primitive(root.transform, PrimitiveType.Quad, "FacilityBack", back); bq.position = c - frontW * 0.01f; bq.rotation = face; bq.localScale = new Vector3(2.8f, 1.7f, 1f);
+                    Vector3 c = lobbyRoot.TransformPoint(data + new Vector3(fx, 0f, fz) * front + Vector3.up * 1.62f);
+                    if (ShopUIBuilder.Plate(root.transform, "FacilityBack", "panel_guild", c - frontW * 0.005f, face) == null)
+                    { var bq = Primitive(root.transform, PrimitiveType.Quad, "FacilityBack", back); bq.position = c - frontW * 0.005f; bq.rotation = face; bq.localScale = new Vector3(2.8f, 1.7f, 1f); }
                     var fbGo = new GameObject("FacilityBoard"); fbGo.transform.SetParent(root.transform, false);
                     var fb = UdonSharpUndo.AddComponent<FacilityBoard>(fbGo);
                     fb.state = state; fb.hud = hud;
@@ -339,15 +341,31 @@ namespace BlockWorld.EditorTools
                 }
                 else
                 {
-                    Vector3 c = lobbyRoot.TransformPoint(data + new Vector3(fx, 0f, fz) * 0.12f + Vector3.up * 2.1f);
-                    var bq = Primitive(root.transform, PrimitiveType.Quad, "PriceBack", back); bq.position = c - frontW * 0.01f; bq.rotation = face; bq.localScale = new Vector3(3.1f, 1.8f, 1f);
+                    Vector3 c = lobbyRoot.TransformPoint(data + new Vector3(fx, 0f, fz) * front + Vector3.up * 2.1f);
+                    if (ShopUIBuilder.Plate(root.transform, "PriceBack", "panel_prices", c - frontW * 0.005f, face) == null)
+                    { var bq = Primitive(root.transform, PrimitiveType.Quad, "PriceBack", back); bq.position = c - frontW * 0.005f; bq.rotation = face; bq.localScale = new Vector3(3.1f, 1.9f, 1f); }
                     var pgo = new GameObject("PriceBoard"); pgo.transform.SetParent(root.transform, false);
                     var pb = UdonSharpUndo.AddComponent<PriceBoard>(pgo);
-                    pb.text = text(root.transform, "PriceText", c + frontW * 0.02f, 1.0f);
-                    pb.text.transform.rotation = face; pb.text.rectTransform.sizeDelta = new Vector2(3.0f, 1.7f);
+                    pb.text = text(root.transform, "PriceText", c + frontW * 0.02f, 1.15f);
+                    pb.text.transform.rotation = face; pb.text.rectTransform.sizeDelta = new Vector2(2.9f, 1.7f);
+                    pb.text.alignment = TMPro.TextAlignmentOptions.Top;   // 題を板の題の線の上に
                     UdonSharpEditorUtility.CopyProxyToUdon(pb); EditorUtility.SetDirty(pb);
                 }
             }
+        }
+
+        /// <summary>モデルの前（-Z）へ一番出ている所までの距離（ブロック単位）。</summary>
+        static float FrontDepth(LobbyBuilder.LData d, string model)
+        {
+            if (d.propModels != null)
+                foreach (var m in d.propModels)
+                {
+                    if (m.name != model || m.v == null) continue;
+                    float minZ = 0f;
+                    for (int i = 2; i < m.v.Length; i += 3) if (m.v[i] < minZ) minZ = m.v[i];
+                    return -minZ;
+                }
+            return 0.12f;
         }
 
         static void SetInteract(UdonSharpBehaviour b, string text)

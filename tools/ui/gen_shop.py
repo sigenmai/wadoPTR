@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gen_hud import C, hx, ORES, ore_icon, pickaxe_icon, PICK, item_icons, simple_icon
 
-W = H = 512
+W, H = 512, 1024
 PX = 0.01          # 1 ピクセル = 1cm（板 160px = 1.6m）
 atlas = np.zeros((H, W, 4), np.uint8)
 sprites = {}
@@ -142,6 +142,32 @@ def panel_chalk(w=120, h=112):
     return c
 
 
+def panel_guild(w=280, h=170):
+    """ギルドの施設の強化の掲示板：濃い紺の革を張った板に金のふち、四隅の鋲、上に題の帯（文字は明るい色）。"""
+    c = C(w, h)
+    noise_fill(c, 0, 0, w - 1, h - 1, '#5a3a22', 0.1)                 # 木の枠
+    noise_fill(c, 7, 7, w - 8, h - 8, '#1c2436', 0.05)                # 紺の革
+    for y in range(7, h - 7, 22): c.rect(10, y, w - 11, y, hx('#232c42'))   # 革の継ぎ目
+    c.rect(7, 7, w - 8, 8, hx('#c89a3a')); c.rect(7, h - 9, w - 8, h - 8, hx('#c89a3a'))
+    c.rect(7, 7, 8, h - 8, hx('#c89a3a')); c.rect(w - 9, 7, w - 8, h - 8, hx('#c89a3a'))
+    for (x, y) in ((3, 3), (w - 6, 3), (3, h - 6), (w - 6, h - 6)):
+        c.rect(x, y, x + 2, y + 2, hx('#9da1a8')); c.px(x, y, hx('#e4e6ea'))
+    c.rect(10, 10, w - 11, 26, hx('#2c3850')); c.rect(10, 26, w - 11, 26, hx('#c89a3a'))   # 題の帯
+    return c
+
+
+def panel_prices(w=310, h=190):
+    """相場の掲示板：太い木の枠の黒板（線のグラフは描かない。文字を読みやすく）。"""
+    c = C(w, h)
+    noise_fill(c, 0, 0, w - 1, h - 1, '#6a4428', 0.08)
+    noise_fill(c, 8, 8, w - 9, h - 9, '#1f2f26', 0.05)
+    for _ in range(50):
+        x, y = int(rng.integers(10, w - 14)), int(rng.integers(10, h - 14)); c.rect(x, y, x + int(rng.integers(3, 10)), y, hx('#283a30'))
+    c.rect(10, 34, w - 11, 34, hx('#5a6a60'))                          # 題の下の線
+    c.rect(0, h - 5, w - 1, h - 1, hx('#4a2e1a')); c.rect(20, h - 7, 44, h - 6, hx('#f0ece0'))
+    return c
+
+
 # ---------------------------------------------------------------------------
 # 紋（24x24）・ボタン（56x18）・ゲージ・マス
 # ---------------------------------------------------------------------------
@@ -260,6 +286,7 @@ def main():
             c.rect(2, 11, 4, 13, hx('#3a2414')); c.px(1, 14, hx('#e0b040') if t >= 4 else hx('#4a4e56'))
         put('sword_%d' % t, simple_icon(sw))
     for k, f in item_icons().items(): put('item_%d' % k, simple_icon(f))
+    put('panel_guild', panel_guild()); put('panel_prices', panel_prices())   # 拠点の掲示板の板（最後に足す：前の絵の場所を変えない）
     os.makedirs(out, exist_ok=True)
     Image.fromarray(atlas, 'RGBA').save(os.path.join(out, 'shop_atlas.png'))
     names = list(sprites)

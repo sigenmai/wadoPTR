@@ -161,6 +161,7 @@ namespace BlockWorld.EditorTools
             {
                 var t = Text(p, n, Vector3.zero, size); t.transform.position = wp; return t;
             });
+            bool shopUI = ShopUIBuilder.Load((p, n, lp, size) => Text(p, n, lp, size));   // 店の看板と掲示板の板の絵
             WorkshopBuilder.BuildBoards(lobby.transform, game.transform, d, state, hud, (p, n, wp, size) =>
             {
                 var t = Text(p, n, Vector3.zero, size); t.transform.position = wp; return t;
@@ -182,7 +183,6 @@ namespace BlockWorld.EditorTools
             }
 
             // ---- 拠点の窓口（専用モデルの前に、Use で話しかける見えない箱）と、店ごとの看板 ----
-            bool shopUI = ShopUIBuilder.Load((p, n, lp, size) => Text(p, n, lp, size));
             uiParent = game.transform; uiTrain = train; uiOn = shopUI;
             Counter(lobby.transform, d, "market_stall", 1.4f, 1.1f, ShopCounter.SELL, "鉱石を売る（今日の相場）", state, run, hud, new Vector3(4f, 1.4f, 0.8f));
             Counter(lobby.transform, d, "warehouse_stall", 1.6f, 1.1f, ShopCounter.DEPOSIT, "倉庫に預ける（強化の材料）", state, run, hud, new Vector3(3f, 1.4f, 0.8f));

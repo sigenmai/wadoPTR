@@ -271,6 +271,15 @@ namespace BlockWorld.EditorTools
             return ui;
         }
 
+        /// <summary>アトラスの板を 1 枚、世界の位置に置く（拠点の掲示板の下地など）。読み込めていなければ null。</summary>
+        public static Transform Plate(Transform parent, string name, string sprite, Vector3 worldPos, Quaternion worldRot)
+        {
+            if (data == null || !Has(sprite)) return null;
+            var mf = Quad(parent, name, sprite, 0f, 0f, 0f, 1f);
+            mf.transform.position = worldPos; mf.transform.rotation = worldRot;
+            return mf.transform;
+        }
+
         public static void Finish() { AssetDatabase.SaveAssets(); }
     }
 }

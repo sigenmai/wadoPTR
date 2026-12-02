@@ -108,13 +108,15 @@ def orb_parts():
 
 
 # ---- 枠 ----
-def slot(name, gold=False):
+def slot(name, gold=False, light=False):
+    """light：HUD の道具・ツルハシの枠（明るい羊皮紙の中。暗い色のツルハシや道具が沈まない）。"""
     n = 28
     c = C(n, n)
     c.rect(1, 1, n - 2, n - 2, hx('#e0b040') if gold else hx('#4a4038'))
     c.rect(2, 2, n - 3, 2, hx('#fff0a0') if gold else hx('#6a5e52'))
-    c.rect(3, 3, n - 4, n - 4, hx('#1c1614'))
-    c.rect(3, 3, n - 4, 4, hx('#2a221e'))
+    c.rect(3, 3, n - 4, n - 4, hx('#d8c49a') if light else hx('#1c1614'))
+    c.rect(3, 3, n - 4, 4, hx('#b8a27a') if light else hx('#2a221e'))
+    if light: c.rect(3, n - 5, n - 4, n - 4, hx('#eadcb8'))
     if gold:
         for (x, y) in ((1, 1), (n - 2, 1), (1, n - 2), (n - 2, n - 2)): c.rect(x - 1, y - 1, x + 1, y + 1, hx('#fff0a0'))
     c.outline()
@@ -274,25 +276,25 @@ LAYOUT = [
     ['OrbLiquid', 'mine', 'Orb', 'orb_liquid', 0, 0, 0.004, 1.0, 'c'],
     ['OrbShine', 'mine', 'Orb', 'orb_shine', 0, 0, 0.003, 1.0, 'c'],
     ['OrbFrame', 'mine', 'Orb', 'orb_frame', 0, 0, 0.002, 1.0, 'c'],
-    ['Slot0', 'mine', '', 'slot_sel', -0.27, -0.40, 0.002, K, 'c'],
+    ['Slot0', 'mine', '', 'slot_hud_sel', -0.27, -0.40, 0.002, K, 'c'],
     ['Slot0Icon', 'mine', 'Slot0', 'item_3', 0, 0, 0.0, 1.35, 'c'],
-    ['Slot1', 'mine', '', 'slot', -0.385, -0.41, 0.002, K * 0.75, 'c'],
+    ['Slot1', 'mine', '', 'slot_hud', -0.385, -0.41, 0.002, K * 0.75, 'c'],
     ['Slot1Icon', 'mine', 'Slot1', 'item_7', 0, 0, 0.0, 1.35, 'c'],
-    ['Slot2', 'mine', '', 'slot', -0.475, -0.41, 0.002, K * 0.75, 'c'],
+    ['Slot2', 'mine', '', 'slot_hud', -0.475, -0.41, 0.002, K * 0.75, 'c'],
     ['Slot2Icon', 'mine', 'Slot2', 'item_12', 0, 0, 0.0, 1.35, 'c'],
     ['Dig', 'mine', '', '', 0.0, -0.215, 0.0, K, 'c'],
     ['DigBack', 'mine', 'Dig', 'bar_back', -0.1024, 0, 0.002, 1.0, 'l'],
     ['DigFill', 'mine', 'Dig', 'bar_dig', -0.1024, 0, 0.0, 1.0, 'l'],
     ['Timer', 'root', '', 'plate_timer', 0.0, 0.31, 0.002, K, 'c'],
     ['TimerIcon', 'root', 'Timer', 'hourglass', -0.125, 0, -0.001, 1.2, 'c'],
-    ['Pick', 'root', '', 'slot', 0.27, -0.40, 0.002, K, 'c'],
+    ['Pick', 'root', '', 'slot_hud', 0.24, -0.40, 0.002, K, 'c'],
     ['PickIcon', 'root', 'Pick', 'pick_0', 0, 0, 0.0, 1.35, 'c'],
     ['WeaponIcon', 'root', 'Pick', 'sword_1', 0.038, 0.038, -0.002, 0.85, 'c'],
-    ['Bag', 'root', '', 'plate_bag', 0.50, -0.37, 0.002, K, 'c'],
+    ['Bag', 'root', '', 'plate_bag', 0.54, -0.37, 0.002, K, 'c'],   # ツルハシの枠と重ならない所（板の左端 0.34）
     ['BagIcon', 'root', 'Bag', 'backpack', -0.122, 0, -0.001, 1.15, 'c'],
     ['BagBack', 'root', 'Bag', 'bar_back', -0.09, 0, 0.0, 0.62, 'l'],
     ['BagFill', 'root', 'Bag', 'bar_fill', -0.09, 0, -0.001, 0.62, 'l'],
-    ['Money', 'root', '', 'plate_money', 0.50, -0.445, 0.002, K, 'c'],
+    ['Money', 'root', '', 'plate_money', 0.54, -0.445, 0.002, K, 'c'],
     ['MoneyIcon', 'root', 'Money', 'coin', -0.122, 0, -0.001, 1.15, 'c'],
     ['Ribbon', 'root', '', 'ribbon', 0.0, 0.15, 0.002, K, 'c'],
     ['Banner', 'root', '', 'banner', 0.0, 0.02, 0.002, K, 'c'],
@@ -338,6 +340,7 @@ def main():
             c.rect(2, 11, 4, 13, hx('#3a2414')); c.px(1, 14, hx('#e0b040') if t >= 4 else hx('#4a4e56'))
         put('sword_%d' % t, simple_icon(sw))
     for o, col in ORES.items(): put('ore_%d' % o, ore_icon(col))
+    slot('slot_hud', light=True); slot('slot_hud_sel', gold=True, light=True)   # 最後に足す（前の絵の場所を変えない）
     os.makedirs(out, exist_ok=True)
     Image.fromarray(atlas, 'RGBA').save(os.path.join(out, 'hud_atlas.png'))
     # 確認画面用（辞書・配列）と Unity の JsonUtility 用（名前の配列・物の配列）を両方
