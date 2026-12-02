@@ -81,7 +81,9 @@ namespace BlockWorld
         int[] viewType;             // 枠に出しているモデルの種類
         float ownerCheck;
         float staggerUntil;         // ハンターがひるんでいる間（持ち主だけ）
-        bool grabbed; float grabTick;   // 自分が天井つかみにつかまれている（自分の手元）
+        bool grabbed; float grabTick;
+        float[] torchEat = new float[EnemyMath.SLOTS];   // 火虫が松明のそばにいる秒（持ち主だけ）
+        float[] leashUntil = new float[EnemyMath.SLOTS]; // ニセ鉱石：離れたあと、しばらくまた追わない   // 自分が天井つかみにつかまれている（自分の手元）
 
         void Start() { Ensure(); }
 
@@ -122,7 +124,7 @@ namespace BlockWorld
         {
             Ensure();
             spawnedSeed = world.currentSeed;
-            for (int i = 0; i < EnemyMath.SLOTS; i++) { info[i] = -1; target[i] = -1; windup[i] = 0f; cd[i] = 0f; ResetAnim(i); if (view[i] >= 0 && bodies[view[i]] != null) bodies[view[i]].gameObject.SetActive(false); view[i] = -1; }
+            for (int i = 0; i < EnemyMath.SLOTS; i++) { info[i] = -1; target[i] = -1; windup[i] = 0f; cd[i] = 0f; nextBreak[i] = 0f; torchEat[i] = 0f; leashUntil[i] = 0f; ResetAnim(i); if (view[i] >= 0 && bodies[view[i]] != null) bodies[view[i]].gameObject.SetActive(false); view[i] = -1; }
             bool more = false;   // 縛り「敵が 1.5 倍」（RunController が決める）
             if (run != null) more = run.MoreEnemies();
             int n = EnemyMath.PlanSpawns(world.Blocks(), world.currentSeed, Rank(), more, world.Centers(), plan);
@@ -181,8 +183,18 @@ namespace BlockWorld
             }
         }
 
+        /// <summary>つかまれているのを放す（鉱山を出た・鉱山が作り直されている間も、動けないままにしない）。</summary>
+        public void ReleaseGrab()
+        {
+            if (!grabbed) return;
+            grabbed = false;
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp != null) lp.Immobilize(false);
+        }
+
         void Update()
         {
+            if (world == null || !world.IsReady() || run == null || !run.InMine()) ReleaseGrab();
             if (world == null || !world.IsReady()) return;
             Ensure();
             if (spawnedSeed != world.currentSeed) Spawn();
@@ -643,11 +655,12 @@ namespace BlockWorld
                     if (t == EnemyMath.MIMIC)
                     {
                         // ニセ鉱石：その場から 10 ブロックより遠くへは追わない（戻ってまた鉱石のふり）
-                        if (chasing && Vector3.Distance(goal, home[i]) > 10f) { chasing = false; tp = null; target[i] = -1; }
+                        if (chasing && Time.time < leashUntil[i]) { chasing = false; tp = null; target[i] = -1; }
+                        if (chasing && Vector3.Distance(goal, home[i]) > 10f) { chasing = false; tp = null; target[i] = -1; leashUntil[i] = Time.time + 5f; }
                         if (chasing && st == EnemyMath.S_WANDER) noticeUntil[i] = Time.time + 1.0f;   // ふたを開けて威嚇してから
                         if (!chasing) goal = home[i];
                     }
-                    if (t == EnemyMath.FIREFLY && !chasing && TorchGoal(i, p)) goal = wanderTo[i];
+                    if (t == EnemyMath.FIREFLY && !chasing && TorchGoal(i, p, dt)) goal = wanderTo[i];
                     st = chasing ? EnemyMath.S_CHASE : EnemyMath.S_WANDER;
                 }
                 if (!chasing && t != EnemyMath.MIMIC && !(t == EnemyMath.FIREFLY && torchAt >= 0))
@@ -683,7 +696,7 @@ namespace BlockWorld
         int torchAt = -1;   // TorchGoal が見つけた松明の番号（-1 = 無し）
 
         /// <summary>火虫：近く（14 ブロック）に灯った松明があれば、そこへ向かう。そばに 5 秒いたら食べてしまう（全員の手元で消す）。</summary>
-        bool TorchGoal(int i, Vector3 p)
+        bool TorchGoal(int i, Vector3 p, float dt)
         {
             torchAt = -1;
             if (gadgets == null || gadgets.torches == null) return false;
@@ -696,12 +709,13 @@ namespace BlockWorld
                 float d = Vector3.Distance(tl, p);
                 if (d < best) { best = d; torchAt = k; wanderTo[i] = tl + Vector3.up * 0.8f; }
             }
-            if (torchAt < 0) return false;
+            if (torchAt < 0) { torchEat[i] = 0f; return false; }
             if (best < 1.6f)
             {
-                nextBreak[i] += 0.1f;
-                if (nextBreak[i] > 5f) { nextBreak[i] = 0f; gadgets.SendCustomNetworkEvent(NetworkEventTarget.All, "NetTorchOut", torchAt); }
+                torchEat[i] += dt;
+                if (torchEat[i] > 5f) { torchEat[i] = 0f; gadgets.SendCustomNetworkEvent(NetworkEventTarget.All, "NetTorchOut", torchAt, gadgets.torches[torchAt].position); }
             }
+            else torchEat[i] = 0f;
             return true;
         }
 
@@ -712,7 +726,7 @@ namespace BlockWorld
         void ThinkGrabber(int i, Vector3 p, int st, int hp, float dt)
         {
             VRCPlayerApi tp = target[i] >= 0 ? VRCPlayerApi.GetPlayerById(target[i]) : null;
-            if (st != EnemyMath.S_WANDER && (tp == null || IsDowned(tp.playerId))) { st = EnemyMath.S_WANDER; target[i] = -1; tp = null; }
+            if (st != EnemyMath.S_WANDER && (tp == null || IsDowned(tp.playerId) || !InMineBounds(tp.GetPosition()))) { st = EnemyMath.S_WANDER; target[i] = -1; tp = null; }   // 鉱山を出た人は追わない
             if (st == EnemyMath.S_WANDER)
             {
                 pos[i] = Vector3.MoveTowards(p, home[i], 2f * dt);   // 天井へ這い戻る
@@ -722,10 +736,11 @@ namespace BlockWorld
                     int np = VRCPlayerApi.GetPlayerCount();
                     for (int k = 0; k < np && k < ps.Length; k++)
                     {
-                        if (ps[k] == null || IsDowned(ps[k].playerId)) continue;
+                        if (ps[k] == null || IsDowned(ps[k].playerId) || !InMineBounds(ps[k].GetPosition())) continue;
                         Vector3 l = world.mineRoot.InverseTransformPoint(ps[k].GetPosition());
                         float hd = new Vector2(l.x - p.x, l.z - p.z).magnitude;
-                        if (hd < EnemyMath.SenseRange(EnemyMath.GRABBER) && l.y < p.y && p.y - l.y < 10f) { target[i] = ps[k].playerId; st = EnemyMath.S_CHASE; break; }
+                        if (hd < EnemyMath.SenseRange(EnemyMath.GRABBER) && l.y < p.y && p.y - l.y < 10f && OpenBelow(p, l.y))
+                        { target[i] = ps[k].playerId; st = EnemyMath.S_CHASE; nextBreak[i] = Time.time + 3f; break; }   // 真下が空いている人だけ
                     }
                 }
             }
@@ -734,8 +749,15 @@ namespace BlockWorld
                 Vector3 goal = world.mineRoot.InverseTransformPoint(tp.GetPosition()) + Vector3.up * 1.0f;
                 if (st == EnemyMath.S_CHASE)
                 {
-                    pos[i] = Vector3.MoveTowards(p, goal, EnemyMath.ChaseSpeed(EnemyMath.GRABBER) * dt);
-                    if (Vector3.Distance(pos[i], goal) < 0.4f) { st = EnemyMath.S_ATTACK; nextBreak[i] = Time.time + 6f; }
+                    Vector3 np = Vector3.MoveTowards(p, goal, EnemyMath.ChaseSpeed(EnemyMath.GRABBER) * dt);
+                    // 岩の中へは入らない・3 秒で届かなければあきらめて天井へ戻る
+                    if (!EnemyMath.Free(world.Blocks(), Mathf.FloorToInt(np.x), Mathf.FloorToInt(np.y), Mathf.FloorToInt(np.z), 1) || Time.time > nextBreak[i])
+                    { st = EnemyMath.S_WANDER; target[i] = -1; stunUntil[i] = Time.time + 4f; }
+                    else
+                    {
+                        pos[i] = np;
+                        if (Vector3.Distance(pos[i], goal) < 0.4f) { st = EnemyMath.S_ATTACK; nextBreak[i] = Time.time + 6f; }
+                    }
                 }
                 else
                 {
@@ -744,6 +766,20 @@ namespace BlockWorld
                 }
             }
             info[i] = Pack(EnemyMath.GRABBER, st, hp);
+        }
+
+        bool InMineBounds(Vector3 worldPos)
+        {
+            Vector3 l = world.mineRoot.InverseTransformPoint(worldPos);
+            return l.x >= 0 && l.z >= 0 && l.x <= MineGen.SX && l.z <= MineGen.SZ && l.y >= 0 && l.y <= MineGen.SY;
+        }
+
+        /// <summary>天井つかみ p の真下が、高さ toY まで空いているか（別の坑道の人はつかまない）。</summary>
+        bool OpenBelow(Vector3 p, float toY)
+        {
+            int x = Mathf.FloorToInt(p.x), z = Mathf.FloorToInt(p.z);
+            for (int y = Mathf.FloorToInt(p.y) - 1; y > Mathf.FloorToInt(toY); y--) if (world.BlockAt(x, y, z) != MineGen.AIR) return false;
+            return true;
         }
 
         void Move(int i, int t, byte[] b, Vector3 p, Vector3 dir, float stepLen, float dt, int rank)

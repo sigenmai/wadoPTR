@@ -259,12 +259,6 @@ namespace BlockWorld
                     int cx = Mathf.FloorToInt(l.x / cell), cy = Mathf.FloorToInt(-l.y / cell);
                     if (cx >= 0 && cy >= 0 && cx < state.gridW && cy < state.gridH) { onBoard = true; hoverX = cx; hoverY = cy; }
                     hoverHot = -1;
-                    if (hotRoot != null)
-                    {
-                        Vector3 hl = hotRoot.InverseTransformPoint(hit);
-                        int hi = Mathf.RoundToInt(hl.x / hotStep) + 1;
-                        if (hi >= 0 && hi < 3 && Mathf.Abs(hl.x - (hi - 1) * hotStep) < hotStep * 0.5f && Mathf.Abs(hl.y) < hotStep * 0.5f) hoverHot = hi;
-                    }
                     hoverStorage = -1;
                     if (storageMode && storageRoot != null)
                     {
@@ -272,6 +266,12 @@ namespace BlockWorld
                         int sx = Mathf.FloorToInt(sl.x / storageCell), sy = Mathf.FloorToInt(-sl.y / storageCell);
                         if (sx >= 0 && sx < 5 && sy >= 0 && sy < 2) hoverStorage = sy * 5 + sx;
                         else if (depositButton != null && Mathf.Abs(sl.x - depositButton.localPosition.x) < 0.16f && Mathf.Abs(sl.y - depositButton.localPosition.y) < 0.04f) hoverStorage = 10;
+                    }
+                    if (hotRoot != null && !onBoard && hoverStorage < 0)   // ホットバー（マス目・倉庫の棚の上では反応しない）
+                    {
+                        Vector3 hl = hotRoot.InverseTransformPoint(hit);
+                        int hi = Mathf.RoundToInt(hl.x / hotStep) + 1;
+                        if (hi >= 0 && hi < 3 && Mathf.Abs(hl.x - (hi - 1) * hotStep) < hotStep * 0.5f && Mathf.Abs(hl.y) < hotStep * 0.5f) hoverHot = hi;
                     }
                 }
             }

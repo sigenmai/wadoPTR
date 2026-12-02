@@ -472,8 +472,8 @@ namespace BlockWorld
             CarveEntry(b);
             MineDeco.StairLights(b, props, count);
             MineDeco.DangerVeins(b, centers);   // 危ない所のそばに高い鉱脈
-            if (biome != MineBiome.MAZE) { MineDeco.Pillars(b, seed, new int[MineDeco.MAX_PILLARS * 4]); MineDeco.GiantOres(b, seed); }   // 崩れる柱・巨大な鉱石
             if (biome != MineBiome.NONE) { for (int y = 0; y < SY; y++) MineBiome.TransformSlab(b, biome, seed, y); CarveEntry(b); }   // ★6：鉱山全体の姿
+            if (biome != MineBiome.MAZE) { MineDeco.Pillars(b, seed, new int[MineDeco.MAX_PILLARS * 4]); MineDeco.GiantOres(b, seed); }   // 崩れる柱・巨大な鉱石
         }
     }
 }

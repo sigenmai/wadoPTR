@@ -45,6 +45,16 @@ namespace BlockWorld
         public Hud hud;
         int[] pillars = new int[MineDeco.MAX_PILLARS * 4]; int pillarN;
         int[] pillarDug = new int[MineDeco.MAX_PILLARS];
+        bool[] pillarDown = new bool[MineDeco.MAX_PILLARS];
+        int pendingCollapse;     // 作っている途中に届いた崩落（ビット）
+        bool replaying;          // 作っている間に届いた「掘った」を当て直している（崩れる前触れは出さない）
+
+        void PlacePillars()
+        {
+            pillarN = 0;
+            for (int i = 0; i < MineDeco.MAX_PILLARS; i++) { pillarDug[i] = 0; pillarDown[i] = false; }
+            if (biome != MineBiome.MAZE) { pillarN = MineDeco.Pillars(blocks, currentSeed, pillars); MineDeco.GiantOres(blocks, currentSeed); }   // 崩れる柱・巨大な鉱石
+        }
         int rank = 1;
         [System.NonSerialized] public int phase;
         int step;
@@ -177,14 +187,14 @@ namespace BlockWorld
                 MineGen.CarveEntry(blocks);
                 MineDeco.StairLights(blocks, props, propCount);
                 MineDeco.DangerVeins(blocks, centers);   // 危ない所のそばに高い鉱脈
-                pillarN = 0; for (int i = 0; i < pillarDug.Length; i++) pillarDug[i] = 0;
-                if (biome != MineBiome.MAZE) { pillarN = MineDeco.Pillars(blocks, currentSeed, pillars); MineDeco.GiantOres(blocks, currentSeed); }   // 崩れる柱・巨大な鉱石
+                pendingCollapse = 0;
+                if (biome == MineBiome.NONE) PlacePillars();   // ★6 は姿を作り替えたあと（柱が削られないように）
                 phase = biome != MineBiome.NONE ? PH_BIOME : PH_MESH; step = 0; return;
             }
             if (phase == PH_BIOME)
             {
                 MineBiome.TransformSlab(blocks, biome, currentSeed, step);   // ★6：1 枚ずつ作り替える
-                if (++step >= MineGen.SY) { MineGen.CarveEntry(blocks); phase = PH_MESH; step = 0; }
+                if (++step >= MineGen.SY) { MineGen.CarveEntry(blocks); PlacePillars(); phase = PH_MESH; step = 0; }
                 return;
             }
             if (phase == PH_MESH) { Rebuild(order[step++]); if (step >= order.Length) { phase = PH_PROPS; step = 0; } return; }
@@ -192,8 +202,12 @@ namespace BlockWorld
             {
                 ShowProps();
                 phase = PH_READY;
+                replaying = true;
                 for (int i = 0; i < pendingN; i++) ApplyPacked(pending[i]);   // 作っている間に届いた「掘った」
                 pendingN = 0;
+                for (int i = 0; i < pillarN; i++) if ((pendingCollapse & (1 << i)) != 0) Collapse(i, false);   // 作っている間に崩れた柱（けが・揺れは無し）
+                pendingCollapse = 0;
+                replaying = false;
                 for (int i = 0; i < blastN; i++) ApplyBlast(blastAt[i]);      // 作っている間に起きた爆発
                 blastN = 0;
                 if (safetyFloor != null) safetyFloor.SetActive(false);        // 入口の板の床ができたので、見えない床は消す（下へ掘れるように）
@@ -289,6 +303,9 @@ namespace BlockWorld
             if (b == MineGen.AIR) return 0;
             ApplyDig(x, y, z);
             if (phase == PH_READY) RebuildNow(x, y, z);
+            int pi = MineDeco.PillarAt(pillars, pillarN, x, y, z);
+            if (pi >= 0 && !pillarDown[pi] && pillarDug[pi] >= MineDeco.PILLAR_COLLAPSE)
+                SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetCollapse), pi, currentSeed);   // 自分の一振りで崩れた
             SendCustomNetworkEvent(NetworkEventTarget.Others, nameof(NetDig), Pack(x, y, z), currentSeed);
             return b;
         }
@@ -347,16 +364,23 @@ namespace BlockWorld
         {
             blocks[MineGen.Index(x, y, z)] = MineGen.AIR;
             int pi = MineDeco.PillarAt(pillars, pillarN, x, y, z);
-            if (pi >= 0 && pillarDug[pi] < MineDeco.PILLAR_COLLAPSE)
+            if (pi >= 0 && !pillarDown[pi])
             {
-                pillarDug[pi]++;   // 全員の手元で同じ数（掘った知らせはみんなに届く）
-                if (pillarDug[pi] == MineDeco.PILLAR_COLLAPSE - 1) Creak(pi);
-                else if (pillarDug[pi] >= MineDeco.PILLAR_COLLAPSE) Collapse(pi);
+                pillarDug[pi]++;   // 崩れるかは、掘った人が決めて全員へ知らせる（NetCollapse）。ここは前触れだけ
+                if (pillarDug[pi] == MineDeco.PILLAR_COLLAPSE - 1 && phase == PH_READY && !replaying) Creak(pi);
             }
             if (phase != PH_READY) return;
             int n = MineMesher.AffectedChunks(x, y, z, affected);
             // 自分で掘った所はすぐ（手ごたえ）、まとめて来たものは次のフレームから少しずつ
             for (int k = 0; k < n; k++) dirty[affected[k]] = true;
+        }
+
+        [NetworkCallable(5)]
+        public void NetCollapse(int i, int seed)
+        {
+            if (seed != currentSeed || i < 0 || i >= MineDeco.MAX_PILLARS) return;
+            if (phase != PH_READY) { pendingCollapse |= 1 << i; return; }
+            Collapse(i, true);
         }
 
         Vector3 PillarTop(int i) { return BlockCenter(pillars[i * 4] + 1, pillars[i * 4 + 3] - 1, pillars[i * 4 + 1] + 1); }
@@ -375,8 +399,10 @@ namespace BlockWorld
         /// 天井が崩れる（全員の手元で同じように）：柱の残りは崩れて消え、まわりの床にがれき（砂利）が積もる。
         /// 近く（3.5m）にいた人は大けが、遠くまで揺れて、ハンターにも聞こえる。
         /// </summary>
-        void Collapse(int i)
+        void Collapse(int i, bool fx)
         {
+            if (i >= pillarN || pillarDown[i]) return;
+            pillarDown[i] = true;
             int px = pillars[i * 4], pz = pillars[i * 4 + 1], y0 = pillars[i * 4 + 2], y1 = pillars[i * 4 + 3];
             for (int dx = 0; dx < 2; dx++) for (int dz = 0; dz < 2; dz++) for (int y = y0; y < y1; y++) SetBlock(px + dx, y, pz + dz, MineGen.AIR);
             for (int dx = -2; dx <= 3; dx++)
@@ -384,10 +410,12 @@ namespace BlockWorld
                 {
                     float r = PropMath.Hash01(currentSeed, px + dx, y0, pz + dz, 55);
                     bool inner = dx >= -1 && dx <= 2 && dz >= -1 && dz <= 2;
+                    if (Occupied(px + dx, y0, pz + dz)) continue;   // 人の立っている所には積もらない（埋まらないように）
                     if (BlockAt(px + dx, y0, pz + dz) == MineGen.AIR && (inner || r < 0.6f)) SetBlock(px + dx, y0, pz + dz, MineGen.GRAVEL);
                     if (inner && r < 0.5f && BlockAt(px + dx, y0 + 1, pz + dz) == MineGen.AIR) SetBlock(px + dx, y0 + 1, pz + dz, MineGen.GRAVEL);
                 }
             Vector3 foot = PillarFoot(i);
+            if (!fx) return;
             if (dust != null) { dust.transform.position = foot + Vector3.up * 2f; dust.Emit(120); }
             if (collapseSound != null) { collapseSound.transform.position = foot; collapseSound.pitch = 1f; collapseSound.PlayOneShot(collapseSound.clip, 1f); }
             VRCPlayerApi lp = Networking.LocalPlayer;
@@ -397,6 +425,23 @@ namespace BlockWorld
             if (hud != null && d < 30f) hud.Shake(Mathf.Lerp(0.9f, 0.2f, d / 30f));
             if (run != null && run.InMine() && d < 3.5f && Mathf.Abs(me.y - foot.y) < 3f) run.Hurt(55f, "COLLAPSE");
             if (run != null && run.enemies != null && Networking.IsOwner(gameObject)) run.enemies.Noise(foot, EnemyMath.NOISE_BLAST);
+        }
+
+        VRCPlayerApi[] occ = new VRCPlayerApi[90];
+        int[] occ3 = new int[3];
+
+        /// <summary>そのブロック（か、その 1 つ上）にだれかが立っているか。</summary>
+        bool Occupied(int x, int y, int z)
+        {
+            VRCPlayerApi[] ps = VRCPlayerApi.GetPlayers(occ);
+            int n = VRCPlayerApi.GetPlayerCount();
+            for (int k = 0; k < n && k < ps.Length; k++)
+            {
+                if (ps[k] == null) continue;
+                ToBlock(ps[k].GetPosition() + Vector3.up * 0.1f, occ3);
+                if (occ3[0] == x && occ3[2] == z && (occ3[1] == y || occ3[1] == y + 1 || occ3[1] + 1 == y)) return true;
+            }
+            return false;
         }
 
         void SetBlock(int x, int y, int z, byte v)

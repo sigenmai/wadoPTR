@@ -55,6 +55,9 @@ namespace BlockWorld
         [UdonSynced] public int seed;
         [UdonSynced] public int nextSeed;       // 次の鉱山の種（先に決めておき、拠点にいる間に各自が作っておく）
         [UdonSynced] public int riderMask;      // 出発のときに乗っていた席（ビット）
+        [UdonSynced] public int cartSeed;       // 帰りのトロッコを呼んだ回の種（呼んでいなければ別の値）
+        [UdonSynced] public Vector3 cartPos;    // 呼んだ所
+        [UdonSynced] public int cartCaller;     // 呼んだ人（笛を使うのはこの人だけ）
         [UdonSynced] public int day;            // 出発のときの隊長の日付（相場の良い鉱石。全員同じ鉱山を作るため）
 
         int[] riders;                           // 席 i に座っている人の playerId（-1 = 空き）
@@ -134,6 +137,15 @@ namespace BlockWorld
             if (state != TrainMath.STATE_BOARDING || b < 0 || b > 3) return;
             if (Networking.IsOwner(gameObject)) NetSelectBet(b);
             else SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.Owner, nameof(NetSelectBet), b);
+        }
+
+        /// <summary>帰りのトロッコを呼ぶ（持ち主が決める：1 回の潜りに 1 回・ノルマ前だけ。2 人が同時に呼んでも先の 1 人だけ）。</summary>
+        [NetworkCallable(5)]
+        public void NetRequestCart(Vector3 at, int playerId, int runSeed)
+        {
+            if (!Networking.IsOwner(gameObject) || runSeed != seed || cartSeed == seed || Haul() >= RunQuota()) return;
+            cartSeed = seed; cartPos = at; cartCaller = playerId;
+            RequestSerialization();
         }
 
         [NetworkCallable(10)]

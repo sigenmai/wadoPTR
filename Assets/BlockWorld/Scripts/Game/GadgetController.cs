@@ -52,7 +52,7 @@ namespace BlockWorld
         public AudioSource pingSound;    // 合図の「コン、コン」（遠くまで届く）
         public AudioSource togetherSound;
         int nPing; float[] pingUntil;
-        Vector3[] mateHit = new Vector3[8]; float[] mateHitAt = new float[8]; int mateN;
+        Vector3[] mateHit = new Vector3[8]; float[] mateHitAt = new float[] { -100f, -100f, -100f, -100f, -100f, -100f, -100f, -100f }; int mateN;
         float strikeSent, togetherPlayed;
 
         int selected = -1;               // 選んでいる道具の種類（-1 = 無し）
@@ -218,7 +218,7 @@ namespace BlockWorld
             if (k == BackpackMath.ITEM_WHISTLE)
             {
                 if (run.HasRestriction(RunRules.R_NO_WHISTLE)) { hud.Deny(); return; }
-                if (!run.QuotaDone()) { if (run.CallCart()) state.TakeItem(k); else hud.Deny(); return; }   // ノルマ前：トロッコを呼ぶ（ノルマが上がる）
+                if (!run.QuotaDone()) { if (!run.CallCart()) hud.Deny(); return; }   // ノルマ前：トロッコを呼ぶ（ノルマが上がる）
                 if (state.TakeItem(k)) run.ReturnToLobby();
                 return;
             }
@@ -286,7 +286,7 @@ namespace BlockWorld
             if (pings == null || pings.Length == 0) return;
             if (pingUntil == null) pingUntil = new float[pings.Length];
             int k = nPing % pings.Length; nPing++;
-            Transform t = Next(pings, k); t.position = at; pingUntil[k] = Time.time + 8f;
+            Transform t = Next(pings, k); if (t == null) return; t.position = at; pingUntil[k] = Time.time + 8f;
             if (pingSound != null) { pingSound.transform.position = at; pingSound.Play(); }
         }
 
@@ -335,6 +335,7 @@ namespace BlockWorld
         {
             if (pool == null || pool.Length == 0) return null;
             Transform t = pool[n % pool.Length];
+            if (t == null) return null;
             t.gameObject.SetActive(true);
             return t;
         }
@@ -357,12 +358,9 @@ namespace BlockWorld
         [NetworkCallable(5)]
         public void NetSupport(Vector3 at) { Transform t = Next(supports, nSupport); if (t == null) return; t.position = at; t.rotation = Quaternion.identity; nSupport = Mathf.Min(nSupport + 1, supports.Length); Click(at); }
 
-        [NetworkCallable(2)]
-        public void NetCallCart(Vector3 at) { if (run != null) run.CartCalled(at); }
-
         /// <summary>火虫が松明を食べた（全員の手元で消す）。</summary>
         [NetworkCallable(10)]
-        public void NetTorchOut(int k) { if (torches != null && k >= 0 && k < torches.Length && torches[k] != null) torches[k].gameObject.SetActive(false); }
+        public void NetTorchOut(int k, Vector3 at) { if (torches != null && k >= 0 && k < torches.Length && torches[k] != null && Vector3.Distance(torches[k].position, at) < 0.6f) torches[k].gameObject.SetActive(false); }   // 同じ所の松明だけ（置き直された物は消さない）
 
         [NetworkCallable(10)]
         public void NetTorch(Vector3 at) { Transform t = Next(torches, nTorch); if (t == null) return; t.position = at; t.rotation = Quaternion.identity; nTorch++; }

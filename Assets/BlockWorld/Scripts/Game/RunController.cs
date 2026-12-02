@@ -135,26 +135,37 @@ namespace BlockWorld
         // 帰りのトロッコを途中で呼ぶ（ノルマ前に笛：トロッコが呼んだ人の所へ来るが、ノルマが RunRules.CALL_QUOTA_MUL 倍）
         bool cartCalled; Vector3 cartHome; Quaternion cartHomeRot; bool cartHomeSet;
 
-        /// <summary>笛（ノルマ前）：トロッコを自分の所へ呼ぶ。1 回の潜りに 1 回（だれかが呼んだらもう呼べない）。</summary>
+        /// <summary>笛（ノルマ前）：トロッコを自分の所へ呼んでもらう（隊長のトロッコの持ち主が決める）。笛は呼べたときに使う。</summary>
         public bool CallCart()
         {
             VRCPlayerApi lp = Networking.LocalPlayer;
-            if (!inMine || cartCalled || returnCart == null || lp == null || gadgets == null) return false;
-            gadgets.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, "NetCallCart", lp.GetPosition());
+            if (!inMine || cartCalled || returnCart == null || lp == null || train == null || train.cartSeed == train.seed) return false;
+            train.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.Owner, "NetRequestCart", lp.GetPosition(), lp.playerId, train.seed);
             return true;
         }
 
-        /// <summary>だれかがトロッコを呼んだ（全員の手元で：トロッコが来て、ノルマが上がる）。</summary>
-        public void CartCalled(Vector3 at)
+        /// <summary>トロッコが呼ばれた（同期の値から。後から着いた人も同じ所・同じノルマになる）。</summary>
+        void ApplyCartCall()
         {
-            if (!inMine || cartCalled || returnCart == null) return;
             cartCalled = true;
             if (!cartHomeSet) { cartHome = returnCart.position; cartHomeRot = returnCart.rotation; cartHomeSet = true; }
-            returnCart.position = at;
-            quota = Mathf.CeilToInt(quota * RunRules.CALL_QUOTA_MUL);
+            // 床へ下ろす（はしご・ジップラインの上で呼んでも宙に浮かない）
+            int[] q = new int[3];
+            world.ToBlock(train.cartPos + Vector3.up * 0.2f, q);
+            int y = q[1];
+            while (y > 1 && world.BlockAt(q[0], y - 1, q[2]) == MineGen.AIR) y--;
+            while (y < MineGen.SY - 2 && world.BlockAt(q[0], y, q[2]) != MineGen.AIR) y++;
+            returnCart.position = world.BlockCenter(q[0], y, q[2]) - Vector3.up * 0.5f;
+            quota = Mathf.CeilToInt(train.RunQuota() * RunRules.CALL_QUOTA_MUL);
             hud.Alert("QUOTA " + quota); hud.Shake(0.4f);
-            if (enemies != null && Networking.LocalPlayer != null && Vector3.Distance(Networking.LocalPlayer.GetPosition(), at) < 2f) enemies.Noise(at, EnemyMath.NOISE_BLAST);   // トロッコの音でハンターが来る
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp != null && lp.playerId == train.cartCaller)
+            {
+                state.TakeItem(BackpackMath.ITEM_WHISTLE);
+                if (enemies != null) enemies.Noise(returnCart.position, EnemyMath.NOISE_BLAST);   // トロッコの音でハンターが来る
+            }
         }
+
         float caveBase = -1f;
 
         public int Quota() { return quota; }
@@ -230,6 +241,7 @@ namespace BlockWorld
             float rs = RunRules.ReviveSeconds(state.FacilityLevel(RunRules.F_INFIRMARY), HasRestriction(RunRules.R_NO_REVIVE));
             if (rs <= 0f || train == null || train.MinersInMine() < 2) { Die(why); return; }   // 鉱山にひとりなら起こしてくれる人はいない
             downed = true; hp = 0f;
+            if (enemies != null) enemies.ReleaseGrab();
             downedUntil = Time.time + rs;
             if (enemies != null) enemies.ReportDowned();
             hud.Alert("DOWN");
@@ -275,6 +287,7 @@ namespace BlockWorld
 
         void LeftMine()
         {
+            if (enemies != null) enemies.ReleaseGrab();   // つかまれたまま拠点で動けなくならないように
             VRCPlayerApi lp = Networking.LocalPlayer;
             if (lp != null && train != null) train.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, "NetMinerOut", lp.playerId);
         }
@@ -287,6 +300,7 @@ namespace BlockWorld
 
         void Update()
         {
+            if (inMine && !cartCalled && returnCart != null && train != null && train.seed != 0 && train.cartSeed == train.seed && world.IsReady()) ApplyCartCall();
             // 出発を見張る（秒読みが始まったら鉱山を作る）
             if (train != null && train.state != TrainMath.STATE_BOARDING && train.departMs != lastDepart) OnTrainDepart();
 
