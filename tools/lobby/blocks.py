@@ -73,6 +73,14 @@ BLOCKS = {
     'table': boxes((0, 12, 0, 16, 16, 16, PD, PD, PD), (1, 0, 1, 4, 12, 4, LGT, LG, LGT), (12, 0, 1, 15, 12, 4, LGT, LG, LGT),
                    (1, 0, 12, 4, 12, 15, LGT, LG, LGT), (12, 0, 12, 15, 12, 15, LGT, LG, LGT)),
     'bed': boxes((0, 0, 0, 16, 6, 16, PD, PD, PD), (0, 6, 0, 16, 9, 16, 'cloth_red', 'cloth_red', PD)),
+    # 鉱山の建築（MineGen 26〜52。確認画像用）
+    'cracked_bricks': cube('cracked_bricks'), 'vein_stone': cube('vein_stone'), 'mossy_bricks': cube('mossy_bricks'), 'carved_stone': cube('carved_stone'),
+    'slab_dark': boxes((0, 0, 0, 16, 8, 16, 'stone_bricks_dark', 'stone_bricks_dark', 'stone_bricks_dark')),
+    'stairs_dark_n': stairs('n', 'stone_bricks_dark'), 'stairs_dark_s': stairs('s', 'stone_bricks_dark'),
+    'stairs_dark_e': stairs('e', 'stone_bricks_dark'), 'stairs_dark_w': stairs('w', 'stone_bricks_dark'),
+    'beam_x': boxes((0, 5, 5, 16, 11, 11, LG, LG, LG)), 'beam_z': boxes((5, 5, 0, 11, 11, 16, LG, LG, LG)),
+    'post_log': boxes((5, 0, 5, 11, 16, 11, LGT, LG, LGT)),
+    'chain_post': boxes((6, 0, 6, 10, 16, 10, 'chain', 'chain', 'chain'), cutout=True),
     'minecart': minecart(None), 'minecart_gold': minecart('gold_ore'), 'minecart_copper': minecart('copper_ore'),
 }
 

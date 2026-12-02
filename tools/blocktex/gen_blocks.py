@@ -371,7 +371,7 @@ def main():
         rng = np.random.default_rng(1000 + i * 17)
         tex[name] = fn(rng)
         Image.fromarray(tex[name], 'RGBA').save(os.path.join(out, name + '.png'))
-    cols = 8                                   # 8x8 = 64 枚まで入る 128x128 のアトラス（MineMesher.ATLAS_COLS と同じ）
+    cols = 16                                  # 16x16 = 256 枚まで入る 256x256 のアトラス（MineMesher.ATLAS_COLS と同じ）
     atlas = np.zeros((N * cols, N * cols, 4), np.uint8)
     layout = {}
     for i, (name, _) in enumerate(BLOCKS):

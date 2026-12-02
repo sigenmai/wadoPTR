@@ -102,8 +102,8 @@ namespace BlockWorld.Tests
 
         static void Tables(out float[] u0, out float[] v0, out float[] u1, out float[] v1)
         {
-            u0 = new float[MineGen.BLOCK_TYPES]; v0 = new float[MineGen.BLOCK_TYPES];
-            u1 = new float[MineGen.BLOCK_TYPES]; v1 = new float[MineGen.BLOCK_TYPES];
+            u0 = new float[MineGen.BLOCK_TYPES * 2]; v0 = new float[MineGen.BLOCK_TYPES * 2];
+            u1 = new float[MineGen.BLOCK_TYPES * 2]; v1 = new float[MineGen.BLOCK_TYPES * 2];
             MineMesher.BuildUvTable(u0, v0, u1, v1);
         }
 
@@ -115,6 +115,26 @@ namespace BlockWorld.Tests
             var col = new Color[MineMesher.MAX_QUADS * 4];
             var tri = new int[MineMesher.MAX_QUADS * 6];
             return MineMesher.BuildChunk(b, MineMesher.ChunkX(ci), MineMesher.ChunkY(ci), MineMesher.ChunkZ(ci), u0, v0, u1, v1, v, uv, col, tri);
+        }
+
+        [Test]
+        public void ShapedBlocksDrawTheirBoxesAndDoNotHideNeighbours()
+        {
+            var b = new byte[MineGen.SX * MineGen.SY * MineGen.SZ];
+            MineGen.FillRange(b, 0, b.Length, MineGen.STONE);
+            // 空気の 3×3×3 の部屋の真ん中に半ブロック
+            for (int y = 4; y <= 6; y++) for (int z = 4; z <= 6; z++) for (int x = 4; x <= 6; x++) b[MineGen.Index(x, y, z)] = MineGen.AIR;
+            int ci = MineMesher.ChunkIndex(0, 0, 0);
+            int empty = Mesh(b, ci, out _);
+            b[MineGen.Index(5, 5, 5)] = MineGen.SLAB_DARK;
+            int withSlab = Mesh(b, ci, out var v);
+            Assert.AreEqual(empty + 6, withSlab, "半ブロックの箱の 6 面が増え、部屋の壁の面は減らない");
+            // 階段は箱 2 つ、柵は 3 つ
+            b[MineGen.Index(5, 5, 5)] = MineGen.STAIRS_N; Assert.AreEqual(empty + 12, Mesh(b, ci, out _));
+            b[MineGen.Index(5, 5, 5)] = MineGen.FENCE_X; Assert.AreEqual(empty + 18, Mesh(b, ci, out _));
+            // 床に置いた半ブロックの下の石の面は、隠れずに残る（半ブロックの下にすき間は無いが、面を省かない）
+            b[MineGen.Index(5, 4, 5)] = MineGen.SLAB_DARK; b[MineGen.Index(5, 5, 5)] = MineGen.AIR;
+            Assert.AreEqual(empty + 6, Mesh(b, ci, out _));
         }
 
         [Test]

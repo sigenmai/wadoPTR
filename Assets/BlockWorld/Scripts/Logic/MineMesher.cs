@@ -16,7 +16,7 @@ namespace BlockWorld
     /// </summary>
     public class MineMesher : UdonSharp.UdonSharpBehaviour
     {
-        public const int ATLAS_COLS = 8;                  // tools/blocktex/gen_blocks.py の cols と同じ
+        public const int ATLAS_COLS = 16;                 // tools/blocktex/gen_blocks.py の cols と同じ（16×16 = 256 枚まで）
         public const float UV_INSET = 0.0005f;            // となりのタイルがにじまないよう少し内側
         /// <summary>1 区画の面の上限（頂点 65535 = 16 bit の添字に収まる）。洞窟の形では普通は数千枚。</summary>
         public const int MAX_QUADS = 16383;
@@ -89,7 +89,75 @@ namespace BlockWorld
             if (block == MineGen.BONE) return 57;      // bone
             if (block == MineGen.SILK) return 58;      // silk
             if (block == MineGen.STAR) return 59;      // star_iron
+            if (block == MineGen.DARK_TILES) return 28;
+            if (block == MineGen.PLANKS_DARK || block == MineGen.SLAB_PLANKS) return 30;
+            if (block == MineGen.LOG_DARK || block == MineGen.POST || block == MineGen.BEAM_X || block == MineGen.BEAM_Z) return 31;   // log_dark_side
+            if (block == MineGen.WINDOW_LIT) return 62;
+            if (block == MineGen.ROOF || (block >= MineGen.ROOF_N && block <= MineGen.ROOF_W)) return 61;
+            if (block == MineGen.CRACKED_BRICK) return 63;
+            if (block == MineGen.VEIN_STONE) return 64;
+            if (block == MineGen.MOSSY_BRICK) return 65;
+            if (block == MineGen.CARVED) return 66;
+            if (block == MineGen.GOLD_BLOCK) return 41;
+            if (block == MineGen.SLAB_DARK || (block >= MineGen.STAIRS_N && block <= MineGen.STAIRS_W)) return 27;
+            if (block == MineGen.FENCE_X || block == MineGen.FENCE_Z) return 30;
+            if (block == MineGen.CHAIN) return 46;
+            if (block == MineGen.LANTERN) return 47;
             return 3;
+        }
+
+        /// <summary>上と下の面の絵（丸太の年輪・窓の上下の板）。ほかは TileOf と同じ。</summary>
+        public static int TileTop(int block)
+        {
+            if (block == MineGen.LOG_DARK || block == MineGen.POST) return 32;   // log_dark_top
+            if (block == MineGen.WINDOW_LIT) return 30;
+            if (block == MineGen.LANTERN) return 40;                            // 金属の上ぶた
+            return TileOf(block);
+        }
+
+        // ---- 形のあるブロック：1/16 単位の箱（x0,y0,z0,x1,y1,z1）。数と中身 ----
+        public static int BoxCount(int b)
+        {
+            if (b >= MineGen.STAIRS_N && b <= MineGen.ROOF_W) return 2;
+            if (b == MineGen.FENCE_X || b == MineGen.FENCE_Z) return 3;
+            if (b == MineGen.LANTERN) return 2;
+            return MineGen.IsShaped(b) ? 1 : 0;
+        }
+
+        /// <summary>ブロック b の k 番目の箱を o[0..5] に書く（1/16 単位）。o[6] は横の面の絵、o[7] は上下の面の絵。</summary>
+        public static void Box(int b, int k, int[] o)
+        {
+            int x0 = 0, y0 = 0, z0 = 0, x1 = 16, y1 = 16, z1 = 16;
+            if (b == MineGen.SLAB_DARK || b == MineGen.SLAB_PLANKS) y1 = 8;
+            else if (b >= MineGen.STAIRS_N && b <= MineGen.ROOF_W)
+            {
+                int d = (b - MineGen.STAIRS_N) % 4;   // 0 n・1 s・2 e・3 w（上る向き）
+                if (k == 0) y1 = 8;
+                else { y0 = 8; if (d == 0) z1 = 8; else if (d == 1) z0 = 8; else if (d == 2) x0 = 8; else x1 = 8; }
+            }
+            else if (b == MineGen.POST) { x0 = 5; z0 = 5; x1 = 11; z1 = 11; }
+            else if (b == MineGen.BEAM_X) { y0 = 5; z0 = 5; y1 = 11; z1 = 11; }
+            else if (b == MineGen.BEAM_Z) { x0 = 5; y0 = 5; x1 = 11; y1 = 11; }
+            else if (b == MineGen.FENCE_X || b == MineGen.FENCE_Z)
+            {
+                if (k == 0) { x0 = 6; z0 = 6; x1 = 10; z1 = 10; }
+                else
+                {
+                    y0 = k == 1 ? 6 : 12; y1 = y0 + 2;
+                    if (b == MineGen.FENCE_X) { z0 = 7; z1 = 9; } else { x0 = 7; x1 = 9; }
+                }
+            }
+            else if (b == MineGen.CHAIN) { x0 = 6; z0 = 6; x1 = 10; z1 = 10; }
+            else if (b == MineGen.LANTERN)
+            {
+                if (k == 0) { x0 = 4; z0 = 4; x1 = 12; z1 = 12; y0 = 2; y1 = 11; }
+                else { x0 = 7; z0 = 7; x1 = 9; z1 = 9; y0 = 11; y1 = 16; }   // 上の吊り金具
+            }
+            o[0] = x0; o[1] = y0; o[2] = z0; o[3] = x1; o[4] = y1; o[5] = z1;
+            int side = TileOf(b), top = TileTop(b);
+            if (b == MineGen.FENCE_X || b == MineGen.FENCE_Z) { if (k == 0) { side = 31; top = 32; } }
+            if (b == MineGen.LANTERN && k == 1) { side = 46; top = 40; }
+            o[6] = side; o[7] = top;
         }
 
         /// <summary>
@@ -100,12 +168,17 @@ namespace BlockWorld
             float s = 1f / ATLAS_COLS;
             for (int bl = 0; bl < MineGen.BLOCK_TYPES; bl++)
             {
-                int t = TileOf(bl);
-                int col = t % ATLAS_COLS, row = t / ATLAS_COLS;
-                u0[bl] = col * s + UV_INSET;
-                u1[bl] = (col + 1) * s - UV_INSET;
-                v1[bl] = 1f - row * s - UV_INSET;        // 画像の上の行が UV の上（v が大きい）
-                v0[bl] = 1f - (row + 1) * s + UV_INSET;
+                for (int half = 0; half < 2; half++)
+                {
+                    int i = bl + half * MineGen.BLOCK_TYPES;   // 後ろ半分は上と下の面（配列が 2 倍の長さのときだけ）
+                    if (i >= u0.Length) break;
+                    int t = half == 0 ? TileOf(bl) : TileTop(bl);
+                    int col = t % ATLAS_COLS, row = t / ATLAS_COLS;
+                    u0[i] = col * s + UV_INSET;
+                    u1[i] = (col + 1) * s - UV_INSET;
+                    v1[i] = 1f - row * s - UV_INSET;        // 画像の上の行が UV の上（v が大きい）
+                    v0[i] = 1f - (row + 1) * s + UV_INSET;
+                }
             }
         }
 
@@ -127,6 +200,7 @@ namespace BlockWorld
         {
             int ox = cx * MineGen.CS, oy = cy * MineGen.CS, oz = cz * MineGen.CS;
             int q = 0;
+            int[] box6 = new int[8];
             int ax0 = ox - 1, ax1 = ox + MineGen.CS;    // 1 マス外まで
             int ay0 = oy - 1, ay1 = oy + MineGen.CS;
             int az0 = oz - 1, az1 = oz + MineGen.CS;
@@ -141,14 +215,30 @@ namespace BlockWorld
                     int row = z * MineGen.SX + y * MineGen.LAYER;
                     for (int x = ax0; x <= ax1; x++)
                     {
-                        if (b[row + x] != MineGen.AIR) continue;
+                        byte cb = b[row + x];
+                        bool shaped = MineGen.IsShaped(cb);
+                        if (cb != MineGen.AIR && !shaped) continue;
+                        // 形のあるブロック：この区画の中なら、自分の箱を全部の面で描く
+                        if (shaped && x >= ox && x < ex && y >= oy && y < ey && z >= oz && z < ez)
+                        {
+                            int nbx = BoxCount(cb);
+                            for (int k = 0; k < nbx; k++)
+                            {
+                                Box(cb, k, box6);
+                                for (int f2 = 0; f2 < 6; f2++)
+                                {
+                                    if (q >= MAX_QUADS) return -1;
+                                    q = EmitBoxQuad(q, f2, x - ox, y - oy, z - oz, cb, box6, verts, uvs, cols, tris, tint);
+                                }
+                            }
+                        }
                         // この空気のマスの 6 方向の隣（区画の中にあるものだけ）
                         for (int d = 0; d < 6; d++)
                         {
                             int nx = x + DirX(d), ny = y + DirY(d), nz = z + DirZ(d);
                             if (nx < ox || nx >= ex || ny < oy || ny >= ey || nz < oz || nz >= ez) continue;
                             byte nb = b[nx + nz * MineGen.SX + ny * MineGen.LAYER];
-                            if (nb == MineGen.AIR) continue;
+                            if (nb == MineGen.AIR || MineGen.IsShaped(nb)) continue;   // 形のあるブロックは自分で描く
                             if (q >= MAX_QUADS) return -1;
                             // 隣のブロックの、こちら（空気）を向いた面 = 方向 d の逆
                             int f = d ^ 1;
@@ -171,7 +261,8 @@ namespace BlockWorld
                 int sh = 9 - c * 3;
                 verts[vi + c] = new Vector3(lx + ((bits >> (sh + 2)) & 1), ly + ((bits >> (sh + 1)) & 1), lz + ((bits >> sh) & 1));
             }
-            float a0 = u0[block], b0 = v0[block], a1 = u1[block], b1 = v1[block];
+            int ui = (f == 2 || f == 3) && u0.Length >= MineGen.BLOCK_TYPES * 2 ? block + MineGen.BLOCK_TYPES : block;   // 上と下の面は別の絵
+            float a0 = u0[ui], b0 = v0[ui], a1 = u1[ui], b1 = v1[ui];
             uvs[vi] = new Vector2(a0, b0);
             uvs[vi + 1] = new Vector2(a0, b1);
             uvs[vi + 2] = new Vector2(a1, b1);
@@ -179,6 +270,42 @@ namespace BlockWorld
             float s = Shade(f);
             Color col = new Color(s, s, s, 1f);
             if (tint != null && block < tint.Length) { Color k = tint[block]; col = new Color(s * k.r, s * k.g, s * k.b, 1f); }
+            cols[vi] = col; cols[vi + 1] = col; cols[vi + 2] = col; cols[vi + 3] = col;
+            int ti = q * 6;
+            tris[ti] = vi; tris[ti + 1] = vi + 1; tris[ti + 2] = vi + 2;
+            tris[ti + 3] = vi; tris[ti + 4] = vi + 2; tris[ti + 5] = vi + 3;
+            return q + 1;
+        }
+
+        /// <summary>形のあるブロックの箱の 1 面。絵は箱の大きさに合わせてタイルの一部を切り取る（細い鎖は鎖の所だけ）。</summary>
+        static int EmitBoxQuad(int q, int f, int lx, int ly, int lz, byte block, int[] bx,
+            Vector3[] verts, Vector2[] uvs, Color[] cols, int[] tris, Color[] tint)
+        {
+            int vi = q * 4;
+            int tile = (f == 2 || f == 3) ? bx[7] : bx[6];
+            float s = 1f / ATLAS_COLS;
+            int tc = tile % ATLAS_COLS, tr = tile / ATLAS_COLS;
+            float tu0 = tc * s + UV_INSET, tu1 = (tc + 1) * s - UV_INSET, tv0 = 1f - (tr + 1) * s + UV_INSET, tv1 = 1f - tr * s - UV_INSET;
+            // 面の u・v の向きの軸：隅 0→3 で変わる軸が u、隅 0→1 で変わる軸が v
+            int ua = 0, va = 0;
+            for (int a = 0; a < 3; a++)
+            {
+                if (Corner(f, 0, a) != Corner(f, 3, a)) ua = a;
+                if (Corner(f, 0, a) != Corner(f, 1, a)) va = a;
+            }
+            for (int c = 0; c < 4; c++)
+            {
+                int cx = Corner(f, c, 0), cy = Corner(f, c, 1), cz = Corner(f, c, 2);
+                float px = (cx == 1 ? bx[3] : bx[0]) / 16f, py = (cy == 1 ? bx[4] : bx[1]) / 16f, pz = (cz == 1 ? bx[5] : bx[2]) / 16f;
+                verts[vi + c] = new Vector3(lx + px, ly + py, lz + pz);
+                float pu = ua == 0 ? px : ua == 1 ? py : pz, pv = va == 0 ? px : va == 1 ? py : pz;
+                if (Corner(f, 0, ua) == 1) pu = 1f - pu;
+                if (Corner(f, 0, va) == 1) pv = 1f - pv;
+                uvs[vi + c] = new Vector2(tu0 + pu * (tu1 - tu0), tv0 + pv * (tv1 - tv0));
+            }
+            float sh = Shade(f);
+            Color col = new Color(sh, sh, sh, 1f);
+            if (tint != null && block < tint.Length) { Color k = tint[block]; col = new Color(sh * k.r, sh * k.g, sh * k.b, 1f); }
             cols[vi] = col; cols[vi + 1] = col; cols[vi + 2] = col; cols[vi + 3] = col;
             int ti = q * 6;
             tris[ti] = vi; tris[ti + 1] = vi + 1; tris[ti + 2] = vi + 2;

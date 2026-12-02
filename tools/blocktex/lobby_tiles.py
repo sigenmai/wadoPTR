@@ -416,6 +416,60 @@ def t_window_lit(rng):
 
 LOBBY_BLOCKS += [('plaster', t_plaster), ('roof_tiles', t_roof_tiles), ('window_lit', t_window_lit)]
 
+# ---- 鉱山の建築（63〜。MineMesher.TileOf と同じ番号）----
+def t_cracked_bricks(rng):
+    """ひびの入った暗いレンガ（廃墟）：レンガの上を、細いひびが斜めに走る。欠けた所は暗い。"""
+    img = bricks(rng, P_SBD)
+    for _ in range(3):
+        y, x = int(rng.integers(0, N)), int(rng.integers(0, N))
+        for k in range(int(rng.integers(5, 10))):
+            yy, xx = (y + k) % N, (x + (k // 2) * (1 if rng.random() < 0.6 else -1)) % N
+            img[yy, xx, :3] = np.array(P_SBD[0]) * 0.6
+    for _ in range(2):
+        y, x = int(rng.integers(0, N - 2)), int(rng.integers(0, N - 2))
+        img[y:y + 2, x:x + 2, :3] = np.array(P_SBD[0]) * 0.7                         # 欠け
+    return img
+
+def t_vein_stone(rng):
+    """青緑に光る筋の石：黒に近い青緑の石に、枝分かれする光る筋と点（光る）。"""
+    pal = ramp('#0a1416', '#0f1e20', '#15292a', '#1c3434')
+    img = paint(speck(rng, 0, 3, 0.6), pal)
+    glow = ramp('#0e94b8', '#1ec8e8', '#6ae8ff', '#c8faff')
+    for _ in range(3):
+        y, x = int(rng.integers(0, N)), int(rng.integers(0, N))
+        for k in range(int(rng.integers(5, 11))):
+            img[y % N, x % N, :3] = glow[1 if k % 3 else 2]
+            if rng.random() < 0.5: x += 1
+            else: y += 1 if rng.random() < 0.5 else -1
+    for _ in range(5):
+        y, x = int(rng.integers(0, N)), int(rng.integers(0, N)); img[y, x, :3] = glow[3]
+    return img
+
+def t_mossy_bricks(rng):
+    """苔むした暗いレンガ：目地にそって苔が入り、上の縁から垂れる。"""
+    img = bricks(rng, P_SBD)
+    g = ramp('#2e4a28', '#3e6430', '#56803a', '#6e9a44')
+    for y in range(N):
+        for x in range(N):
+            if (img[y, x, :3].sum() < np.array(P_SBD[1]).sum() * 1.02 and rng.random() < 0.55) or (y < int(3 + 3 * np.sin(x * 1.3) ** 2) and rng.random() < 0.8):
+                img[y, x, :3] = g[int(rng.integers(0, 4))]
+    return img
+
+def t_carved_stone(rng):
+    """彫った石：磨いた石の枠の中に、古い紋様（菱と線）を浅く彫る。"""
+    img = paint(speck(rng, 2, 3, 0.7), P_POL)
+    dark = np.array(P_POL[0]) * 0.75
+    img[0, :, :3] = P_POL[4]; img[N - 1, :, :3] = dark; img[:, 0, :3] = P_POL[3]; img[:, N - 1, :3] = dark
+    img[2, 2:N - 2, :3] = dark; img[N - 3, 2:N - 2, :3] = dark
+    c = N // 2
+    for k in range(5):
+        for (yy, xx) in ((c - k, c - 5 + k), (c + k, c - 5 + k), (c - k, c + 4 - k), (c + k, c + 4 - k)):
+            if 0 <= yy < N and 0 <= xx < N: img[yy, xx, :3] = dark
+    img[c - 1:c + 1, c - 1:c + 1, :3] = P_GOLD[3]
+    return img
+
+LOBBY_BLOCKS += [('cracked_bricks', t_cracked_bricks), ('vein_stone', t_vein_stone), ('mossy_bricks', t_mossy_bricks), ('carved_stone', t_carved_stone)]
+
 EMISSIVE = {
     'magma': lambda img: (img[..., 0].astype(int) > 180) & (img[..., 1].astype(int) > 80),
     'star_iron': lambda img: img[..., 2].astype(int) > 180,
@@ -424,4 +478,5 @@ EMISSIVE = {
     'lantern': _hot,
     'crystal_lamp': _purple,
     'window_lit': lambda img: (img[..., 0].astype(int) > 190) & (img[..., 1].astype(int) > 100),
+    'vein_stone': lambda img: (img[..., 2].astype(int) > 150) & (img[..., 1].astype(int) > 120),
 }

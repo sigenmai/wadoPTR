@@ -170,7 +170,7 @@ namespace BlockWorld.EditorTools
         /// <summary>鉱石のブロックを s m の箱に（6 面とも同じタイル、面の向きの明るさは頂点の色＝鉱山と同じ）。</summary>
         static Mesh ChunkMesh(int ore, float s)
         {
-            float[] u0 = new float[MineGen.BLOCK_TYPES], v0 = new float[MineGen.BLOCK_TYPES], u1 = new float[MineGen.BLOCK_TYPES], v1 = new float[MineGen.BLOCK_TYPES];
+            float[] u0 = new float[MineGen.BLOCK_TYPES * 2], v0 = new float[MineGen.BLOCK_TYPES * 2], u1 = new float[MineGen.BLOCK_TYPES * 2], v1 = new float[MineGen.BLOCK_TYPES * 2];
             MineMesher.BuildUvTable(u0, v0, u1, v1);
             var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var c = new List<Color>(); var t = new List<int>();
             Vector3[] N6 = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };

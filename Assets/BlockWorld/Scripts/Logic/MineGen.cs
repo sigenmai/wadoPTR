@@ -52,7 +52,29 @@ namespace BlockWorld
         public const byte BONE = 23;       // 大きな骨（骨の谷）
         public const byte SILK = 24;       // クモの糸のかたまり（巣窟。上を歩くと遅い）
         public const byte STAR = 25;       // 星の鉄（イベント「流れ星の穴」。掘ると 2×2 の鉱石）
-        public const int BLOCK_TYPES = 26;
+        // ---- 建築のブロック（地下の都・墓地の谷・大坑の足場など）----
+        public const byte DARK_TILES = 26;     // 黒い石タイル（床）
+        public const byte PLANKS_DARK = 27;    // 濃い板
+        public const byte LOG_DARK = 28;       // 濃い丸太（上と横で絵がちがう）
+        public const byte WINDOW_LIT = 29;     // 灯りのともった窓（光る）
+        public const byte ROOF = 30;           // 屋根瓦
+        public const byte CRACKED_BRICK = 31;  // ひびの入った暗いレンガ（廃墟）
+        public const byte VEIN_STONE = 32;     // 青緑に光る筋の石（侵食・廃墟の光る粒）
+        public const byte MOSSY_BRICK = 33;    // 苔むした暗いレンガ
+        public const byte CARVED = 34;         // 彫った石（紋様の入った柱の帯）
+        public const byte GOLD_BLOCK = 35;     // 金の飾り
+        // 形のあるブロック（立方体でない。MineMesher.Box の箱で描き、となりの面を隠さない）
+        public const byte SLAB_DARK = 36;      // 暗いレンガの半ブロック
+        public const byte STAIRS_N = 37, STAIRS_S = 38, STAIRS_E = 39, STAIRS_W = 40;   // 暗いレンガの階段（n = -Z へ上る）
+        public const byte ROOF_N = 41, ROOF_S = 42, ROOF_E = 43, ROOF_W = 44;           // 屋根の段
+        public const byte SLAB_PLANKS = 45;    // 板の半ブロック（橋の床）
+        public const byte POST = 46;           // 丸太の柱（細い）
+        public const byte BEAM_X = 47, BEAM_Z = 48;   // 横の梁
+        public const byte FENCE_X = 49, FENCE_Z = 50; // 手すり
+        public const byte CHAIN = 51;          // 鎖（細い）
+        public const byte LANTERN = 52;        // 吊りランタン（光る）
+        public const int BLOCK_TYPES = 53;
+        public static bool IsShaped(int b) { return b >= SLAB_DARK && b <= LANTERN; }
 
         /// <summary>掘ると鉱石になるブロック（石炭〜虹色の宝石・星の鉄）。</summary>
         public static bool IsOreBlock(int b) { return (b >= COAL && b <= RAINBOW) || b == STAR; }

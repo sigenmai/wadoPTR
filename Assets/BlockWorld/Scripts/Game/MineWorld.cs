@@ -65,7 +65,7 @@ namespace BlockWorld
             blocks = new byte[MineGen.SX * MineGen.SY * MineGen.SZ];
             rng = new int[1];
             int bt = MineGen.BLOCK_TYPES;
-            u0 = new float[bt]; v0 = new float[bt]; u1 = new float[bt]; v1 = new float[bt];
+            u0 = new float[bt * 2]; v0 = new float[bt * 2]; u1 = new float[bt * 2]; v1 = new float[bt * 2];   // 後ろ半分は上と下の面
             MineMesher.BuildUvTable(u0, v0, u1, v1);
             sv = new Vector3[MineMesher.MAX_QUADS * 4]; suv = new Vector2[MineMesher.MAX_QUADS * 4];
             scol = new Color[MineMesher.MAX_QUADS * 4]; stri = new int[MineMesher.MAX_QUADS * 6];
