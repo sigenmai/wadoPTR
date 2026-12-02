@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -104,12 +105,83 @@ namespace BlockWorld.EditorTools
             gc.smokes = new Transform[4];
             for (int i = 0; i < 4; i++) { gc.smokes[i] = Primitive(pools, PrimitiveType.Sphere, "Smoke_" + i, smoke); gc.smokes[i].gameObject.SetActive(false); }
             gc.hookRope = Primitive(root.transform, PrimitiveType.Cube, "HookRope", rope); gc.hookRope.gameObject.SetActive(false);
-            gc.nuggets = Pool(pools, "ore_nugget", 12, null);
+            Chunks(gc, pools);
             var det = Mat("Assets/BlockWorld/Materials/Gadgets/DetectorXray.mat", "BlockWorld/XrayGlow", new Color(0.3f, 0.95f, 0.85f));
             gc.detectorGlows = new Transform[8];
             for (int i = 0; i < 8; i++) { gc.detectorGlows[i] = Primitive(pools, PrimitiveType.Quad, "Detector_" + i, det); gc.detectorGlows[i].localScale = new Vector3(0.8f, 0.8f, 1f); gc.detectorGlows[i].gameObject.SetActive(false); }
             UdonSharpEditorUtility.CopyProxyToUdon(gc); EditorUtility.SetDirty(gc);
             return gc;
+        }
+
+        /// <summary>
+        /// 掘って出た鉱石のかたまり（32 個のプール、自分の手元だけ）：鉱石のブロックを小さくした箱（ブロックのアトラス）に
+        /// Rigidbody・箱の当たり・VRCPickup・OreChunk。持って Use でバックパックへ。鉱石でない物（開いて捨てた道具）は袋の形。
+        /// </summary>
+        static void Chunks(GadgetController gc, Transform pools)
+        {
+            const int N = 32; const float S = 0.26f;
+            Directory.CreateDirectory("Assets/BlockWorld/Generated/Gadgets");
+            gc.oreChunkMat = PerfTestBuilder.EnsureMaterial();
+            gc.itemChunkMesh = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/BlockWorld/Generated/Lobby/Prop_ore_nugget.asset");
+            gc.itemChunkMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/BlockWorld/Materials/Props/ore_nugget.mat");
+            gc.oreChunkMeshes = new Mesh[MineGen.BLOCK_TYPES];
+            for (int o = 0; o < MineGen.BLOCK_TYPES; o++)
+                if (MineGen.IsOreBlock(o)) gc.oreChunkMeshes[o] = ChunkMesh(o, S);
+            gc.nuggets = new Transform[N]; gc.nuggetPickups = new VRC.SDKBase.VRC_Pickup[N]; gc.nuggetBodies = new Rigidbody[N];
+            gc.nuggetFilters = new MeshFilter[N]; gc.nuggetRenderers = new MeshRenderer[N];
+            for (int i = 0; i < N; i++)
+            {
+                var go = new GameObject("OreChunk_" + i);
+                go.transform.SetParent(pools, false);
+                go.layer = 13;   // VRChat の Pickup の層
+                var mf = go.AddComponent<MeshFilter>(); mf.sharedMesh = gc.oreChunkMeshes[MineGen.COAL];
+                var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = gc.oreChunkMat; mr.shadowCastingMode = ShadowCastingMode.Off;
+                var bc = go.AddComponent<BoxCollider>(); bc.size = Vector3.one * S;
+                var rb = go.AddComponent<Rigidbody>(); rb.mass = 1.5f; rb.drag = 0.2f; rb.angularDrag = 0.6f;
+                rb.interpolation = RigidbodyInterpolation.Interpolate; rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+                var pu = go.AddComponent<VRC.SDK3.Components.VRCPickup>();
+                pu.pickupable = true; pu.AutoHold = VRC.SDKBase.VRC_Pickup.AutoHoldMode.Yes;
+                pu.InteractionText = "鉱石（持って Use でバックパックへ）"; pu.UseText = "バックパックへ入れる";
+                var oc = UdonSharpUndo.AddComponent<OreChunk>(go);
+                oc.owner = gc; oc.index = i;
+                UdonSharpEditorUtility.CopyProxyToUdon(oc); EditorUtility.SetDirty(oc);
+                go.SetActive(false);
+                gc.nuggets[i] = go.transform; gc.nuggetPickups[i] = pu; gc.nuggetBodies[i] = rb; gc.nuggetFilters[i] = mf; gc.nuggetRenderers[i] = mr;
+            }
+        }
+
+        /// <summary>鉱石のブロックを s m の箱に（6 面とも同じタイル、面の向きの明るさは頂点の色＝鉱山と同じ）。</summary>
+        static Mesh ChunkMesh(int ore, float s)
+        {
+            float[] u0 = new float[MineGen.BLOCK_TYPES], v0 = new float[MineGen.BLOCK_TYPES], u1 = new float[MineGen.BLOCK_TYPES], v1 = new float[MineGen.BLOCK_TYPES];
+            MineMesher.BuildUvTable(u0, v0, u1, v1);
+            var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var c = new List<Color>(); var t = new List<int>();
+            Vector3[] N6 = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
+            float[] shade = { 0.86f, 0.86f, 1f, 0.62f, 0.76f, 0.76f };
+            float h = s / 2f;
+            for (int f = 0; f < 6; f++)
+            {
+                Vector3 nn = N6[f];
+                Vector3 a = Mathf.Abs(nn.y) > 0.5f ? Vector3.forward : Vector3.up;
+                Vector3 r = Vector3.Cross(a, nn);   // 右
+                Vector3 up = Vector3.Cross(nn, r);  // 上
+                int b = v.Count;
+                Vector3 ctr = nn * h;
+                v.Add(ctr + (-r - up) * h); v.Add(ctr + (-r + up) * h); v.Add(ctr + (r + up) * h); v.Add(ctr + (r - up) * h);
+                uv.Add(new Vector2(u0[ore], v0[ore])); uv.Add(new Vector2(u0[ore], v1[ore])); uv.Add(new Vector2(u1[ore], v1[ore])); uv.Add(new Vector2(u1[ore], v0[ore]));
+                for (int k = 0; k < 4; k++) { n.Add(nn); c.Add(new Color(shade[f], shade[f], shade[f], 1f)); }
+                // 外から見て時計回り（Unity の表）
+                Vector3 e1 = v[b + 1] - v[b], e2 = v[b + 2] - v[b];
+                if (Vector3.Dot(Vector3.Cross(e1, e2), nn) < 0f) { t.Add(b); t.Add(b + 1); t.Add(b + 2); t.Add(b); t.Add(b + 2); t.Add(b + 3); }
+                else { t.Add(b); t.Add(b + 2); t.Add(b + 1); t.Add(b); t.Add(b + 3); t.Add(b + 2); }
+            }
+            var m = new Mesh { name = "OreChunk_" + ore };
+            m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetColors(c); m.SetTriangles(t, 0);
+            m.RecalculateBounds();
+            string path = "Assets/BlockWorld/Generated/Gadgets/OreChunk_" + ore + ".asset";
+            AssetDatabase.DeleteAsset(path);
+            AssetDatabase.CreateAsset(m, path);
+            return m;
         }
 
         // ---- 工房：道具棚・モジュールの棚・取り付け台 ----

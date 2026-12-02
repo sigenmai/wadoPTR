@@ -10,12 +10,20 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import Group, build, write_bbmodel, render, box_faces
 from enemy_lib import face_geo
 from models import MODELS
+import zfight
 
 
-def quads(cubes, W, H):
-    """面ごとの四角形（ブロック単位）。透明だけの面も含める（UV で切り抜かれる）。"""
+def quads(cubes, W, H, fix=True, name=""):
+    """面ごとの四角形（ブロック単位）。透明だけの面も含める（UV で切り抜かれる）。
+    fix：ちがう箱どうしの重なった面（z ファイティング）を、小さいほうの箱を 2mm ずらして直す（zfight.py）。"""
+    per = [_cube_quads(c, W, H) for c in cubes]
+    if fix and len(per) > 1: zfight.fix(per, name)
+    return [q for qs in per for q in qs]
+
+
+def _cube_quads(c, W, H):
     out = []
-    for c in cubes:
+    if True:
         uvs = box_faces(c.uv[0], c.uv[1], *c.size)
         for face, (p0, U, V, n) in face_geo(c).items():
             u0, v0, u1, v1 = uvs[face]
@@ -29,8 +37,10 @@ def quads(cubes, W, H):
 
 
 def main():
-    out, prev = sys.argv[1], sys.argv[2]
-    only = sys.argv[3:]
+    json_only = '--json-only' in sys.argv   # 形のデータ（props.json）だけ作り直す（絵・.bbmodel・確認画像はそのまま）
+    args = [a for a in sys.argv[1:] if a != '--json-only']
+    out, prev = args[0], args[1]
+    only = args[2:]
     os.makedirs(out, exist_ok=True); os.makedirs(prev, exist_ok=True)
     data = {}
     pj = os.path.join(out, 'props.json')
@@ -44,10 +54,11 @@ def main():
         root = Group(name, (0, 0, 0), parts)
         tex, em = build(parts, 500 + i * 13)
         H, W = tex.shape[:2]
+        data[name] = {'texture': name + '.png', 'emission': name + '_emission.png', 'quads': quads(parts, W, H, name=name)}
+        if json_only: continue
         Image.fromarray(tex, 'RGBA').save(os.path.join(out, name + '.png'))
         Image.fromarray(em, 'RGBA').convert('RGB').save(os.path.join(out, name + '_emission.png'))
         write_bbmodel(os.path.join(out, name + '.bbmodel'), name, root, tex, [])
-        data[name] = {'texture': name + '.png', 'emission': name + '_emission.png', 'quads': quads(parts, W, H)}
         big = max(max(abs(v) for v in p.frm + p.to) for p in parts)
         sc = max(2, min(9, int(230 / max(16, big))))
         a = render(parts, tex, em, yaw=-30, pitch=24, scale=sc, size=(520, 520), ref_human=False, bg=(34, 40, 52))

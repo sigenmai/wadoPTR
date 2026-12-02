@@ -52,6 +52,10 @@ def main():
             for c in q['uv']: uv += c
             t += [b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3]
         models.append({'name': m, 'texture': pdata[m]['texture'], 'emission': pdata[m]['emission'], 'v': v, 'n': n, 'uv': uv, 't': t})
+    # 重なった面（z ファイティング）：壁の面やほかの小物と同じ平面で重なる置き場所を 2mm ずらす（tools/props/zfight_lobby.py）
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'props'))
+    import zfight_lobby
+    zfight_lobby.nudge(lob, pdata)
     instances = [{'model': p[0], 'pos': p[1:4], 'rot': p[4]} for p in lob.get('props', [])]
     tr = lob.get('train')
     train = None if not tr else {'pos': tr['pos'], 'path': [c for p in tr['path'] for c in p], 'seats': [c for p in tr['seats'] for c in p],

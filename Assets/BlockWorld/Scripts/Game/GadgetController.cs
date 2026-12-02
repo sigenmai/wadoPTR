@@ -33,7 +33,14 @@ namespace BlockWorld
         public Transform[] bombs;
         public Transform[] smokes;
         public Transform hookRope;       // 自分のフックの縄（自分にだけ見える）
-        public Transform[] nuggets;      // 落ちた鉱石（自分の手元だけ）
+        public Transform[] nuggets;      // 掘って出た鉱石・落とした物のかたまり（物理で転がる。自分の手元だけ。OreChunk）
+        public VRC_Pickup[] nuggetPickups;
+        public Rigidbody[] nuggetBodies;
+        public MeshFilter[] nuggetFilters;
+        public MeshRenderer[] nuggetRenderers;
+        public Mesh[] oreChunkMeshes;    // 鉱石ごとの小さなブロック（ブロックのアトラス）
+        public Mesh itemChunkMesh;       // 鉱石でない物（道具の袋）
+        public Material oreChunkMat, itemChunkMat;
         public Transform[] detectorGlows;// 探知機の壁越しの光（自分の手元だけ）
         public AudioSource useSound, blastSound;
 
@@ -359,7 +366,7 @@ namespace BlockWorld
                         int x = q3[0] + dx, y = q3[1] + dy, z = q3[2] + dz;
                         int b = world.BlockAt(x, y, z);
                         if (b == MineGen.AIR || PickaxeMath.BlockHardness(b) <= 0 || PickaxeMath.BlockHardness(b) >= 5) continue;
-                        if (mine && PlayerState.IsOre(b)) state.AddOre(b);
+                        if (mine && PlayerState.IsOre(b)) DropOre(b, world.BlockCenter(x, y, z));   // かたまりになって飛び散る
                         world.DigLocal(x, y, z);
                     }
             if (mine && enemies != null) { enemies.Blast(at, 3.5f); enemies.Noise(at, EnemyMath.NOISE_BLAST); }
@@ -439,36 +446,96 @@ namespace BlockWorld
         }
 
         // ---- 落ちた物（バックパックがいっぱいの鉱石・開いて捨てた物。自分の手元だけ）----
-        public void DropOre(int ore, Vector3 at) { DropStack(BackpackMath.OreItemKind(ore), ore, 1, at); }
-
-        /// <summary>落とす（種類・鉱石・数）。3 秒たつと、そばを歩くか磁石で拾える。</summary>
-        public void DropStack(int kind, int ore, int count, Vector3 at)
+        /// <summary>掘った鉱石のかたまり：ブロックの中に出すと壁にめりこむので、自分のほうへ 0.55m 寄せて出す。</summary>
+        public void DropOre(int ore, Vector3 at)
         {
-            if (nuggets == null || nuggets.Length == 0 || count <= 0) return;
-            int k = nNugget % nuggets.Length;
-            nuggets[k].gameObject.SetActive(true); nuggets[k].position = at;
-            nuggetKind[k] = kind; nuggetOre[k] = ore; nuggetCount[k] = count; nuggetReady[k] = Time.time + 3f;
-            nNugget++;
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp != null)
+            {
+                Vector3 d = lp.GetTrackingData(VRCPlayerApi.TrackingDataType.Head).position - at;
+                if (d.sqrMagnitude > 0.01f) at += d.normalized * 0.55f;
+            }
+            DropStack(BackpackMath.OreItemKind(ore), ore, 1, at);
         }
 
-        /// <summary>落ちた物を拾う：そば（1.2m）を歩けば拾う。磁石なら 4m から吸い寄せる。</summary>
+        bool Held(int k) { return nuggetPickups != null && k < nuggetPickups.Length && nuggetPickups[k] != null && nuggetPickups[k].IsHeld; }
+
+        /// <summary>かたまりを出す（種類・鉱石・数）。少し跳ねて転がる。持って Use でバックパックへ。</summary>
+        public void DropStack(int kind, int ore, int count, Vector3 at)
+        {
+            int n = Len(nuggets);
+            if (n == 0 || count <= 0) return;
+            // 空いている所 → 無ければ一番古い（持っている物は飛ばす）
+            int k = -1;
+            for (int i = 0; i < n; i++) if (!nuggets[i].gameObject.activeSelf) { k = i; break; }
+            if (k < 0)
+                for (int i = 0; i < n; i++) { int c = (nNugget + i) % n; if (!Held(c)) { k = c; break; } }
+            if (k < 0) return;
+            nNugget = k + 1;
+            nuggetKind[k] = kind; nuggetOre[k] = ore; nuggetCount[k] = count; nuggetReady[k] = Time.time + 0.6f;
+            bool isOre = ore != 0 && oreChunkMeshes != null && ore < oreChunkMeshes.Length && oreChunkMeshes[ore] != null;
+            if (nuggetFilters != null && k < nuggetFilters.Length && nuggetFilters[k] != null) nuggetFilters[k].sharedMesh = isOre ? oreChunkMeshes[ore] : itemChunkMesh;
+            if (nuggetRenderers != null && k < nuggetRenderers.Length && nuggetRenderers[k] != null) nuggetRenderers[k].sharedMaterial = isOre ? oreChunkMat : itemChunkMat;
+            nuggets[k].position = at;
+            nuggets[k].rotation = Quaternion.Euler(Random.Range(0f, 360f), Random.Range(0f, 360f), 0f);
+            nuggets[k].gameObject.SetActive(true);
+            if (nuggetBodies != null && k < nuggetBodies.Length && nuggetBodies[k] != null)
+            {
+                Rigidbody rb = nuggetBodies[k];
+                rb.velocity = new Vector3(Random.Range(-1.2f, 1.2f), 2.6f, Random.Range(-1.2f, 1.2f));
+                rb.angularVelocity = new Vector3(Random.Range(-6f, 6f), Random.Range(-6f, 6f), Random.Range(-6f, 6f));
+            }
+            if (!chunkHintShown && ore != 0)
+            {
+                chunkHintShown = true;
+                hud.Message("鉱石が出た！ 持って Use でバックパックへ入れる", 3f);
+            }
+        }
+        bool chunkHintShown;
+
+        /// <summary>かたまりをバックパックへ入れる（OreChunk の Use・板の上で離した・磁石）。入れた数を返す。</summary>
+        public int StoreChunk(int k)
+        {
+            if (k < 0 || k >= Len(nuggets) || !nuggets[k].gameObject.activeSelf || state == null) return 0;
+            int before = nuggetCount[k];
+            int left = state.PutBack(nuggetKind[k], nuggetOre[k], before);
+            if (left == before)
+            {
+                hud.Message("バックパックがいっぱい！（開いて並べ替えるか、何かを捨てる）", 2f);
+                nuggetReady[k] = Time.time + 2f;
+                return 0;
+            }
+            int got = before - left;
+            if (nuggetOre[k] != 0) { hud.PopOre(nuggetOre[k], "+" + got + " " + PlayerState.OreName(nuggetOre[k])); hud.SfxOre(); }
+            else hud.Feed(hud.itemIcons[nuggetKind[k]], "+" + got + " " + GadgetMath.ItemName(nuggetKind[k]));
+            nuggetCount[k] = left;
+            if (left == 0)
+            {
+                if (Held(k)) nuggetPickups[k].Drop();
+                nuggets[k].gameObject.SetActive(false);
+            }
+            return got;
+        }
+
+        /// <summary>手を離した：バックパックを開いていて、板のそば（0.45m）なら入れる。</summary>
+        public void ChunkDropped(int k)
+        {
+            if (bag == null || !bag.IsOpen() || bag.root == null || k < 0 || k >= Len(nuggets)) return;
+            if (Vector3.Distance(nuggets[k].position, bag.root.position) < 0.45f) StoreChunk(k);
+        }
+
+        /// <summary>磁石のモジュール：4m 以内のかたまりを吸い寄せ、そばに来たらバックパックへ。無ければ自分の手で入れる。</summary>
         void PickUp(Vector3 me, bool magnet)
         {
+            if (!magnet) return;
             for (int k = 0; k < Len(nuggets); k++)
             {
-                if (!nuggets[k].gameObject.activeSelf || Time.time < nuggetReady[k]) continue;
+                if (!nuggets[k].gameObject.activeSelf || Time.time < nuggetReady[k] || Held(k)) continue;
                 Vector3 d = me + Vector3.up * 0.8f - nuggets[k].position;
                 float dist = d.magnitude;
-                if (dist > (magnet ? GadgetMath.MAGNET_RANGE : 1.2f)) continue;
-                if (dist < 1.2f)
-                {
-                    int left = state.PutBack(nuggetKind[k], nuggetOre[k], nuggetCount[k]);
-                    if (left == nuggetCount[k]) { nuggetReady[k] = Time.time + 2f; continue; }   // 入らない：少し待つ
-                    string n = nuggetOre[k] != 0 ? PlayerState.OreName(nuggetOre[k]) : GadgetMath.ItemName(nuggetKind[k]);
-                    hud.Feed(nuggetOre[k] != 0 ? hud.oreIcons[nuggetOre[k]] : hud.itemIcons[nuggetKind[k]], "+" + (nuggetCount[k] - left) + " " + n);
-                    nuggetCount[k] = left;
-                    if (left == 0) nuggets[k].gameObject.SetActive(false);
-                }
+                if (dist > GadgetMath.MAGNET_RANGE) continue;
+                if (dist < 1.0f) { StoreChunk(k); continue; }
+                if (nuggetBodies != null && k < nuggetBodies.Length && nuggetBodies[k] != null) nuggetBodies[k].velocity = d.normalized * 4f;
                 else nuggets[k].position += d.normalized * Time.deltaTime * 4f;
             }
         }

@@ -291,6 +291,7 @@ namespace UnityEngine
         public float farClipPlane { get; set; }
     }
 
+    public class MeshRenderer : Renderer { }
     public partial class Renderer : Component
     {
         public bool enabled { get; set; }

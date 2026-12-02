@@ -152,9 +152,13 @@ namespace UnityEngine
         public bool convex { get; set; }
     }
 
+    public enum RigidbodyInterpolation { None, Interpolate, Extrapolate }
     public partial class Rigidbody
     {
         public bool useGravity { get; set; }
+        public float drag { get; set; }
+        public float angularDrag { get; set; }
+        public RigidbodyInterpolation interpolation { get; set; }
     }
 
     public partial class Mesh   // vertices・uv・triangles などは BlockWorldStubs.cs
@@ -172,7 +176,6 @@ namespace UnityEngine
         public bool receiveShadows { get; set; }
     }
 
-    public class MeshRenderer : Renderer { }
 
     public class SkinnedMeshRenderer : Renderer
     {

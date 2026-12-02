@@ -137,13 +137,9 @@ namespace BlockWorld
         {
             if (PlayerState.IsOre(block))
             {
-                if (!state.AddOre(block))
-                {
-                    // 入らない鉱石はその場に落ちる（あとで拾える。磁石なら吸い寄せる）
-                    if (gadgets != null) gadgets.DropOre(block, world.BlockCenter(x, y, z));
-                    hud.Message("バックパックがいっぱい！ 鉱石が落ちた", 2f);
-                }
-                else { hud.PopOre(block, "+1 " + PlayerState.OreName(block)); hud.SfxOre(); }
+                // 鉱石は物理のかたまりになって転がる（持って Use でバックパックへ。OreChunk）
+                if (gadgets != null) gadgets.DropOre(block, world.BlockCenter(x, y, z));
+                else if (state.AddOre(block)) { hud.PopOre(block, "+1 " + PlayerState.OreName(block)); hud.SfxOre(); }
             }
             world.Dig(x, y, z);
             if (digSource != null && breakClip != null) { digSource.transform.position = world.BlockCenter(x, y, z); digSource.pitch = 1f; digSource.PlayOneShot(breakClip); }
