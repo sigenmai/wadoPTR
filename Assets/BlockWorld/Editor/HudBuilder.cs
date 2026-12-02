@@ -130,13 +130,13 @@ namespace BlockWorld.EditorTools
             view.modR = new GameObject[0]; view.modL = new GameObject[0];
             // 板（いちばん大きいマス目 8×8 が入る木の板）
             var bg = Quad(root, "Board", "plate_board", 0.002f);
-            float bs = (8 * CELL + 0.06f) / (64 * data.px); bg.localScale = new Vector3(bs, bs, 1f); bg.localPosition = new Vector3(0f, 0f, 0.006f);
+            float bs = (8 * CELL + 0.06f) / (64 * data.px); bg.localScale = new Vector3(bs, bs, 1f); bg.localPosition = new Vector3(0f, 0f, 0.006f); Order(bg, 0);
             var board = new GameObject("Grid").transform; board.SetParent(root, false); view.board = board;
             float slotScale = CELL / (28 * data.px) * 0.98f, iconScale = CELL * 0.8f / (16 * data.px);
             view.cellQuads = new Transform[64]; view.cellRenderers = new Renderer[64];
             for (int i = 0; i < 64; i++)
             {
-                var q = Quad(board, "Cell" + i, "slot", 0.002f); q.localScale = Vector3.one * slotScale;
+                var q = Quad(board, "Cell" + i, "slot", 0.002f); q.localScale = Vector3.one * slotScale; Order(q, 10);
                 view.cellQuads[i] = q; view.cellRenderers[i] = q.GetComponent<MeshRenderer>();
                 q.gameObject.SetActive(false);
             }
@@ -146,20 +146,20 @@ namespace BlockWorld.EditorTools
             for (int i = 0; i < 64; i++)
             {
                 var t = new GameObject("Tile" + i).transform; t.SetParent(board, false);
-                var back = Quad(t, "Back", "tile", 0.001f); back.localScale = new Vector3(backScale, backScale, 1f); view.tileBacks[i] = back;
-                var ic = Quad(t, "Icon", "ore_11", 0f); ic.localScale = Vector3.one * iconScale;
+                var back = Quad(t, "Back", "tile", 0.001f); back.localScale = new Vector3(backScale, backScale, 1f); view.tileBacks[i] = back; Order(back, 20);
+                var ic = Quad(t, "Icon", "ore_11", 0f); ic.localScale = Vector3.one * iconScale; Order(ic, 30);
                 var cnt = text(t, "Count", Vector3.zero, 0.3f);
                 cnt.transform.SetParent(t, false); cnt.transform.localPosition = new Vector3(CELL * 0.28f, -CELL * 0.3f, -0.003f); cnt.transform.localRotation = Quaternion.identity;
-                cnt.rectTransform.sizeDelta = new Vector2(CELL, 0.04f); cnt.alignment = TMPro.TextAlignmentOptions.Right; cnt.fontStyle = TMPro.FontStyles.Bold;
+                cnt.rectTransform.sizeDelta = new Vector2(CELL, 0.04f); cnt.alignment = TMPro.TextAlignmentOptions.Right; cnt.fontStyle = TMPro.FontStyles.Bold; Order(cnt.transform, 60);
                 if (textMat != null) cnt.fontSharedMaterial = textMat;
                 view.tiles[i] = t; view.tileIcons[i] = ic.GetComponent<MeshFilter>(); view.tileCounts[i] = cnt;
                 t.gameObject.SetActive(false);
             }
             var cur = new GameObject("Cursor").transform; cur.SetParent(board, false); view.cursor = cur;
-            var cq = Quad(cur, "Frame", "slot_sel", -0.002f); cq.localScale = Vector3.one * (CELL / (28 * data.px));
+            var cq = Quad(cur, "Frame", "slot_sel", -0.002f); cq.localScale = Vector3.one * (CELL / (28 * data.px)); Order(cq, 40);
             view.cursorRenderer = cq.GetComponent<MeshRenderer>();
             var held = new GameObject("Held").transform; held.SetParent(root, false); view.held = held;
-            var hq = Quad(held, "Icon", "ore_11", 0f); hq.localScale = Vector3.one * iconScale * 1.1f; view.heldIcon = hq.GetComponent<MeshFilter>();
+            var hq = Quad(held, "Icon", "ore_11", 0f); hq.localScale = Vector3.one * iconScale * 1.1f; Order(hq, 50); view.heldIcon = hq.GetComponent<MeshFilter>();
             held.gameObject.SetActive(false);
             // 文字（板の上と下）
             view.titleText = text(root, "Title", Vector3.zero, 0.42f);
@@ -174,13 +174,13 @@ namespace BlockWorld.EditorTools
             var st = new GameObject("Storage").transform; st.SetParent(root, false); view.storageRoot = st; view.storageCell = SS;
             var sbg = Quad(st, "Back", "plate_board", 0.006f);
             float sbs = (5 * SS + 0.06f) / (64 * data.px); sbg.localScale = new Vector3(sbs, sbs * (2 * SS + 0.2f) / (5 * SS + 0.06f), 1f);
-            sbg.localPosition = new Vector3(2.5f * SS, -SS - 0.02f, 0.006f);
+            sbg.localPosition = new Vector3(2.5f * SS, -SS - 0.02f, 0.006f); Order(sbg, 0);
             view.storageSlots = new Transform[10]; view.storageIcons = new MeshFilter[10]; view.storageCounts = new TMPro.TextMeshPro[10];
             for (int i = 0; i < 10; i++)
             {
-                var sl = Quad(st, "Slot" + i, "slot", 0.002f); sl.localScale = Vector3.one * (SS * 0.94f / (28 * data.px));
+                var sl = Quad(st, "Slot" + i, "slot", 0.002f); sl.localScale = Vector3.one * (SS * 0.94f / (28 * data.px)); Order(sl, 10);
                 sl.localPosition = new Vector3((i % 5 + 0.5f) * SS, -(i / 5 + 0.5f) * SS, 0.002f);
-                var ic = Quad(sl, "Icon", "ore_11", -0.001f); ic.localScale = Vector3.one * (SS * 0.62f / (16 * data.px)) / sl.localScale.x;
+                var ic = Quad(sl, "Icon", "ore_11", -0.001f); ic.localScale = Vector3.one * (SS * 0.62f / (16 * data.px)) / sl.localScale.x; Order(ic, 30);
                 var cnt = text(st, "Count" + i, Vector3.zero, 0.32f);
                 cnt.transform.SetParent(st, false); cnt.transform.localPosition = new Vector3((i % 5 + 0.5f) * SS + SS * 0.18f, -(i / 5 + 0.5f) * SS - SS * 0.3f, -0.004f); cnt.transform.localRotation = Quaternion.identity;
                 cnt.rectTransform.sizeDelta = new Vector2(SS, 0.04f); cnt.alignment = TMPro.TextAlignmentOptions.Right; cnt.fontStyle = TMPro.FontStyles.Bold;
@@ -191,12 +191,14 @@ namespace BlockWorld.EditorTools
             view.storageTitle.transform.SetParent(st, false); view.storageTitle.transform.localPosition = new Vector3(2.5f * SS, 0.045f, -0.004f); view.storageTitle.transform.localRotation = Quaternion.identity;
             view.storageTitle.rectTransform.sizeDelta = new Vector2(0.6f, 0.05f); view.storageTitle.fontStyle = TMPro.FontStyles.Bold;
             if (textMat != null) view.storageTitle.fontSharedMaterial = textMat;
-            var btn = Quad(st, "DepositAll", "plate_money", 0.002f); btn.localScale = Vector3.one * 1.1f; btn.localPosition = new Vector3(2.5f * SS, -2 * SS - 0.06f, 0.002f);
+            var btn = Quad(st, "DepositAll", "plate_money", 0.002f); btn.localScale = Vector3.one * 1.1f; Order(btn, 10); btn.localPosition = new Vector3(2.5f * SS, -2 * SS - 0.06f, 0.002f);
             view.depositButton = btn;
             var bt = text(st, "DepositAllText", Vector3.zero, 0.3f);
             bt.transform.SetParent(st, false); bt.transform.localPosition = new Vector3(2.5f * SS, -2 * SS - 0.06f, -0.004f); bt.transform.localRotation = Quaternion.identity;
             bt.rectTransform.sizeDelta = new Vector2(0.3f, 0.04f); bt.text = "鉱石を全部預ける";
             if (textMat != null) bt.fontSharedMaterial = textMat;
+            // 文字はいちばん上（並べた絵は「同じ距離なら近い順」なので、見る向きで板がマスの上に描かれてしまう：順番を決める）
+            foreach (var tm in root.GetComponentsInChildren<TMPro.TextMeshPro>(true)) Order(tm.transform, 60);
             st.gameObject.SetActive(false);
             // VR の右手の光線
             var laser = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -213,6 +215,8 @@ namespace BlockWorld.EditorTools
             UdonSharpEditor.UdonSharpEditorUtility.CopyProxyToUdon(view); EditorUtility.SetDirty(view);
             return view;
         }
+
+        static void Order(Transform t, int o) { var r = t.GetComponent<Renderer>(); if (r != null) r.sortingOrder = o; }
 
         static Transform Quad(Transform parent, string name, string sprite, float z)
         {
