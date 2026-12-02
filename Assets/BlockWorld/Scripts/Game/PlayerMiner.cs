@@ -69,6 +69,8 @@ namespace BlockWorld
         public override void InputUse(bool value, UdonInputEventArgs args)
         {
             if (args.handType == HandType.LEFT) return;
+            VRCPlayerApi lpp = Networking.LocalPlayer;
+            if (lpp != null && lpp.GetPickupInHand(VRC_Pickup.PickupHand.Right) != null) { holding = false; return; }   // 鉱石のかたまりを持っている：振らない
             if (bag != null && bag.IsOpen()) { holding = false; return; }
             if (value && run != null && run.InMine())
             {
@@ -374,6 +376,7 @@ namespace BlockWorld
         {
             if (!found || !holding) return;
             int block = world.BlockAt(tx, ty, tz);
+            if (world.Unbreakable(block) || PickaxeMath.MineSeconds(state.tier, block, 1f, true) < 0f) return;   // 掘れない所では燃料を使わない
             if (state.fuelSeconds <= 0f && state.TakeItem(BackpackMath.ITEM_FUEL)) { state.fuelSeconds = GadgetMath.FUEL_SECONDS; hud.SfxClick(); }
             bool fuel = state.fuelSeconds > 0f;
             if (fuel) state.fuelSeconds -= Time.deltaTime;

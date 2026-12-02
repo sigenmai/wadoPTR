@@ -60,5 +60,6 @@ namespace VRC.SDKBase
         public void SetRunSpeed(float speed) { }
         public void SetJumpImpulse(float impulse) { }
         public void Immobilize(bool immobile) { }
+        public VRC_Pickup GetPickupInHand(VRC_Pickup.PickupHand hand) => null;
     }
 }

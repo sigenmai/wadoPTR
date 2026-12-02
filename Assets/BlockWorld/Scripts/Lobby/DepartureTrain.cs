@@ -161,7 +161,7 @@ namespace BlockWorld
 
         /// <summary>今の回の賭けの倍率（ノルマと払い）。</summary>
         public float BetMul() { return runBet == 3 ? 3f : 1f + 0.5f * runBet; }
-        public static string BetText(int b) { return b == 0 ? "" : b == 1 ? "賭け ×1.5" : "賭け ×2"; }
+        public static string BetText(int b) { return b == 0 ? "" : b == 1 ? "賭け ×1.5" : b == 2 ? "賭け ×2" : "賭け ×3"; }
 
         [NetworkCallable(10)]
         public void NetSelectRank(int r)

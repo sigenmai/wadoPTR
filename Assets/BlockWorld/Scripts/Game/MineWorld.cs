@@ -321,6 +321,7 @@ namespace BlockWorld
             int y = packed / (MineGen.SX * MineGen.SZ), rem = packed % (MineGen.SX * MineGen.SZ);
             int z = rem / MineGen.SX, x = rem % MineGen.SX;
             if (MineGen.Inside(x, y, z) && !MineGen.IsBorder(x, y, z) && blocks[MineGen.Index(x, y, z)] != MineGen.AIR) ApplyDig(x, y, z);
+            if (!replaying) CheckCollapses();   // 仲間と同時に掘って数がそろった柱も（崩れるのは 1 回だけ）
         }
 
         /// <summary>自分の手元だけで消す（爆薬：全員が同じ所を消すので知らせない）。</summary>

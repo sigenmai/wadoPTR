@@ -91,10 +91,13 @@ namespace BlockWorld
             if (nuggets == null || nuggetOre == null) return 0;
             for (int k = 0; k < nuggets.Length; k++)
             {
-                if (nuggets[k] == null || !nuggets[k].gameObject.activeSelf || nuggetOre[k] == 0) continue;
-                state.storage[nuggetOre[k]] += nuggetCount[k]; n += nuggetCount[k];
+                if (nuggets[k] == null || !nuggets[k].gameObject.activeSelf) continue;
+                int ore = nuggetOre[k], kind = nuggetKind[k], c = nuggetCount[k];
+                nuggetOre[k] = 0; nuggetCount[k] = 0;   // 先に空にする（Drop で OnDrop → バックパックへ二重に入らないように）
                 if (nuggetPickups != null && k < nuggetPickups.Length && nuggetPickups[k] != null) nuggetPickups[k].Drop();
                 nuggets[k].gameObject.SetActive(false);
+                if (ore != 0) { state.storage[ore] += c; n += c; }
+                else for (int j = 0; j < c; j++) state.AddItem(kind);   // 道具はバックパックへ戻す
             }
             if (n > 0) state.SaveNow();
             return n;
@@ -102,7 +105,15 @@ namespace BlockWorld
 
         public void HideAll()
         {
-            Hide(pings); Hide(markers); Hide(pads); Hide(zipPosts); Hide(zipRopes); Hide(ladders); Hide(torches); Hide(supports); Hide(bombs); Hide(smokes); Hide(nuggets); Hide(detectorGlows);
+            if (nuggetPickups != null) for (int k = 0; k < nuggetPickups.Length; k++) if (nuggetPickups[k] != null && nuggetPickups[k].IsHeld) nuggetPickups[k].Drop();
+            Hide(nuggets);
+            HidePlaced();
+        }
+
+        /// <summary>鉱山に置いた物だけ消す（拠点で落とした・持っている鉱石のかたまりは消さない）。</summary>
+        public void HidePlaced()
+        {
+            Hide(pings); Hide(markers); Hide(pads); Hide(zipPosts); Hide(zipRopes); Hide(ladders); Hide(torches); Hide(supports); Hide(bombs); Hide(smokes); Hide(detectorGlows);
             if (hookRope != null) hookRope.gameObject.SetActive(false);
             nMarker = nPad = nZip = nLadder = nTorch = nSupport = nBomb = nSmoke = nNugget = 0;
             partsPending = true;   // 鉱山ができたら部品を落とす
@@ -566,6 +577,7 @@ namespace BlockWorld
             for (int i = 0; i < n; i++) if (!nuggets[i].gameObject.activeSelf) { k = i; break; }
             if (k < 0)
                 for (int i = 0; i < n; i++) { int c = (nNugget + i) % n; if (!Held(c) && !BackpackMath.IsPart(nuggetKind[c])) { k = c; break; } }
+            if (k >= 0 && nuggets[k].gameObject.activeSelf && nuggetCount[k] > 0) StoreChunk(k);   // 置きかえる古いかたまりは、消す前にバックパックへ
             if (k < 0)
                 for (int i = 0; i < n; i++) { int c = (nNugget + i) % n; if (!Held(c)) { k = c; break; } }
             if (k < 0) return;

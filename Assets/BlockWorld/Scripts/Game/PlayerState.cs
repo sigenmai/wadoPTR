@@ -702,7 +702,11 @@ namespace BlockWorld
             if (slot >= BackpackMath.ModuleSlots(packLevel)) return slot == 0 ? "差し込み口はバックパック 2 段階目で開く" : "左の差し込み口はバックパック 4 段階目で開く";
             if (m != BackpackMath.MOD_NONE && (ownedMods & (1 << m)) == 0) return "まだ持っていないモジュール";
             int old = slot == 0 ? modR : modL;
-            bool pouchChange = (old == BackpackMath.MOD_POUCH) != (m == BackpackMath.MOD_POUCH);
+            bool hadPouch = modR == BackpackMath.MOD_POUCH || modL == BackpackMath.MOD_POUCH;
+            int nr = modR, nl = modL;
+            if (m != BackpackMath.MOD_NONE && (slot == 0 ? nl : nr) == m) { if (slot == 0) nl = 0; else nr = 0; }
+            if (slot == 0) nr = m; else nl = m;
+            bool pouchChange = hadPouch != (nr == BackpackMath.MOD_POUCH || nl == BackpackMath.MOD_POUCH);   // 左右の付け替えだけなら大きさは変わらない
             if (pouchChange && UsedCells() > 0) return "外付けポーチの付け外しは、バックパックを空にしてから";
             if (m != BackpackMath.MOD_NONE && (slot == 0 ? modL : modR) == m) { if (slot == 0) modL = 0; else modR = 0; }   // 反対側から付け替え
             if (slot == 0) modR = m; else modL = m;

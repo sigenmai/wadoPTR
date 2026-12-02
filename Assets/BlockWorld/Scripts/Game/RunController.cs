@@ -91,7 +91,7 @@ namespace BlockWorld
             lastDepart = train.departMs;
             if (inMine) return;   // 潜っている間に次の出発（起きないはずの保険）：自分の鉱山は作り直さない
             world.BeginGenerate(train.seed, train.rank, train.day);
-            if (gadgets != null) gadgets.HideAll();
+            if (gadgets != null) gadgets.HidePlaced();   // 鉱石のかたまりは消さない（着いた人だけ倉庫へ送る）
             restrCount = RunRules.DrawRestrictions(train.seed, train.rank, restr);
             evCount = RunRules.DrawEvents(train.seed, train.rank, evs);
             evMask = MineEvents.Mask(evs, evCount);
@@ -291,6 +291,7 @@ namespace BlockWorld
         void LeftMine()
         {
             if (enemies != null) enemies.ReleaseGrab();   // つかまれたまま拠点で動けなくならないように
+            if (gadgets != null) gadgets.HideAll();   // 鉱山に転がっていたかたまりは鉱山に置いてくる（拠点へ持ち出さない）
             VRCPlayerApi lp = Networking.LocalPlayer;
             if (lp != null && train != null) train.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, "NetMinerOut", lp.playerId);
         }
