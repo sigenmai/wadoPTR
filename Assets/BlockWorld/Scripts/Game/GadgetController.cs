@@ -116,17 +116,20 @@ namespace BlockWorld
 
         public override void InputMoveVertical(float value, UdonInputEventArgs args) { climbInput = value; }
 
+        /// <summary>ホットバーの次のマスへ（空のマスは飛ばす）。</summary>
         void Cycle()
         {
-            int start = selected < 0 ? BackpackMath.ITEM_MARKER - 1 : selected;
-            for (int k = 1; k <= BackpackMath.TOOL_KINDS; k++)
+            state.RefreshHotbar();
+            for (int k = 1; k <= 3; k++)
             {
-                int c = BackpackMath.ITEM_MARKER + ((start - BackpackMath.ITEM_MARKER + k) % (BackpackMath.TOOL_KINDS - BackpackMath.ITEM_MARKER));
-                if (state.CountItem(c) > 0) { selected = c; hud.SfxClick(); return; }   // スロットがはねて替わるのが見える
+                int i = (state.hotSel + k) % 3;
+                if (state.hotbar[i] >= 0) { state.hotSel = i; selected = state.hotbar[i]; hud.SfxClick(); return; }   // スロットがはねて替わるのが見える
             }
             selected = -1;
             hud.Deny();
         }
+
+        float hotTimer;
 
         void Update()
         {
@@ -140,7 +143,9 @@ namespace BlockWorld
                 if (Input.GetKeyDown(KeyCode.Q)) Cycle();
                 if (Input.GetKeyDown(KeyCode.F)) UseSelected();
             }
-            if (selected >= 0 && state.CountItem(selected) <= 0 && !(selected == BackpackMath.ITEM_ZIPLINE && zipStarted)) selected = -1;
+            hotTimer -= Time.deltaTime;
+            if (hotTimer <= 0f) { hotTimer = 0.25f; state.RefreshHotbar(); }   // 買った・拾った道具はすぐホットバーに出る
+            if (!(selected == BackpackMath.ITEM_ZIPLINE && zipStarted)) selected = state.hotbar[state.hotSel];
             Vector3 me = lp.GetPosition();
             UpdateBombs();
             UpdateSmokes();
@@ -662,15 +667,7 @@ namespace BlockWorld
         /// <summary>HUD の道具のスロット：選んでいる物と、Q／グリップで次に来る 2 つ。</summary>
         public void UpdateHud(Hud h)
         {
-            int k0 = selected, k1 = -1, k2 = -1;
-            if (k0 < 0) { h.SetTools(-1, 0, -1, 0, -1, 0); return; }
-            int span = BackpackMath.TOOL_KINDS - BackpackMath.ITEM_MARKER;
-            for (int i = 1; i < span && k2 < 0; i++)
-            {
-                int c = BackpackMath.ITEM_MARKER + ((k0 - BackpackMath.ITEM_MARKER + i) % span);
-                if (c == k0 || state.CountItem(c) <= 0) continue;
-                if (k1 < 0) k1 = c; else k2 = c;
-            }
+            int k0 = selected, k1 = state.hotbar[(state.hotSel + 1) % 3], k2 = state.hotbar[(state.hotSel + 2) % 3];
             h.SetTools(k0, state.CountItem(k0), k1, k1 >= 0 ? state.CountItem(k1) : 0, k2, k2 >= 0 ? state.CountItem(k2) : 0);
         }
 

@@ -197,6 +197,36 @@ namespace BlockWorld.EditorTools
             bt.transform.SetParent(st, false); bt.transform.localPosition = new Vector3(2.5f * SS, -2 * SS - 0.06f, -0.004f); bt.transform.localRotation = Quaternion.identity;
             bt.rectTransform.sizeDelta = new Vector2(0.3f, 0.04f); bt.text = "鉱石を全部預ける";
             if (textMat != null) bt.fontSharedMaterial = textMat;
+            // ホットバー（板の下の 3 マス。位置は BackpackView.Layout がマス目の高さに合わせる）
+            var hr = new GameObject("Hotbar").transform; hr.SetParent(root, false); view.hotRoot = hr; view.hotStep = 0.085f;
+            view.hotSlots = new Transform[3]; view.hotIcons = new MeshFilter[3]; view.hotCounts = new TMPro.TextMeshPro[3];
+            for (int i = 0; i < 3; i++)
+            {
+                float hx = (i - 1) * 0.085f;
+                var hs = Quad(hr, "Hot" + i, "slot_hud", 0.002f); hs.localScale = Vector3.one * (0.08f / (28 * data.px)); hs.localPosition = new Vector3(hx, 0f, 0.002f); Order(hs, 10);
+                var hi = Quad(hr, "HotIcon" + i, "ore_11", 0f); hi.localScale = Vector3.one * (0.056f / (16 * data.px)); hi.localPosition = new Vector3(hx, 0f, 0f); Order(hi, 30);
+                var hc = text(hr, "HotCount" + i, Vector3.zero, 0.3f);
+                hc.transform.SetParent(hr, false); hc.transform.localPosition = new Vector3(hx + 0.012f, -0.026f, -0.003f); hc.transform.localRotation = Quaternion.identity;
+                hc.rectTransform.sizeDelta = new Vector2(0.06f, 0.03f); hc.alignment = TMPro.TextAlignmentOptions.Right; hc.fontStyle = TMPro.FontStyles.Bold;
+                if (textMat != null) hc.fontSharedMaterial = textMat;
+                view.hotSlots[i] = hs; view.hotIcons[i] = hi.GetComponent<MeshFilter>(); view.hotCounts[i] = hc;
+            }
+            var hsel = Quad(hr, "HotSel", "slot_hud_sel", -0.002f); hsel.localScale = Vector3.one * (0.088f / (28 * data.px)); Order(hsel, 40); view.hotSelFrame = hsel;
+            // 自分の姿（板の左）：鏡に映る自分の層（MirrorReflection = 18）だけを写す小さなカメラ
+            var rt = AssetDatabase.LoadAssetAtPath<RenderTexture>(MAT + "/SelfView.renderTexture");
+            if (rt == null) { rt = new RenderTexture(256, 384, 16); AssetDatabase.CreateAsset(rt, MAT + "/SelfView.renderTexture"); }
+            var camGo = new GameObject("SelfCam"); camGo.transform.SetParent(holder.transform, false);
+            var cam = camGo.AddComponent<Camera>();
+            cam.targetTexture = rt; cam.cullingMask = 1 << 18; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.16f, 0.11f, 0.08f, 1f);
+            cam.fieldOfView = 40f; cam.nearClipPlane = 0.05f; cam.farClipPlane = 6f; cam.enabled = false;
+            view.selfCam = cam;
+            var sv = GameObject.CreatePrimitive(PrimitiveType.Quad); sv.name = "SelfView"; Object.DestroyImmediate(sv.GetComponent<MeshCollider>());
+            sv.transform.SetParent(root, false); sv.transform.localPosition = new Vector3(-(8 * CELL * 0.5f + 0.2f), 0f, 0.004f); sv.transform.localScale = new Vector3(0.26f, 0.39f, 1f);
+            var svm = AssetDatabase.LoadAssetAtPath<Material>(MAT + "/SelfView.mat");
+            if (svm == null) { svm = new Material(Shader.Find("Unlit/Texture")); AssetDatabase.CreateAsset(svm, MAT + "/SelfView.mat"); }
+            svm.mainTexture = rt; EditorUtility.SetDirty(svm);
+            sv.GetComponent<MeshRenderer>().sharedMaterial = svm; sv.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            view.selfView = sv.transform;
             // 文字はいちばん上（並べた絵は「同じ距離なら近い順」なので、見る向きで板がマスの上に描かれてしまう：順番を決める）
             foreach (var tm in root.GetComponentsInChildren<TMPro.TextMeshPro>(true)) Order(tm.transform, 60);
             st.gameObject.SetActive(false);

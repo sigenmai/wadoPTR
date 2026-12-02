@@ -189,6 +189,31 @@ namespace BlockWorld
         /// <summary>道具を 1 つ入れる。入れば true。</summary>
         public bool AddItem(int kind) { Ensure(); return Put(kind, 0); }
 
+        // ---- ホットバー（バックパックの下の 3 マス ＝ HUD の道具のスロット）----
+        [System.NonSerialized] public int[] hotbar = new int[] { -1, -1, -1 };   // 道具の種類（-1 = 空）
+        [System.NonSerialized] public int hotSel;                               // 選んでいるマス
+
+        /// <summary>なくなった道具はマスを空け、空いたマスにはまだ並んでいない道具を入れる（買ったらすぐ出る）。</summary>
+        public void RefreshHotbar()
+        {
+            for (int i = 0; i < 3; i++) if (hotbar[i] >= 0 && CountItem(hotbar[i]) <= 0) hotbar[i] = -1;
+            for (int k = BackpackMath.ITEM_MARKER; k < BackpackMath.TOOL_KINDS; k++)
+            {
+                if (hotbar[0] == k || hotbar[1] == k || hotbar[2] == k || CountItem(k) <= 0) continue;
+                for (int i = 0; i < 3; i++) if (hotbar[i] < 0) { hotbar[i] = k; break; }
+            }
+            if (hotbar[hotSel] < 0) for (int i = 0; i < 3; i++) if (hotbar[i] >= 0) { hotSel = i; break; }
+        }
+
+        /// <summary>マス slot に道具 kind を置く（ほかのマスにあれば入れ替え）。道具でなければ false。</summary>
+        public bool SetHotbar(int slot, int kind)
+        {
+            if (slot < 0 || slot > 2 || kind < BackpackMath.ITEM_MARKER || kind >= BackpackMath.TOOL_KINDS) return false;
+            for (int i = 0; i < 3; i++) if (hotbar[i] == kind) hotbar[i] = hotbar[slot];
+            hotbar[slot] = kind; hotSel = slot;
+            return true;
+        }
+
         /// <summary>道具の数（重ねた分も）。</summary>
         public int CountItem(int kind)
         {

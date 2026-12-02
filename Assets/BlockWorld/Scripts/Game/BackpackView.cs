@@ -48,6 +48,17 @@ namespace BlockWorld
         public TMPro.TextMeshPro storageTitle;
         public Transform depositButton;     // 「鉱石を全部預ける」
         public float storageCell = 0.1f;
+        [Header("ホットバー（板の下の 3 マス ＝ HUD の道具）")]
+        public Transform hotRoot;
+        public Transform[] hotSlots;
+        public MeshFilter[] hotIcons;
+        public TMPro.TextMeshPro[] hotCounts;
+        public Transform hotSelFrame;
+        public float hotStep = 0.085f;
+        int hoverHot = -1;
+        [Header("自分の姿（板の左。鏡に映る自分を小さなカメラで）")]
+        public Camera selfCam;
+        public Transform selfView;
         bool storageMode;
         int hoverStorage = -1;              // 0〜9 棚・10 全部預ける
         public Vector3 iconBase = Vector3.one, backBase = Vector3.one;   // 1 マスのときのアイコンと下地の大きさ
@@ -114,6 +125,7 @@ namespace BlockWorld
             heldId = -1;
             if (!open) { storageMode = false; if (storageRoot != null) storageRoot.gameObject.SetActive(false); }
             root.gameObject.SetActive(open);
+            if (selfCam != null) selfCam.enabled = open;
             if (open)
             {
                 // 胸の前 0.55m、少し下に、こちらへ傾けて置く
@@ -137,6 +149,14 @@ namespace BlockWorld
 
         void Click()
         {
+            if (hoverHot >= 0)
+            {
+                // ホットバー：持っている道具を置く・何も持っていなければそのマスを選ぶ
+                if (heldId >= 0) { if (!state.SetHotbar(hoverHot, state.ItemKindOf(heldId))) { hud.Deny(); return; } heldId = -1; }
+                else state.hotSel = hoverHot;
+                if (sfx != null && placeClip != null) sfx.PlayOneShot(placeClip);
+                refresh = 0f; return;
+            }
             if (storageMode && StorageClick()) return;
             if (heldId < 0)
             {
@@ -238,6 +258,13 @@ namespace BlockWorld
                     Vector3 l = board.InverseTransformPoint(hit);
                     int cx = Mathf.FloorToInt(l.x / cell), cy = Mathf.FloorToInt(-l.y / cell);
                     if (cx >= 0 && cy >= 0 && cx < state.gridW && cy < state.gridH) { onBoard = true; hoverX = cx; hoverY = cy; }
+                    hoverHot = -1;
+                    if (hotRoot != null)
+                    {
+                        Vector3 hl = hotRoot.InverseTransformPoint(hit);
+                        int hi = Mathf.RoundToInt(hl.x / hotStep) + 1;
+                        if (hi >= 0 && hi < 3 && Mathf.Abs(hl.x - (hi - 1) * hotStep) < hotStep * 0.5f && Mathf.Abs(hl.y) < hotStep * 0.5f) hoverHot = hi;
+                    }
                     hoverStorage = -1;
                     if (storageMode && storageRoot != null)
                     {
@@ -262,6 +289,7 @@ namespace BlockWorld
 
             refresh -= Time.deltaTime;
             if (refresh <= 0f) { refresh = 0.1f; Layout(); }
+            SelfCamera(lp);
 
             // 置こうとしている所
             if (cursor != null)
@@ -289,6 +317,7 @@ namespace BlockWorld
             string hoverName = "";
             int hid = onBoard ? state.cells[hoverY * state.gridW + hoverX] : -1;
             if (heldId >= 0) hid = heldId;
+            if (hoverHot >= 0 && heldId < 0 && state.hotbar[hoverHot] >= 0) { int hk = state.hotbar[hoverHot]; hid = -1; hoverName = GadgetMath.ItemName(hk); }
             if (hid >= 0 && state.ItemKindOf(hid) >= 0)
             {
                 int ore = state.ItemOreOf(hid);
@@ -302,10 +331,37 @@ namespace BlockWorld
                     : (vr ? "引き金 つかむ　肩の後ろでグリップ 閉じる" : "クリック つかむ　Tab 閉じる"));
         }
 
+        /// <summary>自分の姿：目の前 1.6m から自分を写す（鏡と同じ層だけ）。開いている間だけ。</summary>
+        void SelfCamera(VRCPlayerApi lp)
+        {
+            if (selfCam == null || lp == null) return;
+            Vector3 p = lp.GetPosition();
+            Quaternion rot = lp.GetRotation();
+            Vector3 f = rot * Vector3.forward;
+            selfCam.transform.position = p + f * 1.7f + Vector3.up * 1.0f;
+            selfCam.transform.rotation = Quaternion.LookRotation(-f + Vector3.down * 0.08f, Vector3.up);
+        }
+
         /// <summary>マスと物を並べ直す。</summary>
         void Layout()
         {
             int W = state.gridW, H = state.gridH;
+            // ホットバー：板のすぐ下
+            if (hotRoot != null)
+            {
+                hotRoot.localPosition = new Vector3(0f, -H * cell * 0.5f - 0.065f, 0f);
+                state.RefreshHotbar();
+                for (int i = 0; i < 3 && hotIcons != null && i < hotIcons.Length; i++)
+                {
+                    int k = state.hotbar[i];
+                    hotIcons[i].gameObject.SetActive(k >= 0);
+                    if (k >= 0 && hud.itemIcons != null && k < hud.itemIcons.Length) hotIcons[i].sharedMesh = hud.itemIcons[k];
+                    int c = k >= 0 ? state.CountItem(k) : 0;
+                    hotCounts[i].text = c > 1 ? "" + c : "";
+                }
+                if (hotSelFrame != null) hotSelFrame.localPosition = new Vector3((state.hotSel - 1) * hotStep, 0f, -0.003f);
+                if (helpText != null) helpText.transform.localPosition = new Vector3(0f, -H * cell * 0.5f - 0.135f, -0.004f);
+            }
             for (int i = 0; i < cellQuads.Length; i++)
             {
                 bool on = i < W * H;

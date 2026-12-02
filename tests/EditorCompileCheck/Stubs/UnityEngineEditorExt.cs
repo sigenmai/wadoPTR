@@ -283,7 +283,11 @@ namespace UnityEngine
     public partial class Camera
     {
         public int cullingMask { get; set; }
+        public CameraClearFlags clearFlags { get; set; }
+        public Color backgroundColor { get; set; }
     }
+
+    public enum CameraClearFlags { Skybox = 1, Color = 2, SolidColor = 2, Depth = 3, Nothing = 4 }
 
     public sealed class AudioListener : Behaviour { }
 
