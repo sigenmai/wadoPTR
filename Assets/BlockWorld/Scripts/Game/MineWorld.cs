@@ -52,7 +52,7 @@ namespace BlockWorld
         void PlacePillars()
         {
             pillarN = 0;
-            for (int i = 0; i < MineDeco.MAX_PILLARS; i++) { pillarDug[i] = 0; pillarDown[i] = false; }
+            for (int i = 0; i < MineDeco.MAX_PILLARS; i++) { pillarDug[i] = 0; pillarDown[i] = false; pillarSent[i] = false; }
             if (biome != MineBiome.MAZE) { pillarN = MineDeco.Pillars(blocks, currentSeed, pillars); MineDeco.GiantOres(blocks, currentSeed); }   // 崩れる柱・巨大な鉱石
         }
         int rank = 1;
@@ -303,9 +303,7 @@ namespace BlockWorld
             if (b == MineGen.AIR) return 0;
             ApplyDig(x, y, z);
             if (phase == PH_READY) RebuildNow(x, y, z);
-            int pi = MineDeco.PillarAt(pillars, pillarN, x, y, z);
-            if (pi >= 0 && !pillarDown[pi] && pillarDug[pi] >= MineDeco.PILLAR_COLLAPSE)
-                SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetCollapse), pi, currentSeed);   // 自分の一振りで崩れた
+            CheckCollapses();   // 自分の一振りで崩れたか（仲間が同時に掘った分も数に入っている）
             SendCustomNetworkEvent(NetworkEventTarget.Others, nameof(NetDig), Pack(x, y, z), currentSeed);
             return b;
         }
@@ -368,13 +366,26 @@ namespace BlockWorld
             {
                 pillarDug[pi]++;   // 崩れるかは、掘った人が決めて全員へ知らせる（NetCollapse）。ここは前触れだけ
                 if (pillarDug[pi] == MineDeco.PILLAR_COLLAPSE - 1 && phase == PH_READY && !replaying) Creak(pi);
-                if (pillarDug[pi] >= MineDeco.PILLAR_COLLAPSE && phase == PH_READY && !replaying && Networking.IsOwner(gameObject))
-                    SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetCollapse), pi, currentSeed);   // 爆薬・同時に掘った分も（持ち主が見張る。崩れるのは 1 回だけ）
             }
             if (phase != PH_READY) return;
             int n = MineMesher.AffectedChunks(x, y, z, affected);
             // 自分で掘った所はすぐ（手ごたえ）、まとめて来たものは次のフレームから少しずつ
             for (int k = 0; k < n; k++) dirty[affected[k]] = true;
+        }
+
+        bool[] pillarSent = new bool[MineDeco.MAX_PILLARS];
+
+        /// <summary>掘った人（つるはし・爆薬を置いた人）が呼ぶ：数がそろった柱を全員へ崩す（1 本につき 1 回だけ知らせる）。ハンターにも聞こえる。</summary>
+        public void CheckCollapses()
+        {
+            if (phase != PH_READY) return;
+            for (int i = 0; i < pillarN; i++)
+            {
+                if (pillarDown[i] || pillarSent[i] || pillarDug[i] < MineDeco.PILLAR_COLLAPSE) continue;
+                pillarSent[i] = true;
+                SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetCollapse), i, currentSeed);
+                if (run != null && run.enemies != null) run.enemies.Noise(PillarFoot(i), EnemyMath.NOISE_BLAST);
+            }
         }
 
         [NetworkCallable(5)]
@@ -426,7 +437,6 @@ namespace BlockWorld
             float d = Vector3.Distance(new Vector3(me.x, 0f, me.z), new Vector3(foot.x, 0f, foot.z));
             if (hud != null && d < 30f) hud.Shake(Mathf.Lerp(0.9f, 0.2f, d / 30f));
             if (run != null && run.InMine() && d < 3.5f && Mathf.Abs(me.y - foot.y) < 3f) run.Hurt(55f, "COLLAPSE");
-            if (run != null && run.enemies != null && Networking.IsOwner(gameObject)) run.enemies.Noise(foot, EnemyMath.NOISE_BLAST);
         }
 
         int[] occ3 = new int[3];
@@ -435,7 +445,7 @@ namespace BlockWorld
         void UnburyLocal()
         {
             VRCPlayerApi lp = Networking.LocalPlayer;
-            if (lp == null) return;
+            if (lp == null || run == null || !run.InMine()) return;
             ToBlock(lp.GetPosition() + Vector3.up * 0.1f, occ3);
             int x = occ3[0], y = occ3[1], z = occ3[2];
             if (BlockAt(x, y, z) == MineGen.AIR && BlockAt(x, y + 1, z) == MineGen.AIR) return;

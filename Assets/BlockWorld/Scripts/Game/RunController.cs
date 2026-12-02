@@ -117,7 +117,7 @@ namespace BlockWorld
             MineGen.Seed(rngRock, train.seed ^ (lp0 != null ? lp0.playerId * 7919 : 1));
             state.BeginRun();
             // 拠点から持ち込んだ鉱石は倉庫へ送る（持ち込んだ鉱石でノルマを満たせないように）
-            int sent = state.DepositAll();
+            int sent = state.DepositAll() + (gadgets != null ? gadgets.ChunksToStorage() : 0);
             if (sent > 0) hud.PopOre(-1, "→ 倉庫 " + sent);
             if (lp0 != null) train.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, "NetMinerIn", lp0.playerId);
             state.oneModule = HasRestriction(RunRules.R_ONE_MODULE);

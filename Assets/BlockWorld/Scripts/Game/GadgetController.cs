@@ -84,6 +84,22 @@ namespace BlockWorld
         static void Hide(Transform[] a) { if (a == null) return; for (int i = 0; i < a.Length; i++) if (a[i] != null) a[i].gameObject.SetActive(false); }
 
         /// <summary>新しい潜りの前に、置いた物を全部片付ける（RunController から）。</summary>
+        /// <summary>鉱山に着いた：手に持っていた・転がっていた鉱石のかたまりは倉庫へ（持ち込みでノルマを満たせないように）。送った数を返す。</summary>
+        public int ChunksToStorage()
+        {
+            int n = 0;
+            if (nuggets == null || nuggetOre == null) return 0;
+            for (int k = 0; k < nuggets.Length; k++)
+            {
+                if (nuggets[k] == null || !nuggets[k].gameObject.activeSelf || nuggetOre[k] == 0) continue;
+                state.storage[nuggetOre[k]] += nuggetCount[k]; n += nuggetCount[k];
+                if (nuggetPickups != null && k < nuggetPickups.Length && nuggetPickups[k] != null) nuggetPickups[k].Drop();
+                nuggets[k].gameObject.SetActive(false);
+            }
+            if (n > 0) state.SaveNow();
+            return n;
+        }
+
         public void HideAll()
         {
             Hide(pings); Hide(markers); Hide(pads); Hide(zipPosts); Hide(zipRopes); Hide(ladders); Hide(torches); Hide(supports); Hide(bombs); Hide(smokes); Hide(nuggets); Hide(detectorGlows);
@@ -241,7 +257,7 @@ namespace BlockWorld
             bool floor = n.y > 0.7f, wall = Mathf.Abs(n.y) < 0.3f;
             if (k == BackpackMath.ITEM_MARKER) { if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetMarker), pt + n * 0.02f, nMarker); return; }
             if (k == BackpackMath.ITEM_TORCH) { if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetTorch), pt + n * 0.05f); return; }
-            if (k == BackpackMath.ITEM_BOMB) { if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetBomb), pt + n * 0.05f, lp.playerId); return; }
+            if (k == BackpackMath.ITEM_BOMB) { if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetBomb), pt + n * 0.05f, lp.playerId, world.currentSeed); return; }
             if (k == BackpackMath.ITEM_JUMPPAD)
             {
                 if (!floor) { hud.Deny(); return; }
@@ -386,9 +402,10 @@ namespace BlockWorld
         }
 
         [NetworkCallable(5)]
-        public void NetBomb(Vector3 at, int owner)
+        public void NetBomb(Vector3 at, int owner, int seed)
         {
             if (bombs == null || bombs.Length == 0) return;
+            if (world == null || seed != world.currentSeed) return;   // ちがう鉱山（拠点で先に作っている次の鉱山）には穴をあけない
             int k = nBomb % bombs.Length;
             Transform t = bombs[k]; t.gameObject.SetActive(true); t.position = at;
             bombTimer[k] = GadgetMath.BOMB_FUSE; bombPos[k] = at; bombOwner[k] = owner;
@@ -449,6 +466,7 @@ namespace BlockWorld
                         world.DigLocal(x, y, z);
                     }
             if (mine && enemies != null) { enemies.Blast(at, 3.5f); enemies.Noise(at, EnemyMath.NOISE_BLAST); }
+            if (mine) world.CheckCollapses();   // 爆薬で崩れる柱
         }
 
         void UpdateSmokes()

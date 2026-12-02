@@ -803,7 +803,7 @@ namespace BlockWorld
                 {
                     nextBreak[i] = EnemyMath.NushiBreakSeconds(rank);
                     int x = Mathf.FloorToInt(np.x), y = Mathf.FloorToInt(p.y + 0.01f), z = Mathf.FloorToInt(np.z);
-                    for (int k = 0; k < h; k++) if (world.BlockAt(x, y + k, z) != MineGen.AIR && !MineGen.IsBorder(x, y + k, z)) world.Dig(x, y + k, z);
+                    for (int k = 0; k < h; k++) if (world.BlockAt(x, y + k, z) != MineGen.AIR && !MineGen.IsBorder(x, y + k, z) && !world.Unbreakable(world.BlockAt(x, y + k, z))) world.Dig(x, y + k, z);   // 迷宮の壁・段は壊さない
                 }
                 return;
             }

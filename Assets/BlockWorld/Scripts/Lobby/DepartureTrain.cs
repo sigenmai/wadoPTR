@@ -168,6 +168,7 @@ namespace BlockWorld
         {
             if (!Networking.IsOwner(gameObject) || state != TrainMath.STATE_BOARDING || r < 1 || r > RunRules.RANKS) return;
             rank = r;
+            if (bet == 3 && rank < 4) bet = 2;   // ×3 は ★4 から
             RequestSerialization();
         }
 
@@ -234,6 +235,7 @@ namespace BlockWorld
             if (rank > maxRank)
             {
                 rank = maxRank;
+                if (bet == 3 && rank < 4) bet = 2;
                 if (player != null && player.hud != null) player.hud.Deny();
             }
             if (TrainMath.RiderCount(riders) <= 0) return;
