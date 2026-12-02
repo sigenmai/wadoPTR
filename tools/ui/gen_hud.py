@@ -249,7 +249,21 @@ def item_icons():
         c.disc(7.5, 9.5, 4.5, hx('#8a8a92')); c.disc(5, 5, 2.5, hx('#b4b4bc')); c.disc(10, 4, 2, hx('#c8c8d0')); c.rect(7, 4, 8, 5, hx('#3a2414'))
     def whistle(c):
         c.rect(3, 7, 12, 10, hx('#e0b040')); c.rect(3, 7, 12, 7, hx('#fff0a0')); c.rect(12, 8, 14, 9, hx('#e0b040')); c.rect(4, 4, 5, 6, hx('#c8343a')); c.rect(5, 2, 7, 3, hx('#c8343a'))
-    return {3: marker, 4: hook, 5: pad, 6: zip_, 7: ladder, 8: torch, 9: support, 10: bomb, 11: fuel, 12: food, 13: smoke, 14: whistle}
+    # 部品（15 木の部材 16 火薬 17 バネ 18 ロープ 19 古い笛）
+    def p_wood(c):
+        for i, y in enumerate((5, 8, 11)): c.rect(2 + i % 2, y, 13 - (i + 1) % 2, y + 2, hx('#b8834e' if i % 2 else '#9e7343'))
+        c.rect(4, 4, 5, 14, hx('#c8343a')); c.rect(10, 4, 11, 14, hx('#c8343a'))
+    def p_powder(c):
+        c.rect(4, 6, 11, 14, hx('#3a3a42')); c.rect(5, 4, 10, 5, hx('#2a2a30')); c.rect(5, 5, 10, 5, hx('#c89a3a')); c.rect(6, 9, 9, 11, hx('#c8343a'))
+    def p_spring(c):
+        for y in (3, 6, 9, 12): c.rect(3, y, 12, y + 1, hx('#d0d4dc')); c.px(3, y, hx('#8a8e96'))
+        c.rect(7, 2, 8, 14, hx('#4a4e56'))
+    def p_rope(c):
+        c.disc(7.5, 9, 5.5, hx('#c8a46a')); c.disc(7.5, 9, 3.2, hx('#a8844a')); c.disc(7.5, 9, 1.5, hx('#5a4428')); c.rect(12, 12, 14, 13, hx('#c8a46a'))
+    def p_relic(c):
+        c.rect(3, 7, 12, 10, hx('#5f8a6a')); c.rect(3, 7, 12, 7, hx('#8ab89a')); c.rect(12, 8, 14, 9, hx('#5f8a6a')); c.rect(4, 4, 5, 6, hx('#e0b040')); c.rect(9, 11, 12, 13, hx('#d8c49a'))
+    return {3: marker, 4: hook, 5: pad, 6: zip_, 7: ladder, 8: torch, 9: support, 10: bomb, 11: fuel, 12: food, 13: smoke, 14: whistle,
+            15: p_wood, 16: p_powder, 17: p_spring, 18: p_rope, 19: p_relic}
 
 
 ORES = {6: '#2a2a2e', 7: '#e07a3a', 8: '#d8c8b8', 9: '#e8ecf4', 10: '#4fd8c8', 11: '#ffd24a', 12: '#ff5a4a', 13: '#6ae0f0', 14: '#ff7aff', 25: '#9ac0ff'}

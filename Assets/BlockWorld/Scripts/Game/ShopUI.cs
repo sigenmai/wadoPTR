@@ -288,13 +288,12 @@ namespace BlockWorld
         void DrawGadgets()
         {
             if (rowRoots == null) return;
-            int lv = state.FacilityLevel(RunRules.F_WORKSHOP);
             for (int i = 0; i < rowRoots.Length && i < GadgetMath.SHELF; i++)
             {
                 int k = GadgetMath.ShelfItem(i);
                 rowIcons[i].sharedMesh = At(itemIcons, k);
                 string s = GadgetMath.ItemName(k);
-                if (lv < GadgetMath.WorkshopLevel(k)) s = "<color=#8f9a90>" + s + " 工房Lv" + GadgetMath.WorkshopLevel(k) + "</color>";
+                if (!state.Unlocked(k)) s = "<color=#8f9a90>" + s + " <size=80%>" + GadgetMath.NeedText(k, null) + "</size></color>";
                 else
                 {
                     bool owned = GadgetMath.IsGadget(k) && (state.ownedGadgets & (1 << k)) != 0;
@@ -304,7 +303,7 @@ namespace BlockWorld
                 }
                 rowA[i].text = s;
             }
-            if (tStatus != null) tStatus.text = "棚の道具を Use で買う・入れる　お金 " + state.money + " G";
+            if (tStatus != null) tStatus.text = "灰色は部品で解放（鉱山に落ちている）　お金 " + state.money + " G";
         }
     }
 }

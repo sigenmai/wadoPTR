@@ -16,8 +16,79 @@ namespace BlockWorld
                 case BackpackMath.ITEM_ZIPLINE: return "ジップライン"; case BackpackMath.ITEM_LADDER: return "はしご"; case BackpackMath.ITEM_TORCH: return "松明";
                 case BackpackMath.ITEM_SUPPORT: return "支え木"; case BackpackMath.ITEM_BOMB: return "爆薬"; case BackpackMath.ITEM_FUEL: return "ドリルの燃料";
                 case BackpackMath.ITEM_FOOD: return "弁当"; case BackpackMath.ITEM_SMOKE: return "煙玉"; case BackpackMath.ITEM_WHISTLE: return "帰還の笛";
+                case BackpackMath.ITEM_PART_WOOD: return "木の部材"; case BackpackMath.ITEM_PART_POWDER: return "火薬"; case BackpackMath.ITEM_PART_SPRING: return "バネ";
+                case BackpackMath.ITEM_PART_ROPE: return "ロープ"; case BackpackMath.ITEM_PART_RELIC: return "古い笛";
             }
             return "";
+        }
+
+        // ---- 道具の解放（部品・条件）----
+        /// <summary>道具 k を解放するのに要る部品 part の数（0 なら要らない）。</summary>
+        public static int PartNeed(int k, int part)
+        {
+            switch (k)
+            {
+                case BackpackMath.ITEM_LADDER: return part == BackpackMath.ITEM_PART_WOOD ? 3 : 0;
+                case BackpackMath.ITEM_SUPPORT: return part == BackpackMath.ITEM_PART_WOOD ? 4 : 0;
+                case BackpackMath.ITEM_BOMB: return part == BackpackMath.ITEM_PART_POWDER ? 3 : 0;
+                case BackpackMath.ITEM_SMOKE: return part == BackpackMath.ITEM_PART_POWDER ? 2 : part == BackpackMath.ITEM_PART_ROPE ? 1 : 0;
+                case BackpackMath.ITEM_JUMPPAD: return part == BackpackMath.ITEM_PART_SPRING ? 2 : part == BackpackMath.ITEM_PART_WOOD ? 2 : 0;
+                case BackpackMath.ITEM_HOOK: return part == BackpackMath.ITEM_PART_ROPE ? 2 : part == BackpackMath.ITEM_PART_SPRING ? 2 : 0;
+                case BackpackMath.ITEM_ZIPLINE: return part == BackpackMath.ITEM_PART_ROPE ? 4 : part == BackpackMath.ITEM_PART_WOOD ? 2 : 0;
+                case BackpackMath.ITEM_WHISTLE: return part == BackpackMath.ITEM_PART_RELIC ? 1 : 0;
+            }
+            return 0;
+        }
+
+        /// <summary>部品のほかの条件：ドリルの燃料はドリル（ツルハシの段階 9〜）を持っていること。</summary>
+        public static bool NeedsDrill(int k) { return k == BackpackMath.ITEM_FUEL; }
+
+        /// <summary>はじめから使える（部品も条件も要らない）。</summary>
+        public static bool FreeFromStart(int k)
+        {
+            if (NeedsDrill(k)) return false;
+            for (int p = BackpackMath.ITEM_PART_WOOD; p <= BackpackMath.ITEM_PART_RELIC; p++) if (PartNeed(k, p) > 0) return false;
+            return true;
+        }
+
+        /// <summary>解放に要る物の文（「木の部材 ×3・バネ ×2」）。have が null でなければ持っている数も。</summary>
+        public static string NeedText(int k, int[] have)
+        {
+            if (NeedsDrill(k)) return "ドリルを持つと解放";
+            string s = "";
+            for (int p = BackpackMath.ITEM_PART_WOOD; p <= BackpackMath.ITEM_PART_RELIC; p++)
+            {
+                int n = PartNeed(k, p);
+                if (n <= 0) continue;
+                s += (s.Length > 0 ? "・" : "") + ItemName(p) + " " + (have != null ? have[p] + "/" : "×") + n;
+            }
+            return s;
+        }
+
+        /// <summary>鉱山の小物のそばに落ちている部品（MineDeco のモデル → 部品。無ければ -1）。r は 0〜1。</summary>
+        public static int PartNear(int model, float r)
+        {
+            switch (model)
+            {
+                case MineDeco.MODEL_CRATES: case MineDeco.MODEL_SUPPORT: case MineDeco.MODEL_CAMPFIRE: return BackpackMath.ITEM_PART_WOOD;
+                case MineDeco.MODEL_BARREL: return BackpackMath.ITEM_PART_POWDER;
+                case MineDeco.MODEL_SACKS: case MineDeco.MODEL_BEDROLL: case MineDeco.MODEL_ROPE_POST: return BackpackMath.ITEM_PART_ROPE;
+                case MineDeco.MODEL_MINECART: case MineDeco.MODEL_RAIL: case MineDeco.MODEL_ANVIL: return BackpackMath.ITEM_PART_SPRING;
+                case MineDeco.MODEL_COFFIN: return r < 0.3f ? BackpackMath.ITEM_PART_RELIC : BackpackMath.ITEM_PART_POWDER;
+                case MineDeco.MODEL_ALTAR: case MineDeco.MODEL_THRONE: return BackpackMath.ITEM_PART_RELIC;
+            }
+            return -1;
+        }
+
+        /// <summary>その小物のそばに部品が落ちている割合。</summary>
+        public static float PartChance(int model)
+        {
+            switch (model)
+            {
+                case MineDeco.MODEL_SUPPORT: case MineDeco.MODEL_RAIL: return 0.08f;   // たくさんあるので少なめ
+                case MineDeco.MODEL_ALTAR: case MineDeco.MODEL_THRONE: case MineDeco.MODEL_COFFIN: return 0.5f;
+            }
+            return 0.4f;
         }
 
         /// <summary>道具棚と鉱山で使う見た目（tools/props/models.py の名前）。</summary>
@@ -29,6 +100,8 @@ namespace BlockWorld
                 case BackpackMath.ITEM_ZIPLINE: return "zip_post"; case BackpackMath.ITEM_LADDER: return "ladder"; case BackpackMath.ITEM_TORCH: return "torch_stick";
                 case BackpackMath.ITEM_SUPPORT: return "support_timber"; case BackpackMath.ITEM_BOMB: return "bomb"; case BackpackMath.ITEM_FUEL: return "fuel_can";
                 case BackpackMath.ITEM_FOOD: return "bento"; case BackpackMath.ITEM_SMOKE: return "smoke_ball"; case BackpackMath.ITEM_WHISTLE: return "whistle";
+                case BackpackMath.ITEM_PART_WOOD: return "part_wood"; case BackpackMath.ITEM_PART_POWDER: return "part_powder"; case BackpackMath.ITEM_PART_SPRING: return "part_spring";
+                case BackpackMath.ITEM_PART_ROPE: return "part_rope"; case BackpackMath.ITEM_PART_RELIC: return "part_relic";
             }
             return "";
         }

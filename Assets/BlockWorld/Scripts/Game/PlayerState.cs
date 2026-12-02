@@ -44,7 +44,7 @@ namespace BlockWorld
         [System.NonSerialized] public int[] facility;        // 施設のレベル（RunRules.F_*、1 から）
 
         const string K_MONEY = "bw.money", K_TIER = "bw.tier", K_PACK = "bw.pack", K_STORE = "bw.store.", K_ART = "bw.art.", K_FRAG = "bw.frag.",
-                     K_GAD = "bw.gad", K_MODS = "bw.mods", K_MODR = "bw.modR", K_MODL = "bw.modL", K_FAC = "bw.fac.", K_WEAPON = "bw.weapon";
+                     K_GAD = "bw.gad", K_MODS = "bw.mods", K_MODR = "bw.modR", K_MODL = "bw.modL", K_FAC = "bw.fac.", K_WEAPON = "bw.weapon", K_UNL = "bw.unlock";
 
         void Start() { Ensure(); }
 
@@ -79,6 +79,7 @@ namespace BlockWorld
                 if (PlayerData.TryGetInt(player, K_FAC + f, out v)) facility[f] = Mathf.Clamp(v, 1, RunRules.FACILITY_MAX);
             if (PlayerData.TryGetInt(player, K_WEAPON, out v)) weaponTier = Mathf.Clamp(v, 0, WeaponMath.TIERS - 1);
             if (PlayerData.TryGetInt(player, K_GAD, out v)) ownedGadgets = v;
+            if (PlayerData.TryGetInt(player, K_UNL, out v)) unlockedGadgets = v;
             if (PlayerData.TryGetInt(player, K_MODS, out v)) ownedMods = v;
             if (PlayerData.TryGetInt(player, K_MODR, out v)) modR = v;
             if (PlayerData.TryGetInt(player, K_MODL, out v)) modL = v;
@@ -96,6 +97,7 @@ namespace BlockWorld
             for (int a = 0; a < ArtifactMath.COUNT; a++) { PlayerData.SetInt(K_ART + a, artifacts[a]); PlayerData.SetInt(K_FRAG + a, fragments[a]); }
             for (int f = 0; f < RunRules.FACILITIES; f++) PlayerData.SetInt(K_FAC + f, facility[f]);
             PlayerData.SetInt(K_WEAPON, weaponTier);
+            PlayerData.SetInt(K_UNL, unlockedGadgets);
             PlayerData.SetInt(K_GAD, ownedGadgets); PlayerData.SetInt(K_MODS, ownedMods); PlayerData.SetInt(K_MODR, modR); PlayerData.SetInt(K_MODL, modL);
         }
 
@@ -584,10 +586,45 @@ namespace BlockWorld
 
         // ---- 道具棚・モジュール ----
         /// <summary>道具棚：その道具をバックパックに入れる（ガジェットは持っていなければ買う、消耗品は 1 マス分買う）。知らせの文を返す。</summary>
+        /// <summary>解放した道具（ビット）。部品か条件で解放する（GadgetMath.PartNeed・NeedsDrill）。</summary>
+        [System.NonSerialized] public int unlockedGadgets;
+
+        public bool Unlocked(int k)
+        {
+            if (GadgetMath.FreeFromStart(k)) return true;
+            if (GadgetMath.NeedsDrill(k)) return PickaxeMath.IsDrill(tier);
+            return (unlockedGadgets & (1 << k)) != 0;
+        }
+
+        /// <summary>バックパックの部品の数（種類ごと、ITEM_KINDS の長さ）。</summary>
+        public void CountParts(int[] have)
+        {
+            for (int p = 0; p < have.Length; p++) have[p] = BackpackMath.IsPart(p) ? CountItem(p) : 0;
+        }
+
+        /// <summary>道具棚：バックパックの部品で道具を解放する。</summary>
+        public string TryUnlock(int k)
+        {
+            Ensure();
+            if (Unlocked(k)) return GadgetMath.ItemName(k) + "はもう使える";
+            if (GadgetMath.NeedsDrill(k)) return GadgetMath.ItemName(k) + "：ドリル（ツルハシの段階 9〜）を持つと使える";
+            for (int p = BackpackMath.ITEM_PART_WOOD; p <= BackpackMath.ITEM_PART_RELIC; p++)
+                if (CountItem(p) < GadgetMath.PartNeed(k, p))
+                {
+                    int[] have = new int[BackpackMath.ITEM_KINDS]; CountParts(have);
+                    return GadgetMath.ItemName(k) + "の部品が足りない：" + GadgetMath.NeedText(k, have) + "（鉱山に落ちている）";
+                }
+            for (int p = BackpackMath.ITEM_PART_WOOD; p <= BackpackMath.ITEM_PART_RELIC; p++)
+                for (int n = GadgetMath.PartNeed(k, p); n > 0; n--) TakeItem(p);
+            unlockedGadgets |= 1 << k;
+            Save();
+            return GadgetMath.ItemName(k) + "を解放した！ これから棚で買える";
+        }
+
         public string ShelfTake(int kind, int workshopLevel)
         {
             Ensure();
-            if (workshopLevel < GadgetMath.WorkshopLevel(kind)) return "工房のレベル " + GadgetMath.WorkshopLevel(kind) + " で並ぶ";
+            if (!Unlocked(kind)) return TryUnlock(kind);
             string name = GadgetMath.ItemName(kind);
             if (GadgetMath.IsGadget(kind))
             {

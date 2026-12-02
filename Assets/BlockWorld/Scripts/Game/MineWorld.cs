@@ -98,6 +98,15 @@ namespace BlockWorld
 
         public bool IsReady() { return phase == PH_READY; }
 
+        // ---- 置いた小物（部品をそばに落とす GadgetController から）----
+        public int PropCount() { return propCount != null ? propCount[0] : 0; }
+        public int PropModel(int i) { return props[i * MineDeco.PROP_STRIDE]; }
+        public Vector3 PropPosition(int i)
+        {
+            int b = i * MineDeco.PROP_STRIDE;
+            return mineRoot.TransformPoint(new Vector3(props[b + 1] / 16f, props[b + 2] / 16f, props[b + 3] / 16f));
+        }
+
         /// <summary>0〜1 の進み具合（HUD 用）。</summary>
         public float Progress()
         {

@@ -11,15 +11,36 @@ namespace BlockWorld.Tests
         {
             var items = Enumerable.Range(0, GadgetMath.SHELF).Select(GadgetMath.ShelfItem).ToArray();
             Assert.AreEqual(items.Length, items.Distinct().Count());
-            for (int k = BackpackMath.ITEM_MARKER; k < BackpackMath.ITEM_KINDS; k++)
+            for (int k = BackpackMath.ITEM_MARKER; k < BackpackMath.TOOL_KINDS; k++)
             {
                 Assert.Contains(k, items, "棚に無い：" + k);
                 Assert.IsNotEmpty(GadgetMath.ItemName(k)); Assert.IsNotEmpty(GadgetMath.ItemModel(k));
                 Assert.Greater(GadgetMath.Price(k), 0);
-                Assert.That(GadgetMath.WorkshopLevel(k), Is.InRange(1, RunRules.FACILITY_MAX));
             }
-            // 最初から買える物がある（工房 Lv1）
-            Assert.IsTrue(items.Any(k => GadgetMath.WorkshopLevel(k) == 1));
+            // 最初から買える物と、部品で解放する物の両方がある
+            Assert.IsTrue(items.Any(GadgetMath.FreeFromStart));
+            Assert.IsTrue(items.Any(k => !GadgetMath.FreeFromStart(k)));
+            Assert.IsFalse(items.Any(BackpackMath.IsPart), "部品は棚に並べない");
+        }
+
+        [Test]
+        public void EveryLockedToolCanBeUnlockedWithPartsFoundNearMineProps()
+        {
+            var found = new System.Collections.Generic.HashSet<int>();
+            for (int m = 0; m < MineDeco.MODELS; m++)
+                for (int i = 0; i < 10; i++) { int p = GadgetMath.PartNear(m, i / 10f); if (p >= 0) { found.Add(p); Assert.Greater(GadgetMath.PartChance(m), 0f); } }
+            for (int k = BackpackMath.ITEM_MARKER; k < BackpackMath.TOOL_KINDS; k++)
+            {
+                if (GadgetMath.FreeFromStart(k) || GadgetMath.NeedsDrill(k)) continue;
+                for (int p = BackpackMath.ITEM_PART_WOOD; p <= BackpackMath.ITEM_PART_RELIC; p++)
+                    if (GadgetMath.PartNeed(k, p) > 0) Assert.IsTrue(found.Contains(p), GadgetMath.ItemName(p) + " がどこにも落ちていない");
+                StringAssert.Contains("×", GadgetMath.NeedText(k, null));
+            }
+            for (int p = BackpackMath.ITEM_PART_WOOD; p <= BackpackMath.ITEM_PART_RELIC; p++)
+            {
+                Assert.IsTrue(BackpackMath.IsPart(p)); Assert.IsNotEmpty(GadgetMath.ItemName(p)); Assert.IsNotEmpty(GadgetMath.ItemModel(p));
+                Assert.AreEqual(1, BackpackMath.ItemW(p)); Assert.AreEqual(1, BackpackMath.ItemH(p)); Assert.AreEqual(3, BackpackMath.StackMax(p, 0, false));
+            }
         }
 
         [Test]

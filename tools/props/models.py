@@ -2022,6 +2022,47 @@ def ore_nugget():
             P('ore2', (1, 4, -1), (3, 6, 1), glow('#ffd24a', '#ffffff', core_size=0.5), outline=False)]
 
 
+def part_wood():
+    """部品：木の部材（短い板 3 枚を紐でしばった束）。"""
+    parts = []
+    for i, (dx, dz) in enumerate(((0, 0), (0.6, -0.4), (-0.4, 0.5))):
+        parts.append(P('plank%d' % i, (-4 + dx, i * 1.2, -1.5 + dz), (4 + dx, i * 1.2 + 1.2, 1.5 + dz), wood('#b8834e' if i % 2 else '#9e7343'), ao={'bottom': 1} if i == 0 else None))
+    parts += [P('tieA', (-2.6, -0.1, -2.2), (-1.8, 3.8, 2.4), cloth('#c8343a')), P('tieB', (1.8, -0.1, -2.2), (2.6, 3.8, 2.4), cloth('#c8343a'))]
+    return parts
+
+
+def part_powder():
+    """部品：火薬（口をしばった黒い袋と赤い札）。"""
+    return [P('sack', (-2.5, 0, -2.5), (2.5, 4, 2.5), cloth('#3a3a42'), ao={'bottom': 1}), P('neck', (-1.2, 4, -1.2), (1.2, 5.2, 1.2), cloth('#2a2a30')),
+            P('cord', (-1.5, 4.2, -1.5), (1.5, 4.8, 1.5), cloth('#c89a3a')), P('tag', (-1.5, 1.2, -2.8), (1.5, 3.2, -2.5), solid('#c8343a'))]
+
+
+def part_spring():
+    """部品：バネ（鉄の輪を 4 つ重ねた巻き）。"""
+    parts = []
+    for i in range(4):
+        y = i * 1.6
+        M = metal('#d0d4dc', rivets=False)
+        parts += [P('r%da' % i, (-2.5, y, -2.5), (2.5, y + 0.7, -1.7), M), P('r%db' % i, (-2.5, y, 1.7), (2.5, y + 0.7, 2.5), M),
+                  P('r%dc' % i, (-2.5, y, -1.7), (-1.7, y + 0.7, 1.7), M), P('r%dd' % i, (1.7, y, -1.7), (2.5, y + 0.7, 1.7), M)]
+    parts.append(P('core', (-0.4, 0, -0.4), (0.4, 5.5, 0.4), IRON_D))   # 真ん中の軸（輪のすき間から見える）
+    return parts
+
+
+def part_rope():
+    """部品：ロープ（巻いた縄の束と垂れた端）。"""
+    R = cloth('#c8a46a')
+    return [P('coil', (-3.5, 0, -3.5), (3.5, 2, 3.5), R, ao={'bottom': 1}), P('coil2', (-3, 2, -3), (3, 3.2, 3), R),
+            P('hole', (-1.2, 3.2, -1.2), (1.2, 3.3, 1.2), solid('#5a4428')), P('end', (3, 0, -0.6), (5.5, 0.9, 0.6), R)]
+
+
+def part_relic():
+    """部品：古い笛（深い所の遺跡の物。緑青の出た青銅と古い札）。"""
+    B = metal('#5f8a6a', rivets=False)
+    return [P('body', (-1.6, 0, -3.5), (1.6, 2.4, 3.5), B, ao={'bottom': 1}), P('mouth', (-0.8, 0.8, -5), (0.8, 1.6, -3.5), B),
+            P('ring', (-0.8, 2.4, 2), (0.8, 4, 3.5), GOLD), P('tag', (0.8, 3, 2.4), (3.2, 4.6, 2.6), solid('#d8c49a'))]
+
+
 def gadget_rack():
     """道具棚（工房の横）：3 段の板の棚。品物は別に並べる。"""
     parts = [P('sideL', (-24, 0, -6), (-22, 40, 6), OAK_V, ao={'bottom': 2}), P('sideR', (22, 0, -6), (24, 40, 6), OAK_V, ao={'bottom': 2}),
@@ -2042,6 +2083,7 @@ MODELS.update({
     'hook_gun': hook_gun, 'jump_pad': jump_pad, 'zip_post': zip_post, 'ladder': ladder, 'torch_stick': torch_stick, 'bomb': bomb,
     'smoke_ball': smoke_ball, 'whistle': whistle, 'bento': bento, 'fuel_can': fuel_can, 'support_timber': support_timber,
     'ore_nugget': ore_nugget, 'gadget_rack': gadget_rack,
+    'part_wood': part_wood, 'part_powder': part_powder, 'part_spring': part_spring, 'part_rope': part_rope, 'part_relic': part_relic,
 })
 
 

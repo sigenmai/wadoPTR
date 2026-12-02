@@ -119,11 +119,19 @@ namespace BlockWorld.EditorTools
         /// </summary>
         static void Chunks(GadgetController gc, Transform pools)
         {
-            const int N = 32; const float S = 0.26f;
+            const int N = 40; const float S = 0.26f;
             Directory.CreateDirectory("Assets/BlockWorld/Generated/Gadgets");
             gc.oreChunkMat = PerfTestBuilder.EnsureMaterial();
             gc.itemChunkMesh = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/BlockWorld/Generated/Lobby/Prop_ore_nugget.asset");
             gc.itemChunkMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/BlockWorld/Materials/Props/ore_nugget.mat");
+            gc.itemChunkMeshes = new Mesh[BackpackMath.ITEM_KINDS]; gc.itemChunkMats = new Material[BackpackMath.ITEM_KINDS];
+            for (int k = BackpackMath.ITEM_MARKER; k < BackpackMath.ITEM_KINDS; k++)
+            {
+                string mdl = GadgetMath.ItemModel(k);
+                gc.itemChunkMeshes[k] = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/BlockWorld/Generated/Lobby/Prop_" + mdl + ".asset");
+                gc.itemChunkMats[k] = AssetDatabase.LoadAssetAtPath<Material>("Assets/BlockWorld/Materials/Props/" + mdl + ".mat");
+                if (gc.itemChunkMeshes[k] == null || gc.itemChunkMats[k] == null) { gc.itemChunkMeshes[k] = null; gc.itemChunkMats[k] = null; }
+            }
             gc.oreChunkMeshes = new Mesh[MineGen.BLOCK_TYPES];
             for (int o = 0; o < MineGen.BLOCK_TYPES; o++)
                 if (MineGen.IsOreBlock(o)) gc.oreChunkMeshes[o] = ChunkMesh(o, S);
@@ -141,7 +149,7 @@ namespace BlockWorld.EditorTools
                 rb.interpolation = RigidbodyInterpolation.Interpolate; rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
                 var pu = go.AddComponent<VRC.SDK3.Components.VRCPickup>();
                 pu.pickupable = true; pu.AutoHold = VRC.SDKBase.VRC_Pickup.AutoHoldMode.Yes;
-                pu.InteractionText = "鉱石（持って Use でバックパックへ）"; pu.UseText = "バックパックへ入れる";
+                pu.InteractionText = "拾う（持って Use でバックパックへ）"; pu.UseText = "バックパックへ入れる";
                 var oc = UdonSharpUndo.AddComponent<OreChunk>(go);
                 oc.owner = gc; oc.index = i;
                 UdonSharpEditorUtility.CopyProxyToUdon(oc); EditorUtility.SetDirty(oc);

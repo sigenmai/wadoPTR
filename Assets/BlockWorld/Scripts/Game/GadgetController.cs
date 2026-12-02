@@ -41,6 +41,10 @@ namespace BlockWorld
         public Mesh[] oreChunkMeshes;    // 鉱石ごとの小さなブロック（ブロックのアトラス）
         public Mesh itemChunkMesh;       // 鉱石でない物（道具の袋）
         public Material oreChunkMat, itemChunkMat;
+        public Mesh[] itemChunkMeshes;   // 物の種類ごとの見た目（部品・道具。無ければ itemChunkMesh）
+        public Material[] itemChunkMats;
+        public int partsPerRun = 14;     // 1 回の潜りで鉱山に落ちている部品の数の上限
+        bool partsPending;
         public Transform[] detectorGlows;// 探知機の壁越しの光（自分の手元だけ）
         public AudioSource useSound, blastSound;
 
@@ -78,6 +82,7 @@ namespace BlockWorld
             Hide(markers); Hide(pads); Hide(zipPosts); Hide(zipRopes); Hide(ladders); Hide(torches); Hide(supports); Hide(bombs); Hide(smokes); Hide(nuggets); Hide(detectorGlows);
             if (hookRope != null) hookRope.gameObject.SetActive(false);
             nMarker = nPad = nZip = nLadder = nTorch = nSupport = nBomb = nSmoke = nNugget = 0;
+            partsPending = true;   // 鉱山ができたら部品を落とす
             if (bombTimer != null) for (int i = 0; i < bombTimer.Length; i++) bombTimer[i] = -1f;
             if (zipA != null) for (int i = 0; i < zipA.Length; i++) { zipA[i] = Vector3.zero; zipB[i] = Vector3.zero; }
             riding = -1; hooking = false; zipStarted = false;
@@ -107,9 +112,9 @@ namespace BlockWorld
         void Cycle()
         {
             int start = selected < 0 ? BackpackMath.ITEM_MARKER - 1 : selected;
-            for (int k = 1; k <= BackpackMath.ITEM_KINDS; k++)
+            for (int k = 1; k <= BackpackMath.TOOL_KINDS; k++)
             {
-                int c = BackpackMath.ITEM_MARKER + ((start - BackpackMath.ITEM_MARKER + k) % (BackpackMath.ITEM_KINDS - BackpackMath.ITEM_MARKER));
+                int c = BackpackMath.ITEM_MARKER + ((start - BackpackMath.ITEM_MARKER + k) % (BackpackMath.TOOL_KINDS - BackpackMath.ITEM_MARKER));
                 if (state.CountItem(c) > 0) { selected = c; hud.Message("道具：" + GadgetMath.ItemName(c) + "（" + state.CountItem(c) + "）", 1.5f); return; }
             }
             selected = -1;
@@ -121,6 +126,7 @@ namespace BlockWorld
             VRCPlayerApi lp = Networking.LocalPlayer;
             if (lp == null || world == null || run == null) return;
             bool inMine = run.InMine() && world.IsReady();
+            if (inMine && partsPending) SpawnParts();
             if (inMine && !lp.IsUserInVR() && (bag == null || !bag.IsOpen()))
             {
                 if (Input.GetKeyDown(KeyCode.Q)) Cycle();
@@ -465,17 +471,22 @@ namespace BlockWorld
         {
             int n = Len(nuggets);
             if (n == 0 || count <= 0) return;
-            // 空いている所 → 無ければ一番古い（持っている物は飛ばす）
+            // 空いている所 → 無ければ一番古い（持っている物・落ちている部品は飛ばす。部品は拾いに来るまで残す）
             int k = -1;
             for (int i = 0; i < n; i++) if (!nuggets[i].gameObject.activeSelf) { k = i; break; }
+            if (k < 0)
+                for (int i = 0; i < n; i++) { int c = (nNugget + i) % n; if (!Held(c) && !BackpackMath.IsPart(nuggetKind[c])) { k = c; break; } }
             if (k < 0)
                 for (int i = 0; i < n; i++) { int c = (nNugget + i) % n; if (!Held(c)) { k = c; break; } }
             if (k < 0) return;
             nNugget = k + 1;
             nuggetKind[k] = kind; nuggetOre[k] = ore; nuggetCount[k] = count; nuggetReady[k] = Time.time + 0.6f;
             bool isOre = ore != 0 && oreChunkMeshes != null && ore < oreChunkMeshes.Length && oreChunkMeshes[ore] != null;
-            if (nuggetFilters != null && k < nuggetFilters.Length && nuggetFilters[k] != null) nuggetFilters[k].sharedMesh = isOre ? oreChunkMeshes[ore] : itemChunkMesh;
-            if (nuggetRenderers != null && k < nuggetRenderers.Length && nuggetRenderers[k] != null) nuggetRenderers[k].sharedMaterial = isOre ? oreChunkMat : itemChunkMat;
+            Mesh im = itemChunkMesh; Material imat = itemChunkMat;
+            if (!isOre && itemChunkMeshes != null && kind >= 0 && kind < itemChunkMeshes.Length && itemChunkMeshes[kind] != null) { im = itemChunkMeshes[kind]; imat = itemChunkMats[kind]; }
+            if (nuggetFilters != null && k < nuggetFilters.Length && nuggetFilters[k] != null) nuggetFilters[k].sharedMesh = isOre ? oreChunkMeshes[ore] : im;
+            if (nuggetRenderers != null && k < nuggetRenderers.Length && nuggetRenderers[k] != null) nuggetRenderers[k].sharedMaterial = isOre ? oreChunkMat : imat;
+            nuggets[k].localScale = Vector3.one * (isOre || BackpackMath.IsPart(kind) ? 1f : 0.45f);   // 道具のモデルは大きいので小さく
             nuggets[k].position = at;
             nuggets[k].rotation = Quaternion.Euler(Random.Range(0f, 360f), Random.Range(0f, 360f), 0f);
             nuggets[k].gameObject.SetActive(true);
@@ -492,6 +503,27 @@ namespace BlockWorld
             }
         }
         bool chunkHintShown;
+
+        /// <summary>
+        /// 部品を鉱山に落とす（自分の手元だけ。仲間もそれぞれ拾える）：木箱・樽・トロッコ・たき火・祭壇などの小物の上に、
+        /// 鉱山の種と場所で決まる割合で 1 個（GadgetMath.PartNear・PartChance）。拾って道具棚で道具を解放する。
+        /// </summary>
+        void SpawnParts()
+        {
+            partsPending = false;
+            if (world == null || !world.IsReady()) return;
+            int n = world.PropCount(), placed = 0, seed = world.currentSeed;
+            for (int i = 0; i < n && placed < partsPerRun; i++)
+            {
+                int m = world.PropModel(i);
+                Vector3 at = world.PropPosition(i);
+                float r = PropMath.Hash01(seed, Mathf.RoundToInt(at.x * 4f), Mathf.RoundToInt(at.y * 4f), Mathf.RoundToInt(at.z * 4f), 21);
+                int part = GadgetMath.PartNear(m, PropMath.Hash01(seed, i, 0, 0, 22));
+                if (part < 0 || r >= GadgetMath.PartChance(m)) continue;
+                DropStack(part, 0, 1, at + Vector3.up * 1.1f);
+                placed++;
+            }
+        }
 
         /// <summary>かたまりをバックパックへ入れる（OreChunk の Use・板の上で離した・磁石）。入れた数を返す。</summary>
         public int StoreChunk(int k)
@@ -569,7 +601,7 @@ namespace BlockWorld
         {
             int k0 = selected, k1 = -1, k2 = -1;
             if (k0 < 0) { h.SetTools(-1, 0, -1, 0, -1, 0); return; }
-            int span = BackpackMath.ITEM_KINDS - BackpackMath.ITEM_MARKER;
+            int span = BackpackMath.TOOL_KINDS - BackpackMath.ITEM_MARKER;
             for (int i = 1; i < span && k2 < 0; i++)
             {
                 int c = BackpackMath.ITEM_MARKER + ((k0 - BackpackMath.ITEM_MARKER + i) % span);

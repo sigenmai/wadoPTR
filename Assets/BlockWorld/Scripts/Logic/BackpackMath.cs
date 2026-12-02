@@ -28,7 +28,15 @@ namespace BlockWorld
         public const int ITEM_FOOD = 12;         // 弁当
         public const int ITEM_SMOKE = 13;        // 煙玉
         public const int ITEM_WHISTLE = 14;      // 帰還の笛
-        public const int ITEM_KINDS = 15;
+        public const int TOOL_KINDS = 15;       // ここまでが道具（目印〜笛）。選ぶ・棚に並べるのはこの手前まで
+        // 部品（鉱山に落ちている。道具棚で道具を解放するのに使う。1×1、3 個まで重なる）
+        public const int ITEM_PART_WOOD = 15;    // 木の部材
+        public const int ITEM_PART_POWDER = 16;  // 火薬
+        public const int ITEM_PART_SPRING = 17;  // バネ
+        public const int ITEM_PART_ROPE = 18;    // ロープ
+        public const int ITEM_PART_RELIC = 19;   // 古い笛（深い所の遺跡）
+        public const int ITEM_KINDS = 20;
+        public static bool IsPart(int k) { return k >= ITEM_PART_WOOD && k <= ITEM_PART_RELIC; }
 
         // ---- モジュール ----
         public const int MOD_NONE = 0, MOD_COMPRESS = 1, MOD_POUCH = 2, MOD_MAGNET = 3, MOD_DETECTOR = 4, MOD_SILENCER = 5,
@@ -59,6 +67,7 @@ namespace BlockWorld
         {
             if (kind == ITEM_MARKER) return 5;
             if (kind == ITEM_TORCH) return 4;
+            if (IsPart(kind)) return 3;
             if (kind == ITEM_ORE && compress && (ore == MineGen.COAL || ore == MineGen.COPPER || ore == MineGen.IRON)) return 2;
             return 1;
         }

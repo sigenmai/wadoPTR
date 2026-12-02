@@ -15,12 +15,14 @@ namespace BlockWorld
         public Hud hud;
         public TMPro.TextMeshPro label;
         float refresh;
+        int[] haveParts;
 
         public override void Interact()
         {
             if (state == null) return;
             if (!state.loaded) { hud.Message("記録を読み込んでいます…少し待って", 2f); return; }
-            string msg = GadgetMath.IsGadget(kind) && state.CountItem(kind) > 0 ? state.ShelfReturn(kind) : state.ShelfTake(kind, state.FacilityLevel(RunRules.F_WORKSHOP));
+            string msg = !state.Unlocked(kind) ? state.TryUnlock(kind)
+                       : GadgetMath.IsGadget(kind) && state.CountItem(kind) > 0 ? state.ShelfReturn(kind) : state.ShelfTake(kind, state.FacilityLevel(RunRules.F_WORKSHOP));
             if (hud != null) hud.Message(msg, 3f);
             Refresh();
         }
@@ -35,9 +37,14 @@ namespace BlockWorld
         {
             if (label == null || state == null) return;
             string name = GadgetMath.ItemName(kind);
-            int need = GadgetMath.WorkshopLevel(kind);
             string size = BackpackMath.ItemW(kind) + "×" + BackpackMath.ItemH(kind);
-            if (state.FacilityLevel(RunRules.F_WORKSHOP) < need) { label.text = "<color=#888888>" + name + "\n工房 Lv" + need + "</color>"; return; }
+            if (!state.Unlocked(kind))
+            {
+                if (haveParts == null) haveParts = new int[BackpackMath.ITEM_KINDS];
+                state.CountParts(haveParts);
+                label.text = "<color=#aaaaaa>" + name + "\n<size=70%>" + GadgetMath.NeedText(kind, GadgetMath.NeedsDrill(kind) ? null : haveParts) + "</size></color>";
+                return;
+            }
             int have = state.CountItem(kind);
             if (GadgetMath.IsGadget(kind))
             {
