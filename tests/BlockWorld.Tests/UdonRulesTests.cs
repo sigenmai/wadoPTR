@@ -58,5 +58,22 @@ namespace BlockWorld.Tests
                     Assert.IsFalse(rx.IsMatch(code), System.IO.Path.GetFileName(f) + ": " + line.Trim());
                 }
         }
+
+        [Test]
+        public void NoTextMeshProTransform()
+        {
+            // Udon は TextMeshPro.transform を使えない（実機で「Method is not exposed to Udon」）。位置を動かすなら Transform を別に持つ
+            string dir = System.IO.Path.Combine(TestContext.CurrentContext.TestDirectory, "../../../../../Assets/BlockWorld/Scripts");
+            var decl = new System.Text.RegularExpressions.Regex(@"TextMeshPro(?:\[\])? +(\w+)");
+            foreach (var f in System.IO.Directory.GetFiles(dir, "*.cs", System.IO.SearchOption.AllDirectories))
+            {
+                string src = System.IO.File.ReadAllText(f);
+                foreach (System.Text.RegularExpressions.Match m in decl.Matches(src))
+                {
+                    string n = m.Groups[1].Value;
+                    Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(src, @"\b" + n + @"(\[[^\]\n]*\])?\.transform\b"), System.IO.Path.GetFileName(f) + ": " + n + ".transform");
+                }
+            }
+        }
     }
 }

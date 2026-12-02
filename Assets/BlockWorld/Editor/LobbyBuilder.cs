@@ -447,6 +447,8 @@ namespace BlockWorld.EditorTools
                 rankLabels[r - 1] = lt;
             }
             dep.rankLabels = rankLabels;
+            dep.rankLabelTfs = new Transform[rankLabels.Length];
+            for (int r = 0; r < rankLabels.Length; r++) dep.rankLabelTfs[r] = rankLabels[r] != null ? rankLabels[r].transform : null;
             // 賭けの台（ランクの台の手前に 3 つの金貨の山：賭けない・×1.5・×2）
             string[] betLabel = { "×1", "×1.5", "×2", "×3" };
             for (int b = 0; b < 4; b++)

@@ -46,7 +46,6 @@ namespace BlockWorld
         int[] pillars = new int[MineDeco.MAX_PILLARS * 4]; int pillarN;
         int[] pillarDug = new int[MineDeco.MAX_PILLARS];
         bool[] pillarDown = new bool[MineDeco.MAX_PILLARS];
-        int pendingCollapse;     // 作っている途中に届いた崩落（ビット）
         bool replaying;          // 作っている間に届いた「掘った」を当て直している（崩れる前触れは出さない）
 
         void PlacePillars()
@@ -106,7 +105,7 @@ namespace BlockWorld
             currentSeed = seed; rank = runRank < 1 ? 1 : runRank; genDay = runDay;
             biome = MineBiome.Of(seed, rank);
             for (int k = 0; k < MineGen.BLOCK_TYPES; k++) tint[k] = MineBiome.Tint(biome, k);
-            blastN = 0; pendingCollapse = 0;
+            blastN = 0;
             if (safetyFloor != null) safetyFloor.SetActive(true);
             pendingN = 0;
             for (int i = 0; i < dirty.Length; i++) dirty[i] = false;

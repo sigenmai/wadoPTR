@@ -40,7 +40,8 @@ namespace BlockWorld
 
         [Header("表示")]
         public TMPro.TextMeshPro board;         // 乗り場の行き先の板（人数・ランク・秒読み）
-        public TMPro.TextMeshPro[] rankLabels;  // ランクの結晶の上の ★1〜★6（選んでいる物・選べない物が分かる）
+        public TMPro.TextMeshPro[] rankLabels;
+        public Transform[] rankLabelTfs;        // 同じ文字の位置（Udon は TextMeshPro.transform を使えない）  // ランクの結晶の上の ★1〜★6（選んでいる物・選べない物が分かる）
         public PlayerState player;              // 隊長の拠点レベルと許可証（選べる一番上のランク）
         int[] evBuf = new int[4], rBuf = new int[8];
         int infoSeed = -1, infoRank = -1; string infoText = "";
@@ -364,7 +365,7 @@ namespace BlockWorld
                 bool sel = r == rank, locked = r > maxRank;
                 t.color = sel ? new Color(1f, 0.82f, 0.25f) : locked ? new Color(0.42f, 0.42f, 0.45f) : new Color(0.95f, 0.95f, 0.95f);
                 float s = sel ? 1.35f + 0.08f * Mathf.Sin(now * 4f) : locked ? 0.8f : 1f;
-                t.transform.localScale = new Vector3(s, s, -s);
+                if (rankLabelTfs != null && r - 1 < rankLabelTfs.Length && rankLabelTfs[r - 1] != null) rankLabelTfs[r - 1].localScale = new Vector3(s, s, -s);
                 t.text = sel ? "▼\n★" + r : "★" + r;
             }
         }

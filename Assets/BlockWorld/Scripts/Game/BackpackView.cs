@@ -58,6 +58,8 @@ namespace BlockWorld
         int hoverHot = -1;
         [Header("自分の姿（板の左。鏡に映る自分を小さなカメラで）")]
         public Camera selfCam;
+        public Transform selfCamTf;           // カメラの位置（Udon は Camera.transform を使えないので別に持つ）
+        public Transform helpTf;              // 下の文字の位置（同じ理由で TextMeshPro.transform の代わり）
         public Transform selfView;
         bool storageMode;
         int hoverStorage = -1;              // 0〜9 棚・10 全部預ける
@@ -334,12 +336,12 @@ namespace BlockWorld
         /// <summary>自分の姿：目の前 1.6m から自分を写す（鏡と同じ層だけ）。開いている間だけ。</summary>
         void SelfCamera(VRCPlayerApi lp)
         {
-            if (selfCam == null || lp == null) return;
+            if (selfCamTf == null || lp == null) return;
             Vector3 p = lp.GetPosition();
             Quaternion rot = lp.GetRotation();
             Vector3 f = rot * Vector3.forward;
-            selfCam.transform.position = p + f * 1.7f + Vector3.up * 1.0f;
-            selfCam.transform.rotation = Quaternion.LookRotation(-f + Vector3.down * 0.08f, Vector3.up);
+            selfCamTf.position = p + f * 1.7f + Vector3.up * 1.0f;
+            selfCamTf.rotation = Quaternion.LookRotation(-f + Vector3.down * 0.08f, Vector3.up);
         }
 
         /// <summary>マスと物を並べ直す。</summary>
@@ -360,7 +362,7 @@ namespace BlockWorld
                     hotCounts[i].text = c > 1 ? "" + c : "";
                 }
                 if (hotSelFrame != null) hotSelFrame.localPosition = new Vector3((state.hotSel - 1) * hotStep, 0f, -0.003f);
-                if (helpText != null) helpText.transform.localPosition = new Vector3(0f, -H * cell * 0.5f - 0.135f, -0.004f);
+                if (helpTf != null) helpTf.localPosition = new Vector3(0f, -H * cell * 0.5f - 0.135f, -0.004f);
             }
             for (int i = 0; i < cellQuads.Length; i++)
             {

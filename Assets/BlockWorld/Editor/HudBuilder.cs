@@ -219,7 +219,7 @@ namespace BlockWorld.EditorTools
             var cam = camGo.AddComponent<Camera>();
             cam.targetTexture = rt; cam.cullingMask = 1 << 18; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.16f, 0.11f, 0.08f, 1f);
             cam.fieldOfView = 40f; cam.nearClipPlane = 0.05f; cam.farClipPlane = 6f; cam.enabled = false;
-            view.selfCam = cam;
+            view.selfCam = cam; view.selfCamTf = camGo.transform; view.helpTf = view.helpText.transform;
             var sv = GameObject.CreatePrimitive(PrimitiveType.Quad); sv.name = "SelfView"; Object.DestroyImmediate(sv.GetComponent<MeshCollider>());
             sv.transform.SetParent(root, false); sv.transform.localPosition = new Vector3(-(8 * CELL * 0.5f + 0.2f), 0f, 0.004f); sv.transform.localScale = new Vector3(0.26f, 0.39f, 1f);
             var svm = AssetDatabase.LoadAssetAtPath<Material>(MAT + "/SelfView.mat");
