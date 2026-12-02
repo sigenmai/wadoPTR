@@ -26,7 +26,7 @@ namespace BlockWorld.EditorTools
         [System.Serializable] class EFile { public EModel[] enemies; }
 
         /// <summary>種類ごとの数（EnemyMath の種類の順）：ハンター 1・番人 2・巣グモ 8・溶岩ナメクジ 4・苔ダニ 6・灯り食い 6。</summary>
-        static readonly int[] POOL = { 1, 3, 14, 6, 10, 10, 10, 6, 6 };
+        static readonly int[] POOL = { 1, 3, 14, 6, 10, 10, 10, 6, 6, 4, 6 };
 
         public static void Build(EnemyManager mgr, Transform mineRoot)
         {
@@ -56,6 +56,7 @@ namespace BlockWorld.EditorTools
                 {
                     var root = new GameObject(key + "_" + k);
                     root.transform.SetParent(parent.transform, false);
+                    if (type == EnemyMath.BEHEMOTH) root.transform.localScale = Vector3.one * 1.45f;   // 侵食の巨獣は見上げる大きさ
                     var nodes = new Transform[em.groups.Length];
                     for (int g = 0; g < em.groups.Length; g++)
                     {

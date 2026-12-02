@@ -12,7 +12,8 @@ namespace BlockWorld
     {
         public const int NUSHI = 0, GUARDIAN = 1, SPIDER = 2, SLUG = 3, TICK = 4, LAMP = 5;
         public const int FIREFLY = 6, MIMIC = 7, GRABBER = 8;   // 火虫（光に集まる）・ニセ鉱石（鉱石のふり）・天井つかみ（落ちてつかむ）
-        public const int TYPES = 9;
+        public const int BEHEMOTH = 9, MAW = 10;                 // ★6 侵食だけ：侵食の巨獣（遅く重い）・侵食の顎（速い）
+        public const int TYPES = 11;
         public const int MAX_NORMAL = 16;   // 鉱山が広くなったので 16 体まで
         public const int SLOTS = MAX_NORMAL + 1;        // 0 番はハンター
 
@@ -52,10 +53,10 @@ namespace BlockWorld
         }
 
         /// <summary>攻撃を始める距離（持ち主が決める）。一撃は溜めのあとなので、離れれば避けられる。</summary>
-        public static float AttackStartRange(int t) { return t == NUSHI ? 2.8f : t == GUARDIAN ? 2.0f : t == SLUG ? 1.3f : 1.6f; }
+        public static float AttackStartRange(int t) { return t == BEHEMOTH ? 3.0f : t == MAW ? 2.0f : t == NUSHI ? 2.8f : t == GUARDIAN ? 2.0f : t == SLUG ? 1.3f : 1.6f; }
 
         /// <summary>一撃が届く距離（踏み込み・飛びかかり・銛の長さの分だけ始める距離より長い）。</summary>
-        public static float HitRange(int t) { return t == NUSHI ? 3.6f : t == GUARDIAN ? 2.6f : t == SLUG ? 1.8f : 2.1f; }
+        public static float HitRange(int t) { return t == BEHEMOTH ? 3.8f : t == MAW ? 2.6f : t == NUSHI ? 3.6f : t == GUARDIAN ? 2.6f : t == SLUG ? 1.8f : 2.1f; }
 
         /// <summary>一撃が届く前の向きの広さ（向きと相手への方向の内積の下限）。ハンターの銛は広く薙ぐ。</summary>
         public static float HitArc(int t) { return t == NUSHI ? 0.2f : t == GUARDIAN ? 0.3f : 0.45f; }
@@ -81,7 +82,7 @@ namespace BlockWorld
         /// <summary>近づいてから一撃までの溜め（秒。anims.py の攻撃クリップの一撃の時刻と同じ）。この間に離れれば当たらない。</summary>
         public static float WindupSeconds(int t)
         {
-            switch (t) { case NUSHI: return 0.95f; case GUARDIAN: return 0.8f; case SLUG: return 0.7f; case LAMP: return 0.6f; case MIMIC: return 0.6f; case FIREFLY: return 0.6f; case GRABBER: return 0.6f; }
+            switch (t) { case NUSHI: return 0.95f; case GUARDIAN: return 0.8f; case SLUG: return 0.7f; case LAMP: return 0.6f; case MIMIC: return 0.6f; case FIREFLY: return 0.6f; case GRABBER: return 0.6f; case BEHEMOTH: return 0.55f; case MAW: return 0.8f; }
             return 0.55f;
         }
 
@@ -93,21 +94,23 @@ namespace BlockWorld
         public static string ModelName(int t)
         {
             switch (t) { case NUSHI: return "nushi"; case GUARDIAN: return "crystal_guardian"; case SPIDER: return "nest_spider"; case SLUG: return "lava_slug"; case TICK: return "moss_tick";
-                case FIREFLY: return "ember_fly"; case MIMIC: return "ore_mimic"; case GRABBER: return "ceiling_grabber"; }
+                case FIREFLY: return "ember_fly"; case MIMIC: return "ore_mimic"; case GRABBER: return "ceiling_grabber";
+                case BEHEMOTH: return "corrupt_behemoth"; case MAW: return "corrupt_maw"; }
             return "lamp_eater";
         }
 
         public static string Name(int t)
         {
             switch (t) { case NUSHI: return "坑道のハンター"; case GUARDIAN: return "結晶の番人"; case SPIDER: return "巣グモ"; case SLUG: return "溶岩ナメクジ"; case TICK: return "苔ダニ";
-                case FIREFLY: return "火虫"; case MIMIC: return "ニセ鉱石"; case GRABBER: return "天井つかみ"; }
+                case FIREFLY: return "火虫"; case MIMIC: return "ニセ鉱石"; case GRABBER: return "天井つかみ";
+                case BEHEMOTH: return "侵食の巨獣"; case MAW: return "侵食の顎"; }
             return "灯り食い";
         }
 
         /// <summary>体力（ハンターは倒せない = -1）。ツルハシは 2、剣は WeaponMath.Damage。どれも硬く、倒すのに時間がかかる。</summary>
         public static int Hp(int t)
         {
-            switch (t) { case NUSHI: return -1; case GUARDIAN: return 80; case SPIDER: return 16; case SLUG: return 30; case TICK: return 22; case FIREFLY: return 4; case MIMIC: return 34; case GRABBER: return 20; }
+            switch (t) { case NUSHI: return -1; case GUARDIAN: return 80; case SPIDER: return 16; case SLUG: return 30; case TICK: return 22; case FIREFLY: return 4; case MIMIC: return 34; case GRABBER: return 20; case BEHEMOTH: return 120; case MAW: return 30; }
             return 6;
         }
 
@@ -115,22 +118,22 @@ namespace BlockWorld
         /// 倒せるが割に合わない：2〜3 発で倒れる強さ・硬い体・落とす物は少ない。避けて掘るのが得策。</summary>
         public static float Damage(int t)
         {
-            switch (t) { case NUSHI: return 999f; case GUARDIAN: return 70f; case SPIDER: return 35f; case SLUG: return 34f; case TICK: return 40f; case FIREFLY: return 10f; case MIMIC: return 45f; case GRABBER: return 7f; }
+            switch (t) { case NUSHI: return 999f; case GUARDIAN: return 70f; case SPIDER: return 35f; case SLUG: return 34f; case TICK: return 40f; case FIREFLY: return 10f; case MIMIC: return 45f; case GRABBER: return 7f; case BEHEMOTH: return 65f; case MAW: return 38f; }
             return 0f;
         }
 
         public static float AttackCooldown(int t) { return t == GUARDIAN ? 2.0f : t == SLUG ? 1.6f : 1.2f; }
 
         /// <summary>歩き回る速さと追う速さ（m/秒）。プレイヤーは歩き 2、走り 4。</summary>
-        public static float WanderSpeed(int t) { return t == MIMIC || t == GRABBER ? 0f : t == SLUG ? 0.5f : t == LAMP || t == FIREFLY ? 1.4f : 0.9f; }
+        public static float WanderSpeed(int t) { return t == BEHEMOTH ? 0.6f : t == MIMIC || t == GRABBER ? 0f : t == SLUG ? 0.5f : t == LAMP || t == FIREFLY ? 1.4f : 0.9f; }
         public static float ChaseSpeed(int t)
         {
-            switch (t) { case GUARDIAN: return 1.8f; case SPIDER: return 3.0f; case SLUG: return 0.9f; case TICK: return 2.6f; case LAMP: return 3.4f; case FIREFLY: return 3.0f; case MIMIC: return 2.6f; case GRABBER: return 9f; }
+            switch (t) { case GUARDIAN: return 1.8f; case SPIDER: return 3.0f; case SLUG: return 0.9f; case TICK: return 2.6f; case LAMP: return 3.4f; case FIREFLY: return 3.0f; case MIMIC: return 2.6f; case GRABBER: return 9f; case BEHEMOTH: return 1.7f; case MAW: return 3.8f; }
             return 2f;
         }
 
         /// <summary>気づく距離（ブロック）。</summary>
-        public static float SenseRange(int t) { return t == MIMIC ? 2.2f : t == GRABBER ? 1.5f : t == GUARDIAN ? 6f : t == SLUG ? 5f : t == LAMP ? 10f : t == FIREFLY ? 7f : 8f; }
+        public static float SenseRange(int t) { return t == BEHEMOTH ? 9f : t == MAW ? 11f : t == MIMIC ? 2.2f : t == GRABBER ? 1.5f : t == GUARDIAN ? 6f : t == SLUG ? 5f : t == LAMP ? 10f : t == FIREFLY ? 7f : 8f; }
 
         /// <summary>空を飛ぶか（灯り食い）。飛ぶ物は落ちず、段差も気にしない。</summary>
         public static bool Flies(int t) { return t == LAMP || t == FIREFLY || t == GRABBER; }
@@ -185,6 +188,8 @@ namespace BlockWorld
             if (t == GUARDIAN) return roll100 < 40 ? MineGen.TEAL : 0;
             if (t == MIMIC) return MineGen.GOLD;                       // ニセ鉱石は倒せば本物の金
             if (t == GRABBER) return roll100 < 30 ? MineGen.SILVER : 0;
+            if (t == BEHEMOTH) return roll100 < 15 ? MineGen.TEAL : 0;
+            if (t == MAW) return roll100 < 10 ? MineGen.RED : 0;
             return 0;
         }
 
@@ -213,6 +218,7 @@ namespace BlockWorld
             }
             if (n == 0) { outPlan[0] = NUSHI; outPlan[1] = MineGen.ENTRY_X; outPlan[2] = 8; outPlan[3] = MineGen.ENTRY_Z; n = 1; }
             int want = NormalCount(rank, more);
+            bool corrupt = MineBiome.Of(seed, rank) == MineBiome.CORRUPT;
             // 巣グモ：巣窟・巣だまりから
             int nc = centers != null ? centers[MineDeco.MAX_CENTERS * 4] : 0;
             for (int i = 0; i < nc && n - 1 < want; i++)
@@ -232,7 +238,8 @@ namespace BlockWorld
             }
             for (int t = 0; t < 120 && n - 1 < want; t++)
             {
-                int type = 1 + MineGen.Range(rng, TYPES - 1);
+                int type = 1 + MineGen.Range(rng, BEHEMOTH - 1);   // 侵食の 2 種は侵食の鉱山だけ
+                if (corrupt && MineGen.Range(rng, 100) < 60) type = MineGen.Range(rng, 3) == 0 ? BEHEMOTH : MAW;
                 if (type == GUARDIAN && MineGen.Range(rng, 3) != 0) continue;   // 番人は少なめ
                 int layer = MinLayer(type) + MineGen.Range(rng, MaxLayer(type) - MinLayer(type) + 1);
                 if (!MineDeco.FindFloor(b, rng, layer, p)) continue;
@@ -296,6 +303,6 @@ namespace BlockWorld
             return true;
         }
 
-        public static int BodyHeight(int t) { return t == NUSHI ? 3 : t == GUARDIAN ? 3 : t == LAMP ? 1 : 1; }
+        public static int BodyHeight(int t) { return t == NUSHI || t == BEHEMOTH ? 3 : t == MAW ? 2 : t == GUARDIAN ? 3 : t == LAMP ? 1 : 1; }
     }
 }

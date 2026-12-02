@@ -23,6 +23,7 @@ CRYSTAL = [hexc(c) for c in ('#1a0626', '#6a0ca8', '#a10ee6', '#d21eff', '#ec5cf
 EMBER = [hexc(c) for c in ('#2a0a02', '#8c2400', '#e84800', '#ff7000', '#ffa600', '#ffd84a')]
 BURNT = [hexc(c) for c in ('#2a1410', '#4a1f15', '#6b2f1f', '#8f4027', '#b5562d', '#d0743a')]
 SOCKET = [hexc(c) for c in ('#0b0810', '#150f1c', '#21182b')]
+CYAN = [hexc(c) for c in ('#06222e', '#0a5a7a', '#0e94b8', '#1ec8e8', '#6ae8ff', '#c8faff')]   # 侵食の光る筋
 LAVAROCK = [hexc(c) for c in ('#1e1a1d', '#2a2428', '#383035', '#463c42', '#574b52', '#6a5c64')]
 
 
@@ -162,8 +163,8 @@ def paint_cube(c, rgb, alpha, emis, rng):
                         k = int(np.clip(k, 0, 5))
                         if yy == L - 1 and L > 1: k = max(0, k - 1)
                         rgb[y0 + yy, x0 + xx] = pal[k]; alpha[y0 + yy, x0 + xx] = 255
-        elif m in ('crystal', 'ember'):
-            pal = CRYSTAL if m == 'crystal' else EMBER
+        elif m in ('crystal', 'ember', 'vein'):
+            pal = CRYSTAL if m == 'crystal' else EMBER if m == 'ember' else CYAN
             small = fw <= 2 or fh <= 2
             for yy in range(fh):
                 for xx in range(fw):
@@ -221,6 +222,9 @@ RICH = {
     'bone': [hexc(c) for c in ('#7a6e58', '#a09276', '#c4b694', '#e0d4b4', '#f4ecd4')],
     'gold': [hexc(c) for c in ('#5a3a0a', '#8a6418', '#c8962a', '#e0b040', '#fff0a0')],
     # 灰色がかった青黒い肌（暗い所は寒く、明るい所は少し暖かく）
+    # 侵食：深い青緑の黒（まだらの斑）と、色あせた黄色い毛
+    'abyss': [hexc(c) for c in ('#060c10', '#0a1a1e', '#102628', '#163434', '#1e4444', '#2a5654')],
+    'pale': [hexc(c) for c in ('#3a4436', '#6a7454', '#a0a070', '#c8c48a', '#e6dca4')],
     'skin': [hexc(c) for c in ('#16161e', '#22242e', '#30343f', '#424754', '#575c68', '#706f78', '#8c8890')],
 }
 
@@ -302,6 +306,17 @@ def paint_rich(m, f, side, fw, fh, rng):
                     if 0 <= yy < fh and (xx + k) % 7 < 4: idx[yy, xx] = max(0, idx[yy, xx] - 2)
         for _ in range(max(0, fw * fh // 60)):
             yy, xx = rng.integers(0, fh), rng.integers(0, fw); idx[yy, xx] = min(n - 1, idx[yy, xx] + 1)
+    elif base == 'abyss':
+        idx = shade_noise(rng, fw, fh, n, 0 + max(0, shift), 3 + shift, blob=0.45)
+        if side and fh >= 3: idx[0, :] = np.minimum(idx[0, :] + 1, n - 1)
+    elif base == 'pale':
+        idx = shade_noise(rng, fw, fh, n, 1, 4, blob=0.3)
+        for xx in range(fw):
+            if xx % 2 == 0: idx[:, xx] = np.maximum(idx[:, xx] - 1, 0)
+        if side and fh >= 3:
+            for xx in range(fw):
+                cut = int(rng.integers(0, max(1, fh // 3)))
+                for yy in range(fh - cut, fh): idx[yy, xx] = -1             # 毛先のぎざぎざ
     elif base == 'gold':
         idx = shade_noise(rng, fw, fh, n, 2, 3, blob=0.8)
         if fh >= 2: idx[0, :] = 4
@@ -322,7 +337,7 @@ def paint_chain(fw, fh):
     return pal, idx
 
 
-GLOWING = ('crystal', 'ember', 'eye')
+GLOWING = ('crystal', 'ember', 'eye', 'vein')
 
 
 def spill_light(cubes, rgb, alpha, emis):
@@ -330,7 +345,7 @@ def spill_light(cubes, rgb, alpha, emis):
     glows = []
     for g in cubes:
         if g.mat in GLOWING:
-            col = (EMBER if g.mat == 'ember' else CRYSTAL)[3]
+            col = (EMBER if g.mat == 'ember' else CYAN if g.mat == 'vein' else CRYSTAL)[3]
             glows.append((np.array(g.frm, float), np.array(g.to, float), col, 2.0 + 0.3 * max(g.size)))
     if not glows: return
     for c in cubes:

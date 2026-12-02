@@ -475,6 +475,83 @@ def ceiling_grabber():
     return G('ceiling_grabber', (0, 0, 0), [body]), []
 
 
+# ---------------------------------------------------------------------------
+# 侵食の巨獣（★6 侵食だけ。深い青緑の巨体、光る枝分かれの角と尾、色あせた毛の脚。約 3m。遅いが一撃が重い）
+# ---------------------------------------------------------------------------
+def corrupt_behemoth():
+    legs = []
+    for side, sx in (('l', -1), ('r', 1)):
+        for i, z in enumerate((-9, 9)):
+            x0 = sx * 7
+            legs.append(G('leg_%s%d' % (side, i), (x0, 16, z), [
+                C('leg_%s%d' % (side, i), (x0 - 4, 0, z - 4), (x0 + 4, 16, z + 4), 'abyss'),
+                C('fur_%s%d' % (side, i), (x0 - 4.5, 2, z - 4.5), (x0 + 4.5, 10, z + 4.5), 'pale'),
+                C('hoof_%s%d' % (side, i), (x0 - 4, 0, z - 4), (x0 + 4, 2, z + 4), 'abyss_dark')]))
+    antlers = []
+    def branch(name, x, y, z, segs):
+        out = []
+        for k, (dx, dy, dz) in enumerate(segs):
+            nx, ny, nz = x + dx, y + dy, z + dz
+            out.append(C('%s%d' % (name, k), (min(x, nx) - 0.5, min(y, ny) - 0.5, min(z, nz) - 0.5), (max(x, nx) + 0.5, max(y, ny) + 0.5, max(z, nz) + 0.5), 'vein'))
+            x, y, z = nx, ny, nz
+        return out
+    for sx in (-1, 1):
+        antlers += branch('antA%d' % (sx + 1), sx * 3, 40, -14, [(sx * 2, 6, 0), (sx * 3, 5, 1), (sx * 4, 3, 0), (sx * 1, 5, 0)])
+        antlers += branch('antB%d' % (sx + 1), sx * 5, 46, -14, [(sx * 6, 1, 0), (sx * 2, 4, 0)])
+        antlers += branch('antC%d' % (sx + 1), sx * 8, 51, -13, [(sx * 5, -1, 0), (sx * 1, 3, 0)])
+    head = G('head', (0, 30, -14), [
+        C('head', (-6, 24, -22), (6, 38, -12), 'abyss'),
+        C('brow', (-6.5, 34, -22.5), (6.5, 38, -21), 'abyss_dark'),
+        C('eye_l', (-5, 31, -22.6), (-3, 33, -22), 'vein'), C('eye_r', (3, 31, -22.6), (5, 33, -22), 'vein'),
+        C('trunk1', (-2, 14, -24), (2, 26, -20), 'abyss'), C('trunk2', (-1.5, 8, -25), (1.5, 14, -22), 'abyss_dark'),
+        C('trunkglow', (-0.5, 9, -25.5), (0.5, 24, -25), 'vein'),
+        C('tuskL', (-5, 18, -26), (-3, 26, -23), 'bone'), C('tuskR', (3, 18, -26), (5, 26, -23), 'bone'),
+        *antlers])
+    tail = G('tail', (0, 28, 14), [C('tail1', (-1, 26, 14), (1, 28, 20), 'vein'), C('tail2', (-1, 22, 19), (1, 27, 21), 'vein'),
+                                  C('tail3', (-3, 19, 20), (1, 22, 22), 'vein')])
+    spots = [C('spot%d' % k, (x - 1, y - 1, -12.6 if k % 2 else 13), (x + 1, y + 1, -12 if k % 2 else 13.6), 'vein')
+             for k, (x, y) in enumerate(((-5, 22), (4, 27), (6, 19), (-7, 28)))]
+    body = G('body', (0, 24, 0), [
+        C('body', (-10, 14, -13), (10, 32, 14), 'abyss'),
+        C('hump', (-8, 32, -11), (8, 36, 6), 'abyss_dark'),
+        C('mane', (-10.5, 18, -13.5), (10.5, 30, -10), 'pale'),
+        C('belly', (-9, 12, -10), (9, 14, 11), 'pale'),
+        *spots, head, tail, *legs])
+    return G('corrupt_behemoth', (0, 0, 0), [body]), []
+
+
+# ---------------------------------------------------------------------------
+# 侵食の顎（★6 侵食だけ。光る青緑の大きな頭と骨の牙、骨の脚の細い体で走ってくる。約 2.2m。速い）
+# ---------------------------------------------------------------------------
+def corrupt_maw():
+    teeth = []
+    for k in range(5):
+        x = -6 + k * 3
+        teeth.append(C('ttop%d' % k, (x, 24, -17), (x + 1, 28, -16), 'bone'))
+        teeth.append(C('tbot%d' % k, (x + 1, 18, -16), (x + 2, 21, -15), 'bone'))
+    jaw = G('jaw', (0, 22, -6), [C('jaw', (-7, 17, -17), (7, 21, -6), 'abyss'), C('jawglow', (-6, 20, -16), (6, 21, -7), 'vein'), *[t for t in teeth if t.name.startswith('tbot')]])
+    head = G('head', (0, 26, -4), [
+        C('skull', (-8, 22, -18), (8, 34, -4), 'abyss'),
+        C('snout', (-7, 21, -20), (7, 28, -16), 'abyss_light'),
+        C('crest1', (-7, 34, -12), (-4, 39, -8), 'vein'), C('crest2', (4, 34, -12), (7, 39, -8), 'vein'),
+        C('crest3', (-2, 34, -7), (2, 37, -4), 'vein'),
+        C('eye_l', (-7, 29, -18.6), (-4, 31, -18), 'vein'), C('eye_r', (4, 29, -18.6), (7, 31, -18), 'vein'),
+        C('cheekbone_l', (-8.5, 23, -14), (-7.5, 30, -6), 'bone'), C('cheekbone_r', (7.5, 23, -14), (8.5, 30, -6), 'bone'),
+        *[t for t in teeth if t.name.startswith('ttop')], jaw])
+    ribs = [C('rib%d' % k, (-6, 14 - k * 3, -5), (6, 15 - k * 3, 6), 'bone') for k in range(3)]
+    spine = [C('spine%d' % k, (-1, 25, -2 + k * 4), (1, 28, 0 + k * 4), 'bone') for k in range(4)]
+    arm_l = G('arm_l', (-7, 22, -3), [C('arm_l', (-9, 8, -5), (-6, 22, -1), 'bone'), C('claw_l', (-10, 5, -7), (-5, 8, -1), 'bone')])
+    arm_r = G('arm_r', (7, 22, -3), [C('arm_r', (6, 8, -5), (9, 22, -1), 'bone'), C('claw_r', (5, 5, -7), (10, 8, -1), 'bone')])
+    leg_l = G('leg_l', (-4, 12, 4), [C('leg_l', (-6, 0, 2), (-2, 12, 6), 'bone'), C('foot_l', (-7, 0, -1), (-1, 2, 6), 'bone')])
+    leg_r = G('leg_r', (4, 12, 4), [C('leg_r', (2, 0, 2), (6, 12, 6), 'bone'), C('foot_r', (1, 0, -1), (7, 2, 6), 'bone')])
+    body = G('body', (0, 16, 0), [
+        C('torso', (-7, 15, -6), (7, 26, 12), 'abyss'),
+        C('glow1', (-3, 20, -6.6), (-1, 22, -6), 'vein'), C('glow2', (2, 17, -6.6), (4, 19, -6), 'vein'), C('glow3', (-5, 23, 12), (-3, 25, 12.6), 'vein'),
+        C('tail', (-2, 18, 12), (2, 22, 22), 'abyss_dark'),
+        *ribs, *spine, head, arm_l, arm_r, leg_l, leg_r])
+    return G('corrupt_maw', (0, 0, 0), [body]), []
+
+
 ENEMIES = [
     ('nushi', '坑道のハンター', hunter2, 101),
     ('crystal_guardian', '結晶の番人', crystal_guardian, 102),
@@ -485,6 +562,8 @@ ENEMIES = [
     ('ember_fly', '火虫', ember_fly, 107),
     ('ore_mimic', 'ニセ鉱石', ore_mimic, 108),
     ('ceiling_grabber', '天井つかみ', ceiling_grabber, 109),
+    ('corrupt_behemoth', '侵食の巨獣', corrupt_behemoth, 110),
+    ('corrupt_maw', '侵食の顎', corrupt_maw, 111),
 ]
 
 

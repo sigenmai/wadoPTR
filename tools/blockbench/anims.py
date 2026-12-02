@@ -284,6 +284,8 @@ CLIPS = {
     'ember_fly': fly_clips(),
     'ore_mimic': mimic_clips(),
     'ceiling_grabber': grabber_clips(),
+    'corrupt_behemoth': legs_clips(2, pounce=False),
+    'corrupt_maw': biped_clips(0.8),
 }
 
 

@@ -1202,6 +1202,37 @@ namespace BlockWorld
                     AddProp(props, count, MODEL_LOOT_CHEST, hx - 0.3f, hy + 1, hz + 0.5f, q);
                     AddProp(props, count, MODEL_ROPE_POST, hx + 1.4f, hy + 1, hz - 0.4f, q);
                 }
+                // 壁ぞいの灯り（2 段の輪）と、段々の岩棚に光る苔（竪穴の深さが見える）
+                for (int ring = 0; ring < 2; ring++)
+                {
+                    int ry = ring == 0 ? fy + 2 : fy - 9;
+                    for (int k = 0; k < 12; k++)
+                    {
+                        float a = k * Mathf.PI / 6f;
+                        float wx = Mathf.Cos(a), wz = Mathf.Sin(a);
+                        for (float d = 6f; d < R + 4; d += 0.5f)
+                        {
+                            int x = cx + Mathf.RoundToInt(wx * d), z = cz + Mathf.RoundToInt(wz * d);
+                            if (!Solid(b, x, ry, z)) continue;
+                            int px = cx + Mathf.RoundToInt(wx * (d - 1)), pz = cz + Mathf.RoundToInt(wz * (d - 1));
+                            int rot = Mathf.Abs(wx) > Mathf.Abs(wz) ? (wx > 0 ? 1 : 3) : (wz > 0 ? 2 : 0);
+                            AddProp(props, count, MODEL_WALL_LANTERN, px + 0.5f, ry, pz + 0.5f, rot);
+                            break;
+                        }
+                    }
+                }
+                for (int k = 0; k < 14; k++)
+                {
+                    float a = MineGen.Range(rng, 360) * Mathf.Deg2Rad; int y = fy - 2 - MineGen.Range(rng, D - 3);
+                    for (float d = 4f; d < R + 4; d += 0.5f)
+                    {
+                        int x = cx + Mathf.RoundToInt(Mathf.Cos(a) * d), z = cz + Mathf.RoundToInt(Mathf.Sin(a) * d);
+                        if (!Solid(b, x, y, z)) continue;
+                        int px = cx + Mathf.RoundToInt(Mathf.Cos(a) * (d - 1)), pz = cz + Mathf.RoundToInt(Mathf.Sin(a) * (d - 1));
+                        AddProp(props, count, layer >= 2 ? MODEL_CRYSTAL_RED : MODEL_CRYSTAL_TEAL, px + 0.5f, FloorBelow(b, px, y, pz), pz + 0.5f, k);
+                        break;
+                    }
+                }
                 for (int k = 0; k < 6; k++) AddProp(props, count, MODEL_STALACTITE, cx - 9.5f + MineGen.Range(rng, 19), fy + 6, cz - 9.5f + MineGen.Range(rng, 19), k);
                 for (int k = 0; k < 4; k++) AddProp(props, count, layer >= 2 ? MODEL_CRYSTAL_RED : MODEL_GLOW_MOSS, cx - 6.5f + k * 4, fy - D, cz - 3.5f + (k % 2) * 6, k);   // 底の光
                 Tunnel(b, cx - R - 1, fy, cz, 1, 12); Tunnel(b, cx + R + 1, fy, cz, 0, 12); Tunnel(b, cx, fy, cz - R - 1, 3, 12); Tunnel(b, cx, fy, cz + R + 1, 2, 12);
