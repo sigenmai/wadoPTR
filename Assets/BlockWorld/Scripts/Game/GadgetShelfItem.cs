@@ -14,6 +14,8 @@ namespace BlockWorld
         public PlayerState state;
         public Hud hud;
         public TMPro.TextMeshPro label;
+        public Renderer[] models;          // まだ解放されていない間は暗い灰色
+        MaterialPropertyBlock mpb; int shownLocked = -1;
         float refresh;
         int[] haveParts;
 
@@ -45,6 +47,18 @@ namespace BlockWorld
         {
             if (label == null || state == null) return;
             string name = GadgetMath.ItemName(kind);
+            int lk = state.Unlocked(kind) ? 0 : 1;
+            if (lk != shownLocked && models != null)
+            {
+                shownLocked = lk;
+                if (mpb == null) mpb = new MaterialPropertyBlock();
+                for (int i = 0; i < models.Length; i++)
+                {
+                    if (models[i] == null) continue;
+                    if (lk == 1) { mpb.SetColor("_Color", new Color(0.3f, 0.3f, 0.32f, 1f)); models[i].SetPropertyBlock(mpb); }
+                    else { mpb.Clear(); models[i].SetPropertyBlock(mpb); }
+                }
+            }
             string size = BackpackMath.ItemW(kind) + "×" + BackpackMath.ItemH(kind);
             if (!state.Unlocked(kind))
             {

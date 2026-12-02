@@ -285,10 +285,21 @@ namespace BlockWorld
                     held.rotation = board.rotation * Quaternion.Euler(0f, 0f, heldRot ? 90f : 0f);
                 }
             }
-            if (helpText != null)   // 操作だけ
-                helpText.text = heldId >= 0
+            // 指している物の名前（倉庫の棚は題の行に出す）
+            string hoverName = "";
+            int hid = onBoard ? state.cells[hoverY * state.gridW + hoverX] : -1;
+            if (heldId >= 0) hid = heldId;
+            if (hid >= 0 && state.ItemKindOf(hid) >= 0)
+            {
+                int ore = state.ItemOreOf(hid);
+                hoverName = ore != 0 ? PlayerState.OreName(ore) : GadgetMath.ItemName(state.ItemKindOf(hid));
+                int c = state.ItemCountOf(hid);
+                if (c > 1) hoverName += " ×" + c;
+            }
+            if (helpText != null)   // 指している物の名前と、操作
+                helpText.text = (hoverName.Length > 0 ? "<size=150%><b>" + hoverName + "</b></size>\n" : "") + (heldId >= 0
                     ? (vr ? "引き金 置く　右グリップ 回す" : "クリック 置く　R 回す")
-                    : (vr ? "引き金 つかむ　肩の後ろでグリップ 閉じる" : "クリック つかむ　Tab 閉じる");
+                    : (vr ? "引き金 つかむ　肩の後ろでグリップ 閉じる" : "クリック つかむ　Tab 閉じる"));
         }
 
         /// <summary>マスと物を並べ直す。</summary>

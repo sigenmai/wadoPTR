@@ -225,6 +225,7 @@ namespace BlockWorld.EditorTools
                 var bc = item.AddComponent<BoxCollider>(); bc.center = new Vector3(0f, 0.3f / big, 0f); bc.size = new Vector3(0.6f, 0.6f, 0.6f) / big;
                 var si = UdonSharpUndo.AddComponent<GadgetShelfItem>(item);
                 si.kind = kind; si.state = state; si.hud = hud;
+                si.models = item.GetComponentsInChildren<Renderer>(true);
                 si.label = text(root.transform, "Label_" + kind, w + new Vector3(0.35f, -0.08f, 0f), 0.9f);
                 si.label.transform.rotation = face; si.label.rectTransform.sizeDelta = new Vector2(0.7f, 0.25f);
                 SetInteract(si, "道具：" + GadgetMath.ItemName(kind));

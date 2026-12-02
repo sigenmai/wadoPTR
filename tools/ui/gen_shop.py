@@ -287,6 +287,9 @@ def main():
         put('sword_%d' % t, simple_icon(sw))
     for k, f in item_icons().items(): put('item_%d' % k, simple_icon(f))
     put('panel_guild', panel_guild()); put('panel_prices', panel_prices())   # 拠点の掲示板の板（最後に足す：前の絵の場所を変えない）
+    for k, f in item_icons().items():   # 道具：まだ解放されていない物の灰色の絵
+        c = simple_icon(f); g = c.a[..., :3].astype(int).mean(-1, keepdims=True) * 0.55 + 30
+        d = C(c.w, c.h); d.a[..., :3] = np.clip(g, 0, 255).astype(np.uint8); d.a[..., 3] = c.a[..., 3]; put('item_%d_dim' % k, d)
     for k, f in enumerate(artifact_icons()):   # 遺物：持っている絵と、まだの影
         c = simple_icon(f); put('art_%d' % k, c)
         d = C(c.w, c.h); m = c.a[..., 3] > 0; d.a[m] = (58, 50, 44, 255); d.a[m & (c.a[..., :3].sum(-1) < 60)] = (30, 25, 22, 255); put('art_%d_dim' % k, d)

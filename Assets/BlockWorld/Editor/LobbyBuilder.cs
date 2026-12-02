@@ -420,6 +420,7 @@ namespace BlockWorld.EditorTools
             var lub = UdonSharpEditorUtility.GetBackingUdonBehaviour(tl); if (lub != null) lub.interactText = "出発";
             dep.rankCrystal = null;
             // ランクの台の結晶（台は rot 2 で置いているので、ローカルの x は反対向き）
+            var rankLabels = new TMPro.TextMeshPro[RunRules.RANKS];
             for (int r = 1; r <= RunRules.RANKS; r++)
             {
                 var g = new GameObject("Rank_" + r);
@@ -430,13 +431,22 @@ namespace BlockWorld.EditorTools
                 var rl = UdonSharpUndo.AddComponent<TrainLever>(g); rl.train = dep; rl.rankValue = r;
                 UdonSharpEditorUtility.CopyProxyToUdon(rl);
                 var rub = UdonSharpEditorUtility.GetBackingUdonBehaviour(rl); if (rub != null) rub.interactText = "出動ランク ★" + r;
-                if (r == 6)   // ★6 は台の外に、紫の大きな結晶（鉱山全体が変わる）
+                if (r == 6)   // ★6 は台の端に、紫の大きな結晶（鉱山全体が変わる）
                 {
-                    g.transform.localPosition += new Vector3(-0.25f, -0.3f, 0f);
                     var cr = MeshObj("crystal_purple_big", "Rank6Crystal", g.transform, Vector3.zero, Quaternion.identity);
-                    cr.transform.localScale = Vector3.one * 0.5f; cr.transform.localPosition = new Vector3(0f, -0.2f, 0f);
+                    cr.transform.localScale = Vector3.one * 0.5f; cr.transform.localPosition = new Vector3(0f, -0.35f, 0f);
                 }
+                // 結晶の上の「★r」（選んでいる物は金色で大きく跳ねる、まだ選べない物は灰色）
+                var lg = new GameObject("RankLabel_" + r); lg.transform.SetParent(holder.transform, false);
+                lg.transform.localPosition = g.transform.localPosition + new Vector3(0f, 0.42f, 0f);
+                lg.transform.localScale = new Vector3(1f, 1f, -1f);   // 根の z の −1 倍を戻す（行き先の表示と同じ）
+                var lt = lg.AddComponent<TMPro.TextMeshPro>();
+                var lf = BWFont.Font(); if (lf != null) lt.font = lf;
+                lt.fontSize = 1.1f; lt.alignment = TMPro.TextAlignmentOptions.Center; lt.fontStyle = TMPro.FontStyles.Bold;
+                lt.rectTransform.sizeDelta = new Vector2(0.5f, 0.3f); lt.text = "★" + r;
+                rankLabels[r - 1] = lt;
             }
+            dep.rankLabels = rankLabels;
             // 賭けの台（ランクの台の手前に 3 つの金貨の山：賭けない・×1.5・×2）
             string[] betLabel = { "×1", "×1.5", "×2", "×3" };
             for (int b = 0; b < 4; b++)

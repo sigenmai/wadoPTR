@@ -575,7 +575,6 @@ def place_props(w):
     w.prop('guardian_statue', 33, F0, 44, 0, light=[(0, 6.1, -1.1, PURPLE, 5, 0.4)]); w.key(33, F0, 44, 0, inten=1.3, aim_y=4, dist=4, height=6, side=0)
     w.prop('guardian_statue', 50, F0, 44, 0, light=[(0, 6.1, -1.1, PURPLE, 5, 0.4)]); w.key(50, F0, 44, 0, inten=1.3, aim_y=4, dist=4, height=6, side=0)
     # ---- 手前：出動口 ----
-    w.prop('gate_sign', 41, F0 + 7.6, 7.15, 2, light=[(-2.9, -0.1, 0.2, WARM, 6, 0.8), (2.9, -0.1, 0.2, WARM, 6, 0.8)])
     departure(w)
     w.prop('lamp_post', 34.5, F0, 9.5, 2, light=[(-0.5, 2.4, 0, WARM, 9, 1.2)])
     w.prop('crate_stack', 33.0, F0, 13.5); w.prop('barrel', 48.5, F0, 13.5); w.prop('sack_pile', 34.5, F0, 17.5)

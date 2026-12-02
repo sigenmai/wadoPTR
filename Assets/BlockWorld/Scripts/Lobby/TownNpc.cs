@@ -41,7 +41,7 @@ namespace BlockWorld
             if (pts == null || pts.Length == 0 || lobbyRoot == null) return;
             transform.position = lobbyRoot.TransformPoint(pts[0]);
             Vector3 f = lobbyRoot.TransformVector(faceDir); f.y = 0f;
-            if (f.sqrMagnitude > 1e-4f) transform.rotation = Quaternion.LookRotation(f.normalized);
+            if (f.sqrMagnitude > 1e-4f) transform.rotation = Quaternion.LookRotation(-f.normalized);   // 模型の前は -Z
         }
 
         void Update()
@@ -64,7 +64,7 @@ namespace BlockWorld
             if (walking) p = Vector3.Lerp(a, b, Mathf.Clamp01((t - cum[seg]) / Mathf.Max(cum[seg + 1] - cum[seg], 0.001f)));
             transform.position = lobbyRoot.TransformPoint(p);
             Vector3 d = lobbyRoot.TransformVector(walking ? b - a : (b - a)); d.y = 0f;
-            if (d.sqrMagnitude > 1e-4f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(d.normalized), Time.deltaTime * 6f);
+            if (d.sqrMagnitude > 1e-4f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(-d.normalized), Time.deltaTime * 6f);
             float swing = walking ? Mathf.Sin(now * speed * 6f) * 32f : 0f;
             if (legL != null) legL.localRotation = Quaternion.Euler(swing, 0f, 0f);
             if (legR != null) legR.localRotation = Quaternion.Euler(-swing, 0f, 0f);

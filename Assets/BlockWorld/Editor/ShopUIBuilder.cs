@@ -171,6 +171,8 @@ namespace BlockWorld.EditorTools
             ui.pickIcons = Icons("pick_", PickaxeMath.TIERS);
             ui.swordIcons = Icons("sword_", WeaponMath.TIERS);
             ui.itemIcons = Icons("item_", BackpackMath.ITEM_KINDS);
+            ui.itemDim = new Mesh[BackpackMath.ITEM_KINDS];
+            for (int k = 0; k < BackpackMath.ITEM_KINDS; k++) if (Has("item_" + k + "_dim")) ui.itemDim[k] = SpriteMesh("item_" + k + "_dim", false);
             ui.arrowUp = SpriteMesh("arrow_up", false); ui.arrowDown = SpriteMesh("arrow_down", false);
             ui.cellMesh = SpriteMesh("cell", false); ui.cellNewMesh = SpriteMesh("cell_new", false);
             ui.barFillMesh = SpriteMesh("bar_fill", true); ui.barDoneMesh = SpriteMesh("bar_done", true);

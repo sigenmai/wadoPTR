@@ -50,6 +50,7 @@ namespace BlockWorld
         public Mesh buttonOn, buttonOff;
         // 絵
         public Mesh[] oreIcons, pickIcons, swordIcons, itemIcons;
+        public Mesh[] itemDim;                    // まだ解放されていない道具（灰色）
         public Mesh arrowUp, arrowDown, cellMesh, cellNewMesh, barFillMesh, barDoneMesh;
 
         float refresh;
@@ -302,7 +303,7 @@ namespace BlockWorld
             for (int i = 0; i < rowRoots.Length && i < GadgetMath.SHELF; i++)
             {
                 int k = GadgetMath.ShelfItem(i);
-                rowIcons[i].sharedMesh = At(itemIcons, k);
+                rowIcons[i].sharedMesh = state.Unlocked(k) || At(itemDim, k) == null ? At(itemIcons, k) : At(itemDim, k);
                 string s = GadgetMath.ItemName(k);
                 if (!state.Unlocked(k)) s = "<color=#8f9a90>" + s + " <size=80%>" + GadgetMath.NeedText(k, null) + "</size></color>";
                 else

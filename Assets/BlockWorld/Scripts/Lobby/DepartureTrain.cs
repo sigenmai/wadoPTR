@@ -40,6 +40,7 @@ namespace BlockWorld
 
         [Header("表示")]
         public TMPro.TextMeshPro board;         // 乗り場の行き先の板（人数・ランク・秒読み）
+        public TMPro.TextMeshPro[] rankLabels;  // ランクの結晶の上の ★1〜★6（選んでいる物・選べない物が分かる）
         public PlayerState player;              // 隊長の拠点レベルと許可証（選べる一番上のランク）
         int[] evBuf = new int[4], rBuf = new int[8];
         int infoSeed = -1, infoRank = -1; string infoText = "";
@@ -334,8 +335,26 @@ namespace BlockWorld
             if (lp != null && arrival != null) lp.TeleportTo(arrival.position, arrival.rotation);
         }
 
+        void UpdateRankLabels()
+        {
+            if (rankLabels == null) return;
+            int maxRank = player != null ? player.MaxRank() : 1;
+            float now = Time.time;
+            for (int r = 1; r <= rankLabels.Length; r++)
+            {
+                TMPro.TextMeshPro t = rankLabels[r - 1];
+                if (t == null) continue;
+                bool sel = r == rank, locked = r > maxRank;
+                t.color = sel ? new Color(1f, 0.82f, 0.25f) : locked ? new Color(0.42f, 0.42f, 0.45f) : new Color(0.95f, 0.95f, 0.95f);
+                float s = sel ? 1.35f + 0.08f * Mathf.Sin(now * 4f) : locked ? 0.8f : 1f;
+                t.transform.localScale = new Vector3(s, s, -s);
+                t.text = sel ? "▼\n★" + r : "★" + r;
+            }
+        }
+
         void UpdateBoard(int st, float since)
         {
+            UpdateRankLabels();
             if (board == null) return;
             int n = TrainMath.RiderCount(riders);
             string stars = "";
