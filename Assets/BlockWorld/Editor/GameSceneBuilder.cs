@@ -181,7 +181,9 @@ namespace BlockWorld.EditorTools
                 UdonSharpEditorUtility.CopyProxyToUdon(train); EditorUtility.SetDirty(train);
             }
 
-            // ---- 拠点の窓口（専用モデルの前に、Use で話しかける見えない箱）----
+            // ---- 拠点の窓口（専用モデルの前に、Use で話しかける見えない箱）と、店ごとの看板 ----
+            bool shopUI = ShopUIBuilder.Load((p, n, lp, size) => Text(p, n, lp, size));
+            uiParent = game.transform; uiTrain = train; uiOn = shopUI;
             Counter(lobby.transform, d, "market_stall", 1.4f, 1.1f, ShopCounter.SELL, "鉱石を売る（今日の相場）", state, run, hud, new Vector3(4f, 1.4f, 0.8f));
             Counter(lobby.transform, d, "warehouse_stall", 1.6f, 1.1f, ShopCounter.DEPOSIT, "倉庫に預ける（強化の材料）", state, run, hud, new Vector3(3f, 1.4f, 0.8f));
             Counter(lobby.transform, d, "smith_stall", 1.6f, 1.1f, ShopCounter.PICKAXE, "ツルハシを強化する", state, run, hud, new Vector3(1.7f, 1.4f, 0.8f), -0.9f);
@@ -198,6 +200,19 @@ namespace BlockWorld.EditorTools
             var rc = UdonSharpUndo.AddComponent<ShopCounter>(back);
             rc.mode = ShopCounter.RETURN; rc.state = state; rc.run = run; rc.hud = hud;
             Interact(rc, "帰りのトロッコ（鉱石を積む・ノルマ達成なら帰る）");
+            if (shopUI)
+            {
+                // 帰りのトロッコの上に看板（鉱山の入口のほうへ向ける）
+                Vector3 cartW = back.transform.position, entryW = mineRoot.transform.TransformPoint(entryLocal);
+                Vector3 toEntry = entryW - cartW; toEntry.y = 0f;
+                if (toEntry.sqrMagnitude < 0.01f) toEntry = back.transform.forward;
+                ShopUIBuilder.Build(game.transform, "RETURN", ShopCounter.RETURN, cartW + Vector3.up * 1.9f,
+                                    Quaternion.LookRotation(-toEntry.normalized) * Quaternion.Euler(10f, 0f, 0f), rc, state, run, train);
+                // 道具棚の上に黒板
+                ShopUIBuilder.Build(game.transform, "GADGETS", ShopUI.GADGETS, lobby.transform.TransformPoint(WorkshopBuilder.RACK + new Vector3(-0.05f, 2.85f, -0.4f)),
+                                    Quaternion.LookRotation(Vector3.left), null, state, run, train);
+                ShopUIBuilder.Finish();
+            }
 
             foreach (var b in new UdonSharpBehaviour[] { world, hud, state, run, miner, rc })
             { UdonSharpEditorUtility.CopyProxyToUdon(b); EditorUtility.SetDirty(b); }
@@ -250,7 +265,7 @@ namespace BlockWorld.EditorTools
                 go.AddComponent<BoxCollider>().size = size;
                 var c = UdonSharpUndo.AddComponent<ShopCounter>(go);
                 c.mode = mode; c.state = state; c.run = run; c.hud = hud;
-                if (mode == ShopCounter.WEAPON)
+                if (mode == ShopCounter.WEAPON && !uiOn)   // 看板があれば次の剣は看板に描く
                 {
                     // 窓口の上に、次に買える剣を立てて飾る（くるくる回る）
                     c.displays = new GameObject[WeaponMath.TIERS];
@@ -266,9 +281,22 @@ namespace BlockWorld.EditorTools
                 }
                 Interact(c, label);
                 UdonSharpEditorUtility.CopyProxyToUdon(c); EditorUtility.SetDirty(c);
+                if (uiOn)
+                {
+                    // 窓口の上（頭の少し上）に店の看板。手前へ向けて、上を少し奥へ倒す
+                    Vector3 fdir = lobbyRoot.TransformDirection(new Vector3(fx, 0f, fz)); fdir.y = 0f; fdir = fdir.normalized;
+                    Vector3 wp = go.transform.position + Vector3.up * (2.65f - height) - fdir * 0.1f;
+                    string key = mode == ShopCounter.SELL ? "SELL" : mode == ShopCounter.DEPOSIT ? "DEPOSIT" : mode == ShopCounter.PICKAXE ? "PICKAXE"
+                               : mode == ShopCounter.WEAPON ? "WEAPON" : "BACKPACK";
+                    ShopUIBuilder.Build(uiParent, key, mode, wp, Quaternion.LookRotation(-fdir) * Quaternion.Euler(12f, 0f, 0f), c, state, run, uiTrain);
+                }
                 return;
             }
         }
+
+        static Transform uiParent;
+        static DepartureTrain uiTrain;
+        static bool uiOn;
 
         static void Interact(UdonSharpBehaviour b, string text)
         {

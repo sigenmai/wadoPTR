@@ -1,0 +1,308 @@
+using UdonSharp;
+using UnityEngine;
+using VRC.SDKBase;
+
+namespace BlockWorld
+{
+    /// <summary>
+    /// 店ごとの専用の看板（tools/ui/gen_shop.py の絵）。近くにいる間だけ 0.5 秒ごとに中身を書き直す。
+    ///   買い取り所：バックパックの鉱石 × 今日の相場（上がり下がりの矢印）と合計
+    ///   倉庫：預ける数と倉庫の棚（10 種）
+    ///   鍛冶屋（ツルハシ・剣）：今 → 次 の絵と性能、要る物（足りる物は緑・足りない物は赤）
+    ///   工房：今 → 次 のマス目（増えるマスは緑）、要る物
+    ///   帰りのトロッコ：ノルマの棒と積める鉱石
+    ///   道具屋の黒板：12 種の値段・持っている数・工房のレベル
+    /// ボタン（ShopButton）は窓口（ShopCounter）と同じことをする。
+    /// </summary>
+    [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
+    public class ShopUI : UdonSharpBehaviour
+    {
+        public const int GADGETS = 6;
+        public int mode;
+        public bool dark = true;                 // 暗い板（明るい文字）か、明るい板（買い取り所の羊皮紙）か
+        public ShopCounter counter;
+        public PlayerState state;
+        public RunController run;
+        public DepartureTrain train;
+
+        public TMPro.TextMeshPro tTotal, tStatus, tInfo, tCur, tNext, tCost, tQuota, tButton;
+        // 行（買い取り所・道具屋）
+        public GameObject[] rowRoots;
+        public MeshFilter[] rowIcons, rowArrows;
+        public TMPro.TextMeshPro[] rowA, rowB, rowC;
+        // 倉庫の棚
+        public MeshFilter[] shelfIcons;
+        public TMPro.TextMeshPro[] shelfTexts;
+        // 今 → 次
+        public MeshFilter curIcon, nextIcon;
+        public Transform curGrid, nextGrid;
+        public Transform[] curCells, nextCells;
+        public MeshFilter[] nextCellFilters;
+        public float cellStep = 0.07f, gridSpan = 0.42f;
+        // ノルマの棒
+        public Transform barFill;
+        public MeshFilter barFillFilter;
+        // ボタン
+        public MeshFilter buttonFilter;
+        public Mesh buttonOn, buttonOff;
+        // 絵
+        public Mesh[] oreIcons, pickIcons, swordIcons, itemIcons;
+        public Mesh arrowUp, arrowDown, cellMesh, cellNewMesh, barFillMesh, barDoneMesh;
+
+        float refresh;
+        int[] counts;
+        int[] order;
+
+        public void Kick() { refresh = 0f; }
+
+        void Update()
+        {
+            refresh -= Time.deltaTime;
+            if (refresh > 0f) return;
+            refresh = 0.5f;
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp == null || state == null) return;
+            if ((lp.GetPosition() - transform.position).sqrMagnitude > 12f * 12f) { refresh = 1.5f; return; }
+            Redraw();
+        }
+
+        string Good() { return dark ? "#8dff9a" : "#2e7d32"; }
+        string Bad() { return dark ? "#ff8a7a" : "#c62828"; }
+        string Col(string s, bool ok) { return "<color=" + (ok ? Good() : Bad()) + ">" + s + "</color>"; }
+
+        void SetButton(bool ok)
+        {
+            if (buttonFilter != null) buttonFilter.sharedMesh = ok ? buttonOn : buttonOff;
+        }
+
+        static Mesh At(Mesh[] a, int i) { return a != null && i >= 0 && i < a.Length ? a[i] : null; }
+
+        public void Redraw()
+        {
+            if (counts == null) { counts = new int[MineGen.BLOCK_TYPES]; order = new int[MineGen.BLOCK_TYPES]; }
+            if (mode == ShopCounter.SELL) DrawSell();
+            else if (mode == ShopCounter.DEPOSIT) DrawDeposit();
+            else if (mode == ShopCounter.PICKAXE) DrawPickaxe();
+            else if (mode == ShopCounter.WEAPON) DrawWeapon();
+            else if (mode == ShopCounter.BACKPACK) DrawBackpack();
+            else if (mode == ShopCounter.RETURN) DrawReturn();
+            else if (mode == GADGETS) DrawGadgets();
+        }
+
+        // ---- 買い取り所 ----
+        void DrawSell()
+        {
+            state.CountOres(counts);
+            int day = PlayerState.Today(), total = 0, kinds = 0;
+            for (int o = 0; o < MineGen.BLOCK_TYPES; o++)
+            {
+                if (counts[o] <= 0) continue;
+                total += MarketMath.Price(o, day) * counts[o];
+                order[kinds++] = o;
+            }
+            // 小計の大きい順（並べ替え：数が少ないので選び出し）
+            for (int i = 0; i < kinds; i++)
+            {
+                int best = i;
+                for (int j = i + 1; j < kinds; j++)
+                    if (MarketMath.Price(order[j], day) * counts[order[j]] > MarketMath.Price(order[best], day) * counts[order[best]]) best = j;
+                int t = order[i]; order[i] = order[best]; order[best] = t;
+            }
+            int rows = rowRoots != null ? rowRoots.Length : 0;
+            for (int i = 0; i < rows; i++)
+            {
+                bool on = i < kinds;
+                rowRoots[i].SetActive(on);
+                if (!on) continue;
+                int o = order[i], p = MarketMath.Price(o, day), tr = MarketMath.Trend(o, day);
+                rowIcons[i].sharedMesh = At(oreIcons, o);
+                rowA[i].text = PlayerState.OreName(o) + " ×" + counts[o];
+                rowB[i].text = p + " G";
+                rowC[i].text = (p * counts[o]) + " G";
+                rowArrows[i].gameObject.SetActive(tr != 0);
+                rowArrows[i].sharedMesh = tr > 0 ? arrowUp : arrowDown;
+            }
+            if (tTotal != null) tTotal.text = "合計 " + total + " G";
+            if (tStatus != null)
+            {
+                int ev = MarketMath.EventOre(day);
+                string s;
+                if (kinds == 0) s = "バックパックに鉱石がない";
+                else if (kinds > rows) s = "ほか " + (kinds - rows) + " 種も売る";
+                else if (ev != 0 && MarketMath.EventOf(ev, day) == MarketMath.EVENT_BOOM) s = "今日は " + PlayerState.OreName(ev) + " が高い";
+                else if (ev != 0 && MarketMath.EventOf(ev, day) == MarketMath.EVENT_CRASH) s = "今日は " + PlayerState.OreName(ev) + " が安い";
+                else s = "相場は毎日かわる";
+                tStatus.text = s;
+            }
+            SetButton(total > 0);
+        }
+
+        // ---- 倉庫 ----
+        void DrawDeposit()
+        {
+            state.CountOres(counts);
+            int n = 0;
+            for (int o = 0; o < MineGen.BLOCK_TYPES; o++) n += counts[o];
+            if (tInfo != null) tInfo.text = n > 0 ? "バックパックの鉱石 " + n + " 個を預ける" : "預ける鉱石がない";
+            if (shelfIcons != null)
+                for (int i = 0; i < shelfIcons.Length; i++)
+                {
+                    int o = ShelfOre(i);
+                    int have = state.storage != null ? state.storage[o] : 0;
+                    if (shelfTexts[i] != null) shelfTexts[i].text = have > 0 ? "×" + have : "<color=#8a7a6a>×0</color>";
+                }
+            SetButton(n > 0);
+        }
+
+        /// <summary>倉庫の棚に並べる鉱石（石炭〜虹色、星の鉄）。</summary>
+        public int ShelfOre(int i) { return i < 9 ? MineGen.COAL + i : MineGen.STAR; }
+
+        string Have(int ore, int need)
+        {
+            int have = state.storage[ore];
+            return Col(PlayerState.OreName(ore) + " " + have + " / " + need, have >= need);
+        }
+
+        string Money(int m) { return Col(m + " G", state.money >= m); }
+
+        string Art(int a, int n)
+        {
+            if (a == ArtifactMath.NONE || n <= 0) return "";
+            return "  " + Col(ArtifactMath.Name(a) + " " + state.artifacts[a] + " / " + n, state.artifacts[a] >= n);
+        }
+
+        static string F1(float v) { int k = Mathf.RoundToInt(v * 10f); return (k / 10) + "." + (k % 10); }
+
+        // ---- ツルハシ ----
+        void DrawPickaxe()
+        {
+            int c = state.tier, t = c + 1;
+            curIcon.sharedMesh = At(pickIcons, c);
+            tCur.text = PlayerState.PickaxeName(c) + "\n速さ ×" + F1(PickaxeMath.Speed(c)) + "\n硬さ " + PickaxeMath.Hardness(c) + " まで";
+            if (t >= PickaxeMath.TIERS)
+            {
+                nextIcon.sharedMesh = null; tNext.text = "これ以上は\nない"; tCost.text = "一番上のツルハシ"; SetButton(false); return;
+            }
+            nextIcon.sharedMesh = At(pickIcons, t);
+            tNext.text = PlayerState.PickaxeName(t) + "\n速さ ×" + F1(PickaxeMath.Speed(t)) + "\n硬さ " + PickaxeMath.Hardness(t) + " まで";
+            int lv = state.FacilityLevel(RunRules.F_SHOP);
+            if (t > PickaxeMath.MaxTierForShop(lv)) { tCost.text = Col("道具屋のレベルを上げると鍛えられる", false); SetButton(false); return; }
+            int m = PickaxeMath.UpgradeMoney(t), ore = PickaxeMath.UpgradeOre(t), oc = PickaxeMath.UpgradeOreCount(t);
+            int aa = ArtifactMath.PickaxeReqA(t), ac = ArtifactMath.PickaxeReqACount(t), ab = ArtifactMath.PickaxeReqB(t), bc = ArtifactMath.PickaxeReqBCount(t);
+            tCost.text = Money(m) + "   " + Have(ore, oc) + Art(aa, ac) + Art(ab, bc);
+            bool ok = state.money >= m && state.storage[ore] >= oc
+                      && (aa == ArtifactMath.NONE || state.artifacts[aa] >= ac) && (ab == ArtifactMath.NONE || state.artifacts[ab] >= bc);
+            SetButton(ok);
+        }
+
+        // ---- 剣 ----
+        string SwordText(int t)
+        {
+            if (t <= 0) return "素手\n剣なし";
+            string s = WeaponMath.Name(t) + "\nダメージ " + WeaponMath.Damage(t);
+            if (WeaponMath.HunterStagger(t) > 0f) s += "\nハンターがひるむ";
+            return s;
+        }
+
+        void DrawWeapon()
+        {
+            int c = state.weaponTier, t = c + 1;
+            curIcon.sharedMesh = At(swordIcons, c);
+            tCur.text = SwordText(c);
+            if (t >= WeaponMath.TIERS)
+            {
+                nextIcon.sharedMesh = null; tNext.text = "これ以上は\nない"; tCost.text = "一番上の剣"; SetButton(false); return;
+            }
+            nextIcon.sharedMesh = At(swordIcons, t);
+            tNext.text = SwordText(t);
+            if (t > WeaponMath.MaxTierForShop(state.FacilityLevel(RunRules.F_SHOP))) { tCost.text = Col("道具屋 Lv" + (t - 1) + " で鍛えられる", false); SetButton(false); return; }
+            int m = WeaponMath.UpgradeMoney(t), ore = WeaponMath.UpgradeOre(t), oc = WeaponMath.UpgradeOreCount(t);
+            tCost.text = Money(m) + (ore != 0 ? "   " + Have(ore, oc) : "");
+            SetButton(state.money >= m && (ore == 0 || state.storage[ore] >= oc));
+        }
+
+        // ---- バックパック ----
+        void LayoutGrid(Transform[] cells, MeshFilter[] filters, int w, int h, int oldW, int oldH)
+        {
+            if (cells == null) return;
+            int big = w > h ? w : h;
+            float step = cellStep;
+            if (big * step > gridSpan) step = gridSpan / big;
+            float sc = step / cellStep;
+            for (int k = 0; k < cells.Length; k++)
+            {
+                int i = k % 8, j = k / 8;
+                bool on = i < w && j < h;
+                cells[k].gameObject.SetActive(on);
+                if (!on) continue;
+                cells[k].localPosition = new Vector3((i - (w - 1) * 0.5f) * step, ((h - 1) * 0.5f - j) * step, 0f);
+                cells[k].localScale = new Vector3(sc, sc, 1f);
+                if (filters != null) filters[k].sharedMesh = (i >= oldW || j >= oldH) ? cellNewMesh : cellMesh;
+            }
+        }
+
+        void DrawBackpack()
+        {
+            bool pouch = state.HasModule(BackpackMath.MOD_POUCH);
+            int w = state.gridW, h = state.gridH, b = state.packLevel + 1;
+            LayoutGrid(curCells, null, w, h, w, h);
+            tCur.text = "今 " + w + "×" + h;
+            if (b > BackpackMath.LEVELS)
+            {
+                nextGrid.gameObject.SetActive(false); tNext.text = "一番大きい"; tCost.text = "これ以上は広げられない"; SetButton(false); return;
+            }
+            nextGrid.gameObject.SetActive(true);
+            int nw = BackpackMath.GridW(b), nh = BackpackMath.GridH(b, pouch);
+            LayoutGrid(nextCells, nextCellFilters, nw, nh, w, h);
+            tNext.text = "次 " + nw + "×" + nh;
+            int m = BackpackMath.UpgradeMoney(b), ore = BackpackMath.UpgradeOre(b), oc = BackpackMath.UpgradeOreCount(b);
+            int ba = ArtifactMath.BackpackReq(b);
+            string s = Money(m) + "   " + Have(ore, oc) + Art(ba, 1);
+            bool empty = state.UsedCells() == 0;
+            if (!empty) s += "\n" + Col("先にバックパックを空にする", false);
+            tCost.text = s;
+            SetButton(empty && state.money >= m && state.storage[ore] >= oc && (ba == ArtifactMath.NONE || state.artifacts[ba] >= 1));
+        }
+
+        // ---- 帰りのトロッコ ----
+        void DrawReturn()
+        {
+            int quota = train != null ? train.RunQuota() : 0, haul = train != null ? train.Haul() : 0;
+            bool done = run != null && run.QuotaDone();
+            if (tQuota != null) tQuota.text = done ? Col("ノルマ達成！ " + haul + " / " + quota, true) : "ノルマ " + haul + " / " + quota;
+            float f = quota > 0 ? Mathf.Clamp01(haul / (float)quota) : 1f;
+            if (barFill != null) barFill.localScale = new Vector3(f < 0.001f ? 0.001f : f, 1f, 1f);
+            if (barFillFilter != null) barFillFilter.sharedMesh = done ? barDoneMesh : barFillMesh;
+            state.CountOres(counts);
+            int n = 0, v = 0;
+            for (int o = 0; o < MineGen.BLOCK_TYPES; o++) { n += counts[o]; v += MarketMath.BasePrice(o) * counts[o]; }
+            if (tInfo != null)
+                tInfo.text = done ? "Use で拠点へ帰る（積んだ分は払われる）" : n > 0 ? "積める鉱石 " + n + " 個（値打ち " + v + "）" : "鉱石を掘って持ってくる";
+            if (tButton != null) tButton.text = done ? "帰る" : "積む";
+            SetButton(done || n > 0);
+        }
+
+        // ---- 道具屋の黒板 ----
+        void DrawGadgets()
+        {
+            if (rowRoots == null) return;
+            int lv = state.FacilityLevel(RunRules.F_WORKSHOP);
+            for (int i = 0; i < rowRoots.Length && i < GadgetMath.SHELF; i++)
+            {
+                int k = GadgetMath.ShelfItem(i);
+                rowIcons[i].sharedMesh = At(itemIcons, k);
+                string s = GadgetMath.ItemName(k);
+                if (lv < GadgetMath.WorkshopLevel(k)) s = "<color=#8f9a90>" + s + " 工房Lv" + GadgetMath.WorkshopLevel(k) + "</color>";
+                else
+                {
+                    bool owned = GadgetMath.IsGadget(k) && (state.ownedGadgets & (1 << k)) != 0;
+                    s += owned ? " <color=#9ad0ff>持っている</color>" : " <color=#ffe08a>" + GadgetMath.Price(k) + "G</color>";
+                    int inBag = state.CountItem(k);
+                    if (inBag > 0) s += " ×" + inBag;
+                }
+                rowA[i].text = s;
+            }
+            if (tStatus != null) tStatus.text = "棚の道具を Use で買う・入れる　お金 " + state.money + " G";
+        }
+    }
+}

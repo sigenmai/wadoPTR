@@ -75,6 +75,13 @@ window.ready = (async () => {
     new THREE.MeshBasicMaterial({ color: 0xbfd2ff, transparent: true, opacity: 0.06, depthWrite: false, side: THREE.DoubleSide }));
   shaft.position.set(44.5, 32, 37.5); scene.add(shaft);
   }
+  // 確認用の看板（絵の板）：{img, c:[x,y,z], n:[x,y,z]（見る人の側）, w, h, tilt（度、上を奥へ）}
+  for (const P of (meta.panels || [])) {
+    const t = await tex('panels/' + P.img);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(P.w, P.h), new THREE.MeshBasicMaterial({ map: t, alphaTest: 0.5 }));
+    m.position.set(...P.c); m.lookAt(P.c[0] + P.n[0], P.c[1] + P.n[1], P.c[2] + P.n[2]); m.rotateX(-(P.tilt || 0) * Math.PI / 180);
+    scene.add(m);
+  }
   window.meta = meta;
   return meta.locations.length;
 })();

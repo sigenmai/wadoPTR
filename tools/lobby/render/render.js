@@ -11,7 +11,8 @@ const files = {
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.bin': 'application/octet-stream' };
 const server = http.createServer((req, res) => {
   const u = req.url.split('?')[0];
-  const f = files[u] || (u.startsWith('/props/') && process.env.PROPS_DIR ? path.join(process.env.PROPS_DIR, path.basename(u)) : null);
+  const f = files[u] || (u.startsWith('/props/') && process.env.PROPS_DIR ? path.join(process.env.PROPS_DIR, path.basename(u))
+    : u.startsWith('/panels/') && process.env.PANELS_DIR ? path.join(process.env.PANELS_DIR, path.basename(u)) : null);
   if (!f) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' });
   fs.createReadStream(f).pipe(res);

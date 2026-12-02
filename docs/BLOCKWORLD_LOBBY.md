@@ -66,3 +66,23 @@ PROPS_DIR=Assets/BlockWorld/Models/Props node tools/lobby/render/render.js <thre
 python3 tools/lobby/label_shots.py Assets/BlockWorld/Lobby/lobby.json <作業フォルダ>/shots docs/preview/blockworld/lobby
 ```
 確認画像は three.js のリアルタイムの光なので、Unity の焼き込みの光とは明るさや色が少しちがいます。
+
+## 店の看板（店ごとの専用 UI）
+
+窓口の上に、店ごとに見た目のちがう看板を出す（近くにいる間だけ 0.5 秒ごとに書き直す。ボタンは窓口と同じ）。
+
+| 店 | 見た目 | 中身 |
+|---|---|---|
+| 買い取り所 | 羊皮紙の帳簿・金のふち | バックパックの鉱石 × 今日の相場（↑↓）・小計・合計・今日のできごと |
+| 倉庫 | 木箱の板・鉄の角 | 預ける数・倉庫の棚（10 種の数） |
+| 鍛冶屋（ツルハシ／剣） | 黒い鉄・リベット・火の色 | 今 → 次 の絵と性能・要る物（足りる物は緑、足りない物は赤） |
+| 工房 | 青い設計図 | 今 → 次 のマス目（増えるマスは緑）・要る物・空にするよう案内 |
+| 帰りのトロッコ | さびた鉄・黄と黒の縞 | ノルマの棒・積める鉱石・ボタンが「積む／帰る」 |
+| 道具屋の棚 | 黒板 | 12 種の値段・持っている数・工房のレベル |
+
+- 絵：`python3 tools/ui/gen_shop.py Assets/BlockWorld/Textures [確認フォルダ]` → `shop_atlas.png/json`
+- 置き場所の確認：`tools/ui/shop_preview.py`（拠点の確認画像に看板を置いて撮る）
+- Unity：`ShopUIBuilder`（シーン作りで自動）、`ShopUI`・`ShopButton`（U#）
+
+![店の看板](preview/blockworld/shops/shops.png)
+![拠点に置いたところ](preview/blockworld/shops/in_lobby.jpg)

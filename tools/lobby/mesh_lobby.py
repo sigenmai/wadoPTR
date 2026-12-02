@@ -153,6 +153,7 @@ def main():
                 g[key] = [off, int(data.size)]; off += data.nbytes
             meta['groups'].append(g)
     meta['lights'] = lob['lights']; meta['spots'] = lob.get('spots', []); meta['locations'] = lob['locations']; meta['env'] = lob.get('env', 'lobby'); meta['size'] = lob['size']
+    meta['panels'] = lob.get('panels', [])   # 確認用の看板の絵（tools/ui/shop_preview.py）
     json.dump(meta, open(os.path.join(out, 'mesh.json'), 'w'), ensure_ascii=False)
     print('quads opaque', opq.count // 4, 'cutout', cut.count // 4, 'props', sum(b.count for b in pbufs.values()) // 4)
 
