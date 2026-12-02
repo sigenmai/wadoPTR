@@ -199,6 +199,51 @@ namespace BlockWorld
         }
 
         /// <summary>入口の大階段の壁にランタン（6 マスおき、交互の壁）と、曲がり角に支え木。階段の中の、前に置いた小物は取り除く。</summary>
+/// <summary>
+        /// 危ない所のそばに高い鉱脈（リスクの近くにリターン）：溶岩の滝・鍛冶場の跡・クモの巣窟・ハンターの寝床・地下墓地・大峡谷のまわりの壁に、
+        /// その深さの良い鉱石を混ぜる。乱数の並びを変えないように、場所から決まる値を使う（GenerateAll と MineWorld で同じになる）。
+        /// </summary>
+        public static int DangerVeins(byte[] b, int[] centers)
+        {
+            if (centers == null) return 0;
+            int n = centers[MAX_CENTERS * 4], made = 0;
+            for (int i = 0; i < n; i++)
+            {
+                int st = centers[i * 4], cx = centers[i * 4 + 1], fy = centers[i * 4 + 2], cz = centers[i * 4 + 3];
+                if (st != ST_LAVAFALL && st != ST_FORGE && st != ST_SPIDER_NEST && st != ST_NUSHI_DEN && st != ST_CATACOMB && st != ST_CANYON) continue;
+                int r = Radius(st) + 4;
+                for (int k = 0; k < 160; k++)
+                {
+                    uint h = (uint)(cx * 73856093) ^ (uint)(cz * 19349663) ^ (uint)(fy * 83492791) ^ (uint)(k * 2654435761u) ^ (uint)(st * 40503);
+                    h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
+                    int x = cx - r + (int)(h % (uint)(r * 2 + 1)), z = cz - r + (int)((h >> 8) % (uint)(r * 2 + 1)), y = fy - 2 + (int)((h >> 16) % 9u);
+                    if (!MineGen.Inside(x, y, z) || MineGen.IsBorder(x, y, z)) continue;
+                    int bl = b[MineGen.Index(x, y, z)];
+                    if (bl != MineGen.STONE && bl != MineGen.HARDSTONE && bl != MineGen.BLACKROCK && bl != MineGen.DIRT) continue;
+                    if (!NextToAir(b, x, y, z)) continue;   // 見える壁だけ
+                    b[MineGen.Index(x, y, z)] = (byte)RichOre(y, (h >> 24) & 0xFF);
+                    made++;
+                }
+            }
+            return made;
+        }
+
+        static bool NextToAir(byte[] b, int x, int y, int z)
+        {
+            return Air(b, x + 1, y, z) || Air(b, x - 1, y, z) || Air(b, x, y + 1, z) || Air(b, x, y - 1, z) || Air(b, x, y, z + 1) || Air(b, x, y, z - 1);
+        }
+
+        static bool Air(byte[] b, int x, int y, int z) { return MineGen.Inside(x, y, z) && b[MineGen.Index(x, y, z)] == MineGen.AIR; }
+
+        /// <summary>危ない所の鉱脈：その深さで一番いい鉱石の組（浅い所は鉄と銀、中ほどは金と青緑、深い所は赤い結晶とダイヤ）。</summary>
+        public static int RichOre(int y, uint r)
+        {
+            float depth = 1f - y / (float)MineGen.SY;
+            if (depth < 0.3f) return r < 128 ? MineGen.IRON : MineGen.SILVER;
+            if (depth < 0.6f) return r < 140 ? MineGen.GOLD : MineGen.TEAL;
+            return r < 150 ? MineGen.RED : MineGen.DIAMOND;
+        }
+
         public static void StairLights(byte[] b, int[] props, int[] count)
         {
             // 階段の空間に入ってしまった小物（つらら・石筍など）を消す

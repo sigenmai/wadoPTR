@@ -152,6 +152,7 @@ namespace BlockWorld
                 MineDeco.SupportFloors(blocks, centers);
                 MineGen.CarveEntry(blocks);
                 MineDeco.StairLights(blocks, props, propCount);
+                MineDeco.DangerVeins(blocks, centers);   // 危ない所のそばに高い鉱脈
                 phase = PH_MESH; step = 0; return;
             }
             if (phase == PH_MESH) { Rebuild(order[step++]); if (step >= order.Length) { phase = PH_PROPS; step = 0; } return; }

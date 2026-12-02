@@ -441,6 +441,7 @@ namespace BlockWorld
             MineDeco.SupportFloors(b, centers);
             CarveEntry(b);
             MineDeco.StairLights(b, props, count);
+            MineDeco.DangerVeins(b, centers);   // 危ない所のそばに高い鉱脈
         }
     }
 }
