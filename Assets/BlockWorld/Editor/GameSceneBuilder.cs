@@ -150,6 +150,15 @@ namespace BlockWorld.EditorTools
             miner.chips = Burst(game.transform, "DigChips", new Color(0.55f, 0.5f, 0.45f, 1f), 0.035f, 0.07f, 2.4f, 1.6f, 0.7f, 200);
             miner.sparks = Burst(game.transform, "OreSparks", new Color(1f, 0.85f, 0.35f, 1f), 0.02f, 0.045f, 3.2f, 0.6f, 0.9f, 150);
             HeldTool(game.transform, miner);
+            // 金のコウモリ（まれに出て逃げる。叩けば金鉱石）
+            var batGo = new GameObject("GoldBat"); batGo.transform.SetParent(game.transform, false);
+            var bat = UdonSharpUndo.AddComponent<GoldBat>(batGo);
+            var batModel = WorkshopBuilder.Prop(batGo.transform, "gold_bat", "Model"); batModel.transform.localScale = Vector3.one * 0.6f;
+            var bl = new GameObject("Glow"); bl.transform.SetParent(batModel.transform, false);
+            var bli = bl.AddComponent<Light>(); bli.type = LightType.Point; bli.range = 4f; bli.intensity = 1.2f; bli.color = new Color(1f, 0.8f, 0.3f); bli.shadows = LightShadows.None;
+            bat.model = batModel.transform; bat.run = run; bat.world = world; bat.hud = hud;
+            bat.squeak = Audio(batGo.transform, "clink", false, 1f, 0.9f);
+            miner.bat = bat;
             var stepsGo = new GameObject("Footsteps"); stepsGo.transform.SetParent(game.transform, false);
             var steps = UdonSharpUndo.AddComponent<Footsteps>(stepsGo);
             steps.run = run; steps.world = world; steps.source = Audio(stepsGo.transform, null, false, 0f, 1f);
@@ -175,6 +184,7 @@ namespace BlockWorld.EditorTools
             // 道具（鉱山で置く物）・工房（道具棚・モジュール）・背中のバックパック
             var gadgets = WorkshopBuilder.BuildGadgets(game.transform, world, state, run, enemies, hud);
             run.gadgets = gadgets; miner.gadgets = gadgets;
+            bat.gadgets = gadgets; UdonSharpEditorUtility.CopyProxyToUdon(bat); EditorUtility.SetDirty(bat);
             gadgets.useSound = Audio(gadgets.transform, "pad_boing", false, 1f, 0.9f);
             gadgets.blastSound = Audio(gadgets.transform, "blast", false, 1f, 1f);
             foreach (var lc in chests) lc.openSound = Audio(lc.transform, "chest_open", false, 1f, 0.8f);

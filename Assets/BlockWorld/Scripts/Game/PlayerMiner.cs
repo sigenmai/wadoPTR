@@ -28,6 +28,7 @@ namespace BlockWorld
         public BackpackView bag;               // 開いている間は掘らない
         public AudioSource digSource;          // 掘っているブロックの所で鳴る
         public AudioClip digClip, breakClip, whooshClip, clankClip, oreCrackClip;
+        public GoldBat bat;                   // 金のコウモリ（叩けば金鉱石）
         public ParticleSystem chips, sparks;   // 叩くと飛ぶかけら・鉱石の火花（自分の手元だけ）
         public float jackpotChance = 0.04f;    // 鉱石を割ると、まれに大当たり（かたまりが 3 個多く出る）
         public float reach = 4.5f;
@@ -224,6 +225,7 @@ namespace BlockWorld
                 PlayWhoosh(origin + dir * 0.6f);
                 // 敵が先
                 int wt = swordOut ? state.weaponTier : 0;
+                if (bat != null && bat.TryHit(origin, dir, 3.2f)) return;
                 bool hitEnemy = enemies != null && enemies.TryHit(origin, dir, swordOut ? 3.2f : 2.8f, WeaponMath.Damage(wt), swordOut ? WeaponMath.HunterStagger(wt) : 0f);
                 if (!hitEnemy && found && !swordOut) Strike(tx, ty, tz, 1f);
                 else if (!hitEnemy && found && swordOut) Clank(world.BlockCenter(tx, ty, tz));
@@ -249,6 +251,7 @@ namespace BlockWorld
             float power = Mathf.Clamp(speed / 3.5f, 0.5f, 1.6f);   // 速いほど強い
             Vector3 nd = d.normalized;
             int wt = swordOut ? state.weaponTier : 0;
+            if (bat != null && bat.TryHit(from - nd * 0.15f, nd, d.magnitude + 0.5f)) { vrCooldown = 0.3f; Haptic(0.7f); return; }
             if (enemies != null && enemies.TryHit(from - nd * 0.15f, nd, d.magnitude + 0.45f, WeaponMath.Damage(wt), swordOut ? WeaponMath.HunterStagger(wt) : 0f))
             {
                 vrCooldown = 0.3f; Haptic(0.5f); return;

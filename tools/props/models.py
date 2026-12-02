@@ -2106,6 +2106,17 @@ def part_relic():
             P('ring', (-0.8, 2.4, 2), (0.8, 4, 3.5), GOLD), P('tag', (0.8, 3, 2.4), (3.2, 4.6, 2.6), solid('#d8c49a'))]
 
 
+def gold_bat():
+    """金のコウモリ（まれに出て逃げる。叩くと金鉱石をばらまく）：金の体・広げた羽・赤い目。"""
+    G = metal('#e0b040', rivets=False); D = metal('#a87a20', rivets=False)
+    return [P('body', (-2, -2, -2.5), (2, 2.5, 2.5), G), P('head', (-1.8, 2.5, -2.2), (1.8, 5, 1.2), G),
+            P('earL', (-1.8, 5, -1), (-0.8, 6.5, 0), D), P('earR', (0.8, 5, -1), (1.8, 6.5, 0), D),
+            P('eyeL', (-1.3, 3.5, -2.4), (-0.4, 4.3, -2.2), glow('#ff4a3a', '#ffffff'), outline=False),
+            P('eyeR', (0.4, 3.5, -2.4), (1.3, 4.3, -2.2), glow('#ff4a3a', '#ffffff'), outline=False),
+            P('wingL', (-10, 0, -0.5), (-2, 3, 0.5), D), P('wingL2', (-8, -2, -0.4), (-3, 0, 0.4), D),
+            P('wingR', (2, 0, -0.5), (10, 3, 0.5), D), P('wingR2', (3, -2, -0.4), (8, 0, 0.4), D)]
+
+
 def gadget_rack():
     """道具棚（工房の横）：3 段の板の棚。品物は別に並べる。"""
     parts = [P('sideL', (-24, 0, -6), (-22, 40, 6), OAK_V, ao={'bottom': 2}), P('sideR', (22, 0, -6), (24, 40, 6), OAK_V, ao={'bottom': 2}),
@@ -2128,6 +2139,7 @@ MODELS.update({
     'ore_nugget': ore_nugget, 'gadget_rack': gadget_rack,
     'folk_miner': lambda: folk('miner'), 'folk_woman': lambda: folk('woman'), 'folk_elder': lambda: folk('elder'),
     'folk_merchant': lambda: folk('merchant'), 'folk_kid': lambda: folk('kid'), 'folk_leg': folk_leg,
+    'gold_bat': gold_bat,
     'part_wood': part_wood, 'part_powder': part_powder, 'part_spring': part_spring, 'part_rope': part_rope, 'part_relic': part_relic,
 })
 
