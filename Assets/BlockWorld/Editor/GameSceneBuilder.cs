@@ -159,11 +159,7 @@ namespace BlockWorld.EditorTools
             bat.model = batModel.transform; bat.run = run; bat.world = world; bat.hud = hud;
             bat.squeak = Audio(batGo.transform, "clink", false, 1f, 0.9f);
             miner.bat = bat;
-            var stepsGo = new GameObject("Footsteps"); stepsGo.transform.SetParent(game.transform, false);
-            var steps = UdonSharpUndo.AddComponent<Footsteps>(stepsGo);
-            steps.run = run; steps.world = world; steps.source = Audio(stepsGo.transform, null, false, 0f, 1f);
-            steps.stone = Clip("step_stone"); steps.gravel = Clip("step_gravel"); steps.wood = Clip("step_wood"); steps.water = Clip("step_water");
-            UdonSharpEditorUtility.CopyProxyToUdon(steps); EditorUtility.SetDirty(steps);
+            // 足音は鳴らさない（オーナーの判断）
             run.caveLoop = Audio(hudRoot.transform, "cave_loop", true, 0f, 0.35f);
             if (train != null)
             {
