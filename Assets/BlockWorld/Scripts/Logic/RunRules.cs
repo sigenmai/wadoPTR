@@ -63,6 +63,7 @@ namespace BlockWorld
         }
 
         // ---- 出動ランク（★1〜★5）----
+        public const float CALL_QUOTA_MUL = 1.25f;   // 帰りのトロッコを途中で呼ぶと、ノルマがこの倍
         public const int RANKS = 6;   // ★6：鉱山全体が変わる（侵食・火山・迷宮）
         public static int RequiredBaseLevel(int rank)
         {

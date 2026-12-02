@@ -280,7 +280,7 @@ namespace BlockWorld
         // ---- 帰りのトロッコ ----
         void DrawReturn()
         {
-            int quota = train != null ? train.RunQuota() : 0, haul = train != null ? train.Haul() : 0;
+            int quota = run != null && run.InMine() ? run.Quota() : train != null ? train.RunQuota() : 0, haul = train != null ? train.Haul() : 0;
             bool done = run != null && run.QuotaDone();
             if (tQuota != null) tQuota.text = done ? Col("✓ " + haul + " / " + quota, true) : haul + " / " + quota;
             float f = quota > 0 ? Mathf.Clamp01(haul / (float)quota) : 1f;

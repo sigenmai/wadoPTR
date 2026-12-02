@@ -82,7 +82,7 @@ namespace BlockWorld.EditorTools
             }
             // つなぐ
             hud.timerPlate = nodes["Timer"]; hud.orbRoot = nodes["Orb"]; hud.ribbonRoot = nodes["Ribbon"]; hud.bannerRoot = nodes["Banner"];
-            hud.bannerIcon = nodes["BannerIcon"].GetComponent<MeshFilter>();
+            if (nodes.ContainsKey("BannerIcon")) hud.bannerIcon = nodes["BannerIcon"].GetComponent<MeshFilter>();
             hud.orbLiquid = nodes["OrbLiquid"].GetComponent<MeshRenderer>();
             hud.slotRoots = new[] { nodes["Slot0"].gameObject, nodes["Slot1"].gameObject, nodes["Slot2"].gameObject };
             hud.slotIcons = new[] { nodes["Slot0Icon"].GetComponent<MeshFilter>(), nodes["Slot1Icon"].GetComponent<MeshFilter>(), nodes["Slot2Icon"].GetComponent<MeshFilter>() };

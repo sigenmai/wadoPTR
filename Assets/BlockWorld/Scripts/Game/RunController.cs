@@ -107,6 +107,12 @@ namespace BlockWorld
             lastPhase = RunRules.PHASE_NORMAL;
             hp = SurvivalMath.MAX_HP; lastHurt = -100f;
             quota = train.RunQuota(); pendingPay = 0; quotaDone = false;
+            if (returnCart != null)
+            {
+                if (!cartHomeSet) { cartHome = returnCart.position; cartHomeRot = returnCart.rotation; cartHomeSet = true; }
+                returnCart.SetPositionAndRotation(cartHome, cartHomeRot);
+            }
+            cartCalled = false;
             VRCPlayerApi lp0 = Networking.LocalPlayer;
             MineGen.Seed(rngRock, train.seed ^ (lp0 != null ? lp0.playerId * 7919 : 1));
             state.BeginRun();
@@ -126,8 +132,32 @@ namespace BlockWorld
         // ノルマ（その回。着いたときに決まる）
         int quota, pendingPay;
         bool quotaDone;
+        // 帰りのトロッコを途中で呼ぶ（ノルマ前に笛：トロッコが呼んだ人の所へ来るが、ノルマが RunRules.CALL_QUOTA_MUL 倍）
+        bool cartCalled; Vector3 cartHome; Quaternion cartHomeRot; bool cartHomeSet;
+
+        /// <summary>笛（ノルマ前）：トロッコを自分の所へ呼ぶ。1 回の潜りに 1 回（だれかが呼んだらもう呼べない）。</summary>
+        public bool CallCart()
+        {
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (!inMine || cartCalled || returnCart == null || lp == null || gadgets == null) return false;
+            gadgets.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, "NetCallCart", lp.GetPosition());
+            return true;
+        }
+
+        /// <summary>だれかがトロッコを呼んだ（全員の手元で：トロッコが来て、ノルマが上がる）。</summary>
+        public void CartCalled(Vector3 at)
+        {
+            if (!inMine || cartCalled || returnCart == null) return;
+            cartCalled = true;
+            if (!cartHomeSet) { cartHome = returnCart.position; cartHomeRot = returnCart.rotation; cartHomeSet = true; }
+            returnCart.position = at;
+            quota = Mathf.CeilToInt(quota * RunRules.CALL_QUOTA_MUL);
+            hud.Alert("QUOTA " + quota); hud.Shake(0.4f);
+            if (enemies != null && Networking.LocalPlayer != null && Vector3.Distance(Networking.LocalPlayer.GetPosition(), at) < 2f) enemies.Noise(at, EnemyMath.NOISE_BLAST);   // トロッコの音でハンターが来る
+        }
         float caveBase = -1f;
 
+        public int Quota() { return quota; }
         public bool QuotaDone() { return quotaDone || (train != null && train.Haul() >= quota); }
 
         /// <summary>帰りのトロッコを Use：ノルマ前なら鉱石を積む、達成後なら帰る。</summary>

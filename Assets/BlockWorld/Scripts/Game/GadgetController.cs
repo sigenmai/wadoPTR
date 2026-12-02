@@ -213,7 +213,7 @@ namespace BlockWorld
             if (k == BackpackMath.ITEM_WHISTLE)
             {
                 if (run.HasRestriction(RunRules.R_NO_WHISTLE)) { hud.Deny(); return; }
-                if (!run.QuotaDone()) { run.ReturnToLobby(); return; }   // ノルマ前は帰れない（笛は使わない）
+                if (!run.QuotaDone()) { if (run.CallCart()) state.TakeItem(k); else hud.Deny(); return; }   // ノルマ前：トロッコを呼ぶ（ノルマが上がる）
                 if (state.TakeItem(k)) run.ReturnToLobby();
                 return;
             }
@@ -351,6 +351,9 @@ namespace BlockWorld
 
         [NetworkCallable(5)]
         public void NetSupport(Vector3 at) { Transform t = Next(supports, nSupport); if (t == null) return; t.position = at; t.rotation = Quaternion.identity; nSupport = Mathf.Min(nSupport + 1, supports.Length); Click(at); }
+
+        [NetworkCallable(2)]
+        public void NetCallCart(Vector3 at) { if (run != null) run.CartCalled(at); }
 
         /// <summary>火虫が松明を食べた（全員の手元で消す）。</summary>
         [NetworkCallable(10)]
