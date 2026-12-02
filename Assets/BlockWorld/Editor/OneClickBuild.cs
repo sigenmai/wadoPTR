@@ -19,7 +19,7 @@ namespace BlockWorld.EditorTools
         const string STEP = "BlockWorld.OneClick.Step";     // SessionState：Unity の読み直しをまたいで続きを覚える
         const string ASKED = "BlockWorld.OneClick.Asked.";   // EditorPrefs：このプロジェクトで最初の確認をしたか
         const string SCENE = "Assets/Scenes/BlockWorld_Game.unity";
-        static int waitFrames, notReadyTries;
+        static int waitFrames, notReadyTries, compileRounds;
 
         static double waitStart;
 
@@ -112,27 +112,61 @@ namespace BlockWorld.EditorTools
                 notReadyTries = 0;
             }
             if (SessionState.GetInt(STEP, 0) > 0) { Schedule(); return; }   // 途中だった：続きから
+            // Assets に入れたら、聞かずに自動で作る（このプロジェクトで 1 回だけ。シーンがもうあれば作らない）
             string key = ASKED + Application.dataPath;
             if (EditorPrefs.GetBool(key, false) || File.Exists(SCENE)) return;
             EditorPrefs.SetBool(key, true);
-            if (EditorUtility.DisplayDialog("BlockWorld（鉱山ワールド）",
-                "鉱山ワールドのシーンを今すぐ全部作りますか？\n\n"
-                + "・UdonSharp のコンパイル、拠点・鉱山・敵・道具の配置、光の焼き込みまで自動でします（5〜15 分）\n"
-                + "・終わったら VRChat SDK の Build & Test で入れます\n\n"
-                + "あとでやるときは、上のメニュー「BlockWorld/★ ワンボタンで全部作る」。", "作る", "あとで"))
-                Run();
+            Log("BlockWorld を見つけたので、自動でシーンを作ります");
+            SessionState.SetInt(STEP, 1);
+            Schedule();
         }
 
         [MenuItem("BlockWorld/★ ワンボタンで全部作る", false, 0)]
         public static void Run()
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            compileRounds = 0;
+            Log("メニューから作り始めました");
             SessionState.SetInt(STEP, 1);
             Schedule();
         }
 
+        // ---- 記録（プロジェクトのフォルダの BlockWorld_build_log.txt。止まったらこれを送ってもらう）----
+        static string LogPath() { return Path.Combine(ProjectRoot(), "BlockWorld_build_log.txt"); }
+
+        public static void Log(string line)
+        {
+            try { File.AppendAllText(LogPath(), System.DateTime.Now.ToString("HH:mm:ss") + "  " + line + "\n"); } catch (System.Exception) { }
+            Debug.Log("[BlockWorld] " + line);
+        }
+
+        static bool listening;
+        static void Listen(bool on)
+        {
+            if (on == listening) return;
+            listening = on;
+            if (on) Application.logMessageReceived += OnLog; else Application.logMessageReceived -= OnLog;
+        }
+
+        static void OnLog(string msg, string stack, LogType type)
+        {
+            if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
+            if (msg.StartsWith("[BlockWorld]")) return;
+            try { File.AppendAllText(LogPath(), "    [" + type + "] " + msg + "\n" + (type == LogType.Exception ? stack + "\n" : "")); } catch (System.Exception) { }
+        }
+
+        static void Fail(string why)
+        {
+            SessionState.SetInt(STEP, 0);
+            EditorUtility.ClearProgressBar();
+            Log("止まりました：" + why);
+            Listen(false);
+            EditorUtility.DisplayDialog("BlockWorld", why + "\n\n何が起きたかを次のファイルに書きました。このファイルを Claude に送ってください：\n" + LogPath(), "OK");
+        }
+
         static void Schedule()
         {
+            Listen(true);
             waitFrames = 30;
             notReadyTries = 0;
             waitStart = EditorApplication.timeSinceStartup;
@@ -154,6 +188,7 @@ namespace BlockWorld.EditorTools
                 if (waited < (onDisk ? 600.0 : 20.0)) { waitFrames = 30; return; }
                 EditorApplication.update -= Tick;
                 SessionState.SetInt(STEP, 0);
+                Log("ファイルがそろわない：" + MissingOnDisk().Replace("\n", " "));
                 ReportMissing();
                 return;
             }
@@ -162,10 +197,9 @@ namespace BlockWorld.EditorTools
             try { Step(); }
             catch (System.Exception e)
             {
-                SessionState.SetInt(STEP, 0);
-                EditorUtility.ClearProgressBar();
                 Debug.LogException(e);
-                EditorUtility.DisplayDialog("BlockWorld", "途中で止まりました：\n" + e.Message + "\n\nConsole の赤い行を Claude に送ってください。", "OK");
+                try { File.AppendAllText(LogPath(), e.ToString() + "\n"); } catch (System.Exception) { }
+                Fail("途中で止まりました：" + e.Message);
             }
         }
 
@@ -174,6 +208,7 @@ namespace BlockWorld.EditorTools
             int step = SessionState.GetInt(STEP, 0);
             if (step == 1)
             {
+                Log("1/4 TextMeshPro の準備");
                 EditorUtility.DisplayProgressBar("BlockWorld", "1/4 TextMeshPro の準備", 0.05f);
                 SessionState.SetInt(STEP, 2);
                 if (Resources.Load<TMPro.TMP_Settings>("TMP Settings") == null)
@@ -187,6 +222,7 @@ namespace BlockWorld.EditorTools
             }
             if (step == 2)
             {
+                Log("2/4 UdonSharp のプログラムを作ってコンパイル");
                 EditorUtility.DisplayProgressBar("BlockWorld", "2/4 UdonSharp のコンパイル", 0.2f);
                 PerfTestBuilder.Quiet = true;
                 bool ready = PerfTestBuilder.EnsurePrograms();
@@ -194,7 +230,8 @@ namespace BlockWorld.EditorTools
                 EditorUtility.ClearProgressBar();
                 if (!ready)
                 {
-                    if (PerfTestBuilder.LastError.Length > 0) { SessionState.SetInt(STEP, 0); EditorUtility.DisplayDialog("BlockWorld", PerfTestBuilder.LastError, "OK"); return; }
+                    if (PerfTestBuilder.LastError.Length > 0) { string err = PerfTestBuilder.LastError; PerfTestBuilder.LastError = ""; Fail(err); return; }
+                    if (++compileRounds > 6) { Fail("UdonSharp のコンパイルが終わりません"); return; }
                     Schedule();   // プログラムアセットを作ってコンパイル中：落ち着いたらもう一度
                     return;
                 }
@@ -203,11 +240,13 @@ namespace BlockWorld.EditorTools
             }
             if (step == 3)
             {
+                Log("3/4 シーンを作る（拠点・鉱山・敵・道具・酒場）");
                 EditorUtility.DisplayProgressBar("BlockWorld", "3/4 拠点・鉱山・敵・道具を作っています（1〜3 分）", 0.4f);
                 PerfTestBuilder.Quiet = true;
                 try { GameSceneBuilder.Build(); }
                 finally { PerfTestBuilder.Quiet = false; EditorUtility.ClearProgressBar(); }
-                if (!File.Exists(SCENE)) { SessionState.SetInt(STEP, 0); EditorUtility.DisplayDialog("BlockWorld", "シーンを作れませんでした。Console の赤い行を Claude に送ってください。", "OK"); return; }
+                if (!File.Exists(SCENE)) { Fail("シーンを作れませんでした"); return; }
+                Log("シーンを保存しました：" + SCENE);
                 AddToBuildSettings();
                 SessionState.SetInt(STEP, 4);
                 step = 4;
@@ -215,6 +254,7 @@ namespace BlockWorld.EditorTools
             if (step == 4)
             {
                 SessionState.SetInt(STEP, 0);
+                Log("4/4 光を焼く（数分）");
                 Lightmapping.bakeCompleted -= Baked;
                 Lightmapping.bakeCompleted += Baked;
                 if (!Lightmapping.BakeAsync()) Baked();
@@ -222,10 +262,45 @@ namespace BlockWorld.EditorTools
             }
         }
 
+        // ---- 1 つずつ進めるメニュー（ワンボタンが止まるときに）----
+        [MenuItem("BlockWorld/手で進める/1 UdonSharp を準備してコンパイル", false, 20)]
+        public static void ManualPrograms()
+        {
+            Listen(true);
+            Log("手で 1：UdonSharp");
+            PerfTestBuilder.LastError = "";
+            bool ok = PerfTestBuilder.EnsurePrograms();
+            Log(ok ? "UdonSharp の準備ができました（次は 2）" : "UdonSharp：コンパイル中かエラー。右下の読み込みが止まってからもう一度 1（赤い行があれば記録に書きました）");
+            EditorUtility.DisplayDialog("BlockWorld", ok ? "UdonSharp の準備ができました。次は「2 シーンを作る」。" : "コンパイル中か、エラーがあります。右下の読み込みが止まってからもう一度「1」。\n記録：" + LogPath(), "OK");
+        }
+
+        [MenuItem("BlockWorld/手で進める/2 シーンを作る", false, 21)]
+        public static void ManualScene()
+        {
+            Listen(true);
+            Log("手で 2：シーンを作る");
+            try { GameSceneBuilder.Build(); AddToBuildSettings(); Log(File.Exists(SCENE) ? "シーンができました（次は 3）" : "シーンができませんでした"); }
+            catch (System.Exception e) { Debug.LogException(e); try { File.AppendAllText(LogPath(), e.ToString() + "\n"); } catch (System.Exception) { } Fail("シーンを作る途中で止まりました：" + e.Message); return; }
+            EditorUtility.DisplayDialog("BlockWorld", File.Exists(SCENE) ? "シーンができました。次は「3 光を焼く」。" : "シーンができませんでした。記録：" + LogPath(), "OK");
+        }
+
+        [MenuItem("BlockWorld/手で進める/3 光を焼く", false, 22)]
+        public static void ManualBake()
+        {
+            Log("手で 3：光を焼く");
+            Lightmapping.bakeCompleted -= Baked; Lightmapping.bakeCompleted += Baked;
+            if (!Lightmapping.BakeAsync()) Baked();
+        }
+
+        [MenuItem("BlockWorld/手で進める/記録のファイルを開く", false, 40)]
+        public static void OpenLog() { if (File.Exists(LogPath())) EditorUtility.RevealInFinder(LogPath()); else EditorUtility.DisplayDialog("BlockWorld", "まだ記録がありません。", "OK"); }
+
         static void Baked()
         {
             Lightmapping.bakeCompleted -= Baked;
             EditorSceneManager.SaveOpenScenes();
+            Log("できました");
+            Listen(false);
             EditorUtility.DisplayDialog("BlockWorld（鉱山ワールド）",
                 "できました！\n\n"
                 + "VRChat SDK のウィンドウ（VRChat SDK > Show Control Panel）の Builder で「Build & Test」を押すと入れます。\n"

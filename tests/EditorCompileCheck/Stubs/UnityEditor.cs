@@ -38,6 +38,7 @@ namespace UnityEditor
     public sealed class EditorUtility
     {
         public static void SetDirty(Object target) { }
+        public static void RevealInFinder(string path) { }
         public static void DisplayProgressBar(string title, string info, float progress) { }
         public static void ClearProgressBar() { }
         public static bool DisplayDialog(string title, string message, string ok) => true;

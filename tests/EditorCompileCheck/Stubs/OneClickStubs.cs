@@ -40,9 +40,14 @@ namespace UnityEditor.SceneManagement
 
 namespace UnityEngine
 {
+    public enum LogType { Error = 0, Assert = 1, Warning = 2, Log = 3, Exception = 4 }
+
     public static class Application
     {
         public static bool isBatchMode => false;
         public static string dataPath => "";
+        public delegate void LogCallback(string condition, string stackTrace, LogType type);
+        public static event LogCallback logMessageReceived;
+        static void Touch() { logMessageReceived?.Invoke("", "", LogType.Log); }
     }
 }
