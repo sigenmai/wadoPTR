@@ -34,6 +34,18 @@ def add(tar, name, data):
     tar.addfile(ti, io.BytesIO(data))
 
 
+_TAIL = '  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n'
+# EditorTools/BWAssetFix.cs と同じ中身（どちらかを変えたら両方）
+IMPORTERS = {
+    '.png': ('TextureImporter:\n  internalIDToNameTable: []\n  serializedVersion: 12\n  mipmaps:\n    enableMipMap: 0\n    sRGBTexture: 1\n'
+             '  textureSettings:\n    serializedVersion: 2\n    filterMode: 0\n    aniso: 1\n    wrapU: 1\n    wrapV: 1\n    wrapW: 1\n'
+             '  alphaUsage: 1\n  alphaIsTransparency: 1\n  textureType: 0\n  textureShape: 1\n' + _TAIL),
+    '.wav': 'AudioImporter:\n  serializedVersion: 6\n  defaultSettings:\n    loadType: 0\n    sampleRateSetting: 0\n    compressionFormat: 1\n    quality: 1\n  forceToMono: 0\n  loadInBackground: 0\n  preloadAudioData: 1\n' + _TAIL,
+    '.ttf': 'TrueTypeFontImporter:\n  serializedVersion: 4\n  fontSize: 16\n  forceTextureCase: -2\n  characterSpacing: 0\n  characterPadding: 1\n  includeFontData: 1\n  fontNames: []\n  fallbackFontReferences: []\n  customCharacters: \n  fontRenderingMode: 0\n  ascentCalculationMode: 1\n  useLegacyBoundsCalculation: 0\n  shouldRoundAdvanceValue: 1\n' + _TAIL,
+    '.shader': 'ShaderImporter:\n  defaultTextures: []\n  nonModifiableTextures: []\n' + _TAIL,
+}
+
+
 def meta_text(p, isdir):
     g = guid(p)
     if isdir:
@@ -43,8 +55,8 @@ def meta_text(p, isdir):
     if ext == '.cs':
         imp = ('MonoImporter:\n  externalObjects: {}\n  serializedVersion: 2\n  defaultReferences: []\n  executionOrder: 0\n'
                '  icon: {instanceID: 0}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n')
-    elif ext in ('.png', '.wav', '.ttf', '.shader'):
-        imp = ''   # Unity が種類ごとの既定で作る（テクスチャの設定は BlockWorld のエディタの道具が直す）
+    elif ext in IMPORTERS:
+        imp = IMPORTERS[ext]   # 種類ごとの読み込み方を必ず書く（書かないと Unity が絵を「ただのファイル」として読むことがある＝全部白くなる）
     else:
         imp = 'DefaultImporter:\n  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n'
         if ext in ('.json', '.txt'):

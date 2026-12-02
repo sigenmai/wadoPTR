@@ -28,8 +28,10 @@ namespace UnityEditor
         public static string CreateFolder(string parentFolder, string newFolderName) => "";
         public static void SaveAssets() { }
         public static void Refresh() { }
+        public static Type GetMainAssetTypeAtPath(string assetPath) => null;
         public static void Refresh(ImportAssetOptions options) { }
         public static void ImportAsset(string path) { }
+        public static void ImportAsset(string path, ImportAssetOptions options) { }
         public static void ImportPackage(string packagePath, bool interactive) { }
         public static string[] FindAssets(string filter) => new string[0];
         public static string[] FindAssets(string filter, string[] searchInFolders) => new string[0];

@@ -51,6 +51,8 @@ namespace BlockWorld.EditorTools
         static bool FilesReady()
         {
             if (MissingOnDisk().Length > 0) return false;
+            if (AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/BlockWorld/Textures/atlas.png") == null && File.Exists(Path.Combine(ProjectRoot(), "Assets/BlockWorld/Textures/atlas.png")))
+                BWAssetFix.Fix();   // 絵が「ただのファイル」として読まれている（.meta に読み込み方が無い）：直してから
             return AssetDatabase.IsValidFolder("Assets/BlockWorld/Scripts")
                 && AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/BlockWorld/Lobby/lobby_unity.json") != null
                 && AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/BlockWorld/Textures/atlas.png") != null
@@ -279,6 +281,8 @@ namespace BlockWorld.EditorTools
         {
             Listen(true);
             Log("手で 1：UdonSharp");
+            int fixedFiles = BWAssetFix.Fix();
+            if (fixedFiles > 0) Log("読み込み方の無かったファイルを " + fixedFiles + " 個直しました（絵が白い原因）");
             if (!BWFont.EnsureTmp()) Log("TextMeshPro の必須ファイルを入れています（読み込みが止まってから次へ）");
             PerfTestBuilder.LastError = "";
             bool ok = PerfTestBuilder.EnsurePrograms();
@@ -291,6 +295,8 @@ namespace BlockWorld.EditorTools
         {
             Listen(true);
             Log("手で 2：シーンを作る");
+            int fixedFiles = BWAssetFix.Fix();
+            if (fixedFiles > 0) Log("読み込み方の無かったファイルを " + fixedFiles + " 個直しました（絵が白い原因）");
             if (!BWFont.EnsureTmp())
             {
                 Log("TextMeshPro の必須ファイルを入れました。読み込みが止まってからもう一度 2");
