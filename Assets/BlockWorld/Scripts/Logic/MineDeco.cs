@@ -105,7 +105,7 @@ namespace BlockWorld
             switch (st)
             {
                 case ST_EMPIRE: return 17; case ST_TEMPLE: return 16; case ST_SPIDER_NEST: return 14; case ST_CATHEDRAL: return 13; case ST_SUNKEN: return 15;
-                case ST_FORGE: return 8; case ST_LAVAFALL: return 10; case ST_BONES: return 12; case ST_CATACOMB: return 10; case ST_FORTRESS: return 12; case ST_CANYON: return 13;
+                case ST_FORGE: return 8; case ST_LAVAFALL: return 10; case ST_BONES: return 12; case ST_CATACOMB: return 12; case ST_FORTRESS: return 12; case ST_CANYON: return 14;
                 case ST_SHAFT: return 9; case ST_OLD_CART: return 5; case ST_NUSHI_DEN: return 8;
             }
             return IsMedium(st) ? 5 : 3;
@@ -114,11 +114,14 @@ namespace BlockWorld
         {
             switch (st)
             {
-                case ST_EMPIRE: return 20; case ST_TEMPLE: return 13; case ST_SPIDER_NEST: return 20; case ST_CATHEDRAL: return 24; case ST_SUNKEN: return 12;
-                case ST_FORGE: return 8; case ST_LAVAFALL: return 16; case ST_BONES: return 11; case ST_CATACOMB: return 5; case ST_FORTRESS: return 12; case ST_CANYON: return 24;
+                case ST_EMPIRE: return 25; case ST_TEMPLE: return 13; case ST_SPIDER_NEST: return 20; case ST_CATHEDRAL: return 24; case ST_SUNKEN: return 12;
+                case ST_FORGE: return 8; case ST_LAVAFALL: return 16; case ST_BONES: return 11; case ST_CATACOMB: return 14; case ST_FORTRESS: return 12; case ST_CANYON: return 24;
             }
             return 6;
         }
+
+        /// <summary>床より下へ掘り下げる深さ（大坑・墓地の谷）。</summary>
+        public static int Below(int st) { return st == ST_CANYON ? 16 : st == ST_CATACOMB ? 10 : 1; }
 
         /// <summary>出る層の範囲（深さの最小・最大の層番号 0..3）。</summary>
         public static int MinLayer(int st)
@@ -631,8 +634,8 @@ namespace BlockWorld
                 int dx = cx - centers[i * 4 + 1], dz = cz - centers[i * 4 + 3], oy = centers[i * 4 + 2];
                 int rr = Radius(st) + Radius(o) + 1;
                 if (Mathf.Abs(dx) >= rr || Mathf.Abs(dz) >= rr) continue;
-                int lo0 = fy - (st == ST_CANYON ? 15 : 1), hi0 = fy + Height(st);
-                int lo1 = oy - (o == ST_CANYON ? 15 : 1), hi1 = oy + Height(o);
+                int lo0 = fy - Below(st), hi0 = fy + Height(st);
+                int lo1 = oy - Below(o), hi1 = oy + Height(o);
                 if (lo0 <= hi1 && lo1 <= hi0) return true;
             }
             return false;
@@ -868,6 +871,35 @@ namespace BlockWorld
                     AddProp(props, count, MODEL_BRAZIER, cx + 0.5f + 3 * k, fy, cz - 12.5f, 0); AddProp(props, count, MODEL_BRAZIER, cx + 0.5f + 3 * k, fy, cz + 13.5f, 0);
                     AddProp(props, count, MODEL_BRAZIER, cx - 12.5f, fy, cz + 0.5f + 3 * k, 0); AddProp(props, count, MODEL_BRAZIER, cx + 13.5f, fy, cz + 0.5f + 3 * k, 0);
                 }
+                // 都の上の空（高い天井）と、四隅の塔・塔をつなぐアーチの橋（参考：街の上を渡る橋と、灯りのともった窓）
+                Air(b, cx - 16, fy + 13, cz - 16, cx + 16, fy + 19, cz + 16);
+                Dome(b, cx, fy + 19, cz, 12, 12, 7f);
+                for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    int tx = cx + sx * 14, tz = cz + sz * 14;
+                    FillBox(b, tx - 1, fy, tz - 1, tx + 1, fy + 18, tz + 1, MineGen.DARK_BRICK);
+                    for (int y = fy + 4; y <= fy + 16; y += 6) FillBox(b, tx - 1, y, tz - 1, tx + 1, y, tz + 1, MineGen.POLISHED);   // 帯
+                    FillBox(b, tx - 2, fy + 18, tz - 2, tx + 2, fy + 18, tz + 2, MineGen.DARK_BRICK);                                   // 屋根の縁
+                    for (int y = fy + 3; y <= fy + 15; y += 4)                                                                         // 窓の灯り（街の側）
+                        AddProp(props, count, MODEL_WALL_LANTERN, tx + 0.5f - sx * 1.6f, y, tz + 0.5f, sx > 0 ? 3 : 1);
+                }
+                for (int side = -1; side <= 1; side += 2)
+                    for (int k = -13; k <= 13; k++)
+                    {
+                        // 橋の下のアーチ：塔に近いほど厚い
+                        float u = k / 13f; int depth = Mathf.RoundToInt(4f * u * u);
+                        int bz = cz + side * 14, bx = cx + side * 14;
+                        FillBox(b, cx + k, fy + 11 - depth, bz, cx + k, fy + 11, bz, MineGen.DARK_BRICK);
+                        FillBox(b, bx, fy + 11 - depth, cz + k, bx, fy + 11, cz + k, MineGen.DARK_BRICK);
+                        Set(b, cx + k, fy + 12, bz, (k & 3) == 0 ? MineGen.POLISHED : MineGen.AIR);                                    // 欄干
+                        Set(b, bx, fy + 12, cz + k, (k & 3) == 0 ? MineGen.POLISHED : MineGen.AIR);
+                    }
+                for (int k = -10; k <= 10; k += 5)
+                {
+                    AddProp(props, count, MODEL_WALL_LANTERN, cx + k + 0.5f, fy + 12, cz - 13.5f, 0);
+                    AddProp(props, count, MODEL_WALL_LANTERN, cx + k + 0.5f, fy + 12, cz + 14.5f, 2);
+                }
+                for (int k = 0; k < 8; k++) AddProp(props, count, MODEL_STALACTITE, cx - 12.5f + MineGen.Range(rng, 26), fy + 19, cz - 12.5f + MineGen.Range(rng, 26), k);
                 Tunnel(b, cx + 17, fy, cz, 0, 14); Tunnel(b, cx - 17, fy, cz, 1, 14); Tunnel(b, cx, fy, cz + 17, 2, 14); Tunnel(b, cx, fy, cz - 17, 3, 14);
                 return true;
             }
@@ -1031,24 +1063,54 @@ namespace BlockWorld
             }
             if (st == ST_CATACOMB)
             {
-                FillBox(b, cx - 9, fy - 1, cz - 9, cx + 9, fy + 3, cz + 9, MineGen.BRICK);
-                for (int i = -6; i <= 6; i += 6)
+                // 地下墓地の谷（参考：暗い苔むしたレンガの廃墟が両側にそびえ、崩れた橋と階段、青緑に光る粒、下は暗い水）
+                const int W = 6, L = 11, DN = 9, UP = 12;
+                for (int y = fy - DN; y <= fy + UP; y++) for (int z = cz - L; z <= cz + L; z++) for (int x = cx - W - 1; x <= cx + W + 1; x++)
                 {
-                    Air(b, cx - 9, fy, cz + i, cx + 9, fy + 2, cz + i + 1);
-                    Air(b, cx + i, fy, cz - 9, cx + i + 1, fy + 2, cz + 9);
+                    float wob = (PropMath.Hash01(cx, x / 2, y / 2, z / 3, 21) - 0.5f) * 2.5f;
+                    if (Mathf.Abs(x - cx) <= W + wob) Set(b, x, y, z, MineGen.AIR);
                 }
-                int chestRoom = MineGen.Range(rng, 4), ri = 0;
-                for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2)
+                // 両側の壁を廃墟の建物に（暗いレンガ。ところどころ苔と、青緑に光る粒）
+                for (int y = fy - DN; y <= fy + UP + 1; y++) for (int z = cz - L - 1; z <= cz + L + 1; z++) for (int x = cx - W - 4; x <= cx + W + 4; x++)
                 {
-                    int rx = cx + sx * 6, rz = cz + sz * 6;
-                    Air(b, rx - 2, fy, rz - 2, rx + 3, fy + 2, rz + 3);
-                    AddProp(props, count, MODEL_COFFIN, rx - 1f, fy, rz + 1f, 0); AddProp(props, count, MODEL_COFFIN, rx + 2f, fy, rz + 1f, 0);
-                    if (ri == chestRoom) AddProp(props, count, MODEL_LOOT_CHEST, rx + 0.5f, fy, rz - 1f, 2);
-                    ri++;
+                    if (!MineGen.Inside(x, y, z) || MineGen.IsBorder(x, y, z) || b[MineGen.Index(x, y, z)] == MineGen.AIR) continue;
+                    if (!NextToAir(b, x, y, z) && !NextToAir(b, x + 1, y, z) && !NextToAir(b, x - 1, y, z)) continue;
+                    float r = PropMath.Hash01(cz, x, y, z, 33);
+                    b[MineGen.Index(x, y, z)] = r < 0.12f ? MineGen.MOSS : r < 0.18f ? MineGen.TEAL : r < 0.24f ? MineGen.BRICK : MineGen.DARK_BRICK;
                 }
-                for (int k = 0; k < 12; k++) Set(b, cx - 8 + MineGen.Range(rng, 17), fy - 1, cz - 8 + MineGen.Range(rng, 17), MineGen.MOSS);
-                AddProp(props, count, MODEL_WALL_LANTERN, cx + 0.5f, fy, cz + 1.6f, 0);
-                Tunnel(b, cx + 10, fy, cz, 0, 10); Tunnel(b, cx - 10, fy, cz, 1, 10); Tunnel(b, cx, fy, cz + 10, 2, 10); Tunnel(b, cx, fy, cz - 10, 3, 10);
+                // 窓の穴（建物の壁に 2×3 の暗い窓、奥に灯り）
+                for (int z = cz - L + 3; z <= cz + L - 3; z += 5)
+                    for (int y = fy + 2; y <= fy + UP - 3; y += 5)
+                        for (int sx = -1; sx <= 1; sx += 2)
+                        {
+                            int wx = cx + sx * (W + 1);
+                            Air(b, Mathf.Min(wx, wx + sx), y, z, Mathf.Max(wx, wx + sx), y + 2, z + 1);
+                            if (((y + z) & 1) == 0) AddProp(props, count, MODEL_WALL_LANTERN, wx + sx * 0.6f + 0.5f, y, z + 0.5f, sx > 0 ? 1 : 3);
+                        }
+                FillBox(b, cx - W, fy - DN - 1, cz - L, cx + W, fy - DN - 1, cz + L, MineGen.WATER);  // 底の暗い水
+                // 崩れた橋（真ん中で切れている）と、壁ぞいに下りる階段
+                FillBox(b, cx - W - 1, fy - 1, cz - 1, cx - 2, fy - 1, cz + 1, MineGen.DARK_BRICK);
+                FillBox(b, cx + 2, fy - 1, cz - 1, cx + W + 1, fy - 1, cz + 1, MineGen.DARK_BRICK);
+                FillBox(b, cx - W - 1, fy - 2, cz - 1, cx - 3, fy - 2, cz + 1, MineGen.DARK_BRICK);   // 橋の下のアーチの厚み
+                FillBox(b, cx + 3, fy - 2, cz - 1, cx + W + 1, fy - 2, cz + 1, MineGen.DARK_BRICK);
+                Set(b, cx - 1, fy - 1, cz, MineGen.MOSS); Set(b, cx + 1, fy - 1, cz + 1, MineGen.MOSS);   // 落ちかけの欠片
+                for (int k = 0; k <= DN; k++)                                                          // 階段（片側の壁ぞい、橋から底へ）
+                {
+                    int sz = cz + 2 + k, sy = fy - 1 - k;
+                    if (sz > cz + L) break;
+                    FillBox(b, cx - W, sy, sz, cx - W + 2, sy, sz, MineGen.DARK_BRICK);
+                    Air(b, cx - W, sy + 1, sz, cx - W + 2, sy + 3, sz);
+                }
+                // 上の段の通路（片側の壁から張り出す）
+                FillBox(b, cx + W - 1, fy + 6, cz - L, cx + W, fy + 6, cz + L, MineGen.DARK_BRICK);
+                // 宝と光
+                AddProp(props, count, MODEL_LOOT_CHEST, cx + W - 0.5f, fy + 7, cz + 0.5f, 1);
+                AddProp(props, count, MODEL_LOOT_CHEST, cx - W + 1.5f, fy - DN, cz + L - 1.5f, 2);
+                AddProp(props, count, MODEL_COFFIN, cx + 3.5f, fy, cz + 0.5f, 1); AddProp(props, count, MODEL_COFFIN, cx - 4.5f, fy, cz - 0.5f, 3);
+                for (int k = 0; k < 10; k++) AddProp(props, count, MODEL_CRYSTAL_TEAL, cx - W + 1.5f + MineGen.Range(rng, 2 * W - 2), fy - DN, cz - L + 1.5f + MineGen.Range(rng, 2 * L - 2), k);
+                for (int k = 0; k < 6; k++) AddProp(props, count, MODEL_GLOW_MOSS, cx - W + 1.5f + MineGen.Range(rng, 2 * W - 2), fy, cz + (k % 2 == 0 ? -1.5f : 1.5f), k);
+                for (int k = 0; k < 5; k++) AddProp(props, count, MODEL_STALACTITE, cx - 3.5f + MineGen.Range(rng, 8), fy + UP, cz - L + 2.5f + MineGen.Range(rng, 2 * L - 4), k);
+                Tunnel(b, cx - W - 2, fy, cz, 1, 10); Tunnel(b, cx + W + 2, fy, cz, 0, 10); Tunnel(b, cx, fy, cz - L - 1, 3, 10); Tunnel(b, cx, fy, cz + L + 1, 2, 10);
                 return true;
             }
             if (st == ST_FORTRESS)
@@ -1086,18 +1148,64 @@ namespace BlockWorld
             }
             if (st == ST_CANYON)
             {
-                Air(b, cx - 12, fy - 14, cz - 2, cx + 12, fy + 7, cz + 2);
-                for (int x = cx - 12; x <= cx + 12; x += 4) MineGen.CarveSphere(b, x + 0.5f, fy - 4, cz + 0.5f, 3.4f);   // 壁のでこぼこ
-                FillBox(b, cx - 12, fy - 15, cz - 2, cx + 12, fy - 15, cz + 2, layer >= 2 ? MineGen.LAVA : MineGen.WATER);
-                FillBox(b, cx, fy - 1, cz - 3, cx + 1, fy - 1, cz + 3, MineGen.PLANKS);              // 吊り橋
-                // 橋のたもと：杭が岩に埋まらないよう 4 マス幅に広げる（杭は橋の両わき、縄は橋の側へ）
-                Air(b, cx - 1, fy, cz - 6, cx + 2, fy + 2, cz - 3); Air(b, cx - 1, fy, cz + 3, cx + 2, fy + 2, cz + 6);
-                FillBox(b, cx - 1, fy - 1, cz - 6, cx + 2, fy - 1, cz - 4, MineGen.PLANKS); FillBox(b, cx - 1, fy - 1, cz + 4, cx + 2, fy - 1, cz + 6, MineGen.PLANKS);
-                AddProp(props, count, MODEL_ROPE_POST, cx - 0.5f, fy, cz - 3.5f, 2); AddProp(props, count, MODEL_ROPE_POST, cx + 2.5f, fy, cz - 3.5f, 2);
-                AddProp(props, count, MODEL_ROPE_POST, cx - 0.5f, fy, cz + 4.5f, 0); AddProp(props, count, MODEL_ROPE_POST, cx + 2.5f, fy, cz + 4.5f, 0);
-                for (int k = 0; k < 4; k++) AddProp(props, count, layer >= 2 ? MODEL_CRYSTAL_RED : MODEL_GLOW_MOSS, cx - 10.5f + k * 7, fy - 14, cz + 0.5f, k);   // 底の光（深さが分かる）
-                Tunnel(b, cx, fy, cz - 7, 3, 12); Tunnel(b, cx, fy, cz + 7, 2, 12);
-                Tunnel(b, cx - 12, fy - 13, cz, 1, 10);                                              // 底から別の洞窟へ（落ちても出られる）
+                // 大坑の足場（参考：深い竪穴の上で、レールの木の橋が十字に交わる。下の段にも橋、吊られた足場、柱の脚）
+                const int R = 13, D = 15;
+                for (int y = fy - D; y <= fy + 7; y++)                                                // 段々に広がる竪穴（下ほど細い）
+                {
+                    float r = y < fy ? R - (fy - y) * 0.35f : R;
+                    for (int z = cz - R; z <= cz + R; z++) for (int x = cx - R; x <= cx + R; x++)
+                    {
+                        float dx = x - cx, dz = z - cz;
+                        float d = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) * 0.6f + Mathf.Sqrt(dx * dx + dz * dz) * 0.4f;   // 角の丸い四角
+                        if (d <= r + PropMath.Hash01(cx, x, y / 3, z, 5) * 1.5f) Set(b, x, y, z, MineGen.AIR);
+                    }
+                }
+                Dome(b, cx, fy + 7, cz, 6, 6, 6f);
+                FillBox(b, cx - 8, fy - D - 1, cz - 8, cx + 8, fy - D - 1, cz + 8, layer >= 2 ? MineGen.LAVA : MineGen.WATER);   // 底
+                for (int k = 0; k < 30; k++) Set(b, cx - 8 + MineGen.Range(rng, 17), fy - D, cz - 8 + MineGen.Range(rng, 17), MineGen.GRAVEL);   // がれき
+                // 上の段：十字の橋（幅 3、両はしに手すりの代わりの縁）
+                FillBox(b, cx - R, fy - 1, cz - 1, cx + R, fy - 1, cz + 1, MineGen.PLANKS);
+                FillBox(b, cx - 1, fy - 1, cz - R, cx + 1, fy - 1, cz + R, MineGen.PLANKS);
+                // 下の段：斜めにずらした 2 本の橋（7 下）
+                FillBox(b, cx - R + 2, fy - 8, cz + 5, cx + R - 2, fy - 8, cz + 6, MineGen.PLANKS);
+                FillBox(b, cx - 6, fy - 8, cz - R + 2, cx - 5, fy - 8, cz + R - 2, MineGen.PLANKS);
+                // 橋の脚（柱）：底から橋まで
+                for (int k = -R + 3; k <= R - 3; k += 5)
+                {
+                    for (int y = fy - D; y < fy - 1; y++)
+                    {
+                        if (y < fy - 8 || (k != -2 && k != 3)) { Set(b, cx + k, y, cz - 1, MineGen.PLANKS); Set(b, cx + k, y, cz + 1, MineGen.PLANKS); }
+                        Set(b, cx - 1, y, cz + k, MineGen.PLANKS); Set(b, cx + 1, y, cz + k, MineGen.PLANKS);
+                    }
+                    for (int y = fy - D; y < fy - 8; y++) { Set(b, cx + k, y, cz + 5, MineGen.PLANKS); Set(b, cx - 6, y, cz + k, MineGen.PLANKS); }
+                    Air(b, cx + k, fy - 1, cz - 1, cx + k, fy - 1, cz - 1); Set(b, cx + k, fy - 1, cz - 1, MineGen.PLANKS);
+                }
+                // レール・トロッコ・灯り
+                for (int k = -R + 1; k <= R - 1; k += 2)
+                {
+                    if (Mathf.Abs(k) > 1) { AddProp(props, count, MODEL_RAIL, cx + k + 0.5f, fy, cz + 0.5f, 1); AddProp(props, count, MODEL_RAIL, cx + 0.5f, fy, cz + k + 0.5f, 0); }
+                }
+                AddProp(props, count, MODEL_MINECART, cx - 6.5f, fy, cz + 0.5f, 1); AddProp(props, count, MODEL_MINECART, cx + 0.5f, fy, cz + 8.5f, 0);
+                AddProp(props, count, MODEL_CRATES, cx + 7.5f, fy, cz + 1.5f, 0); AddProp(props, count, MODEL_BARREL, cx - 1.5f, fy, cz - 9.5f, 0);
+                for (int k = -R + 2; k <= R - 2; k += 6)
+                {
+                    AddProp(props, count, MODEL_WALL_LANTERN, cx + k + 0.5f, fy, cz + 2.4f, 0);
+                    AddProp(props, count, MODEL_WALL_LANTERN, cx + 2.4f, fy, cz + k + 0.5f, 1);
+                    AddProp(props, count, MODEL_WALL_LANTERN, cx + k + 0.5f, fy - 7, cz + 5.5f, 0);
+                }
+                // 吊られた足場（四隅の空中、縄の杭つき）と、その上の宝箱
+                for (int q = 0; q < 2; q++)
+                {
+                    int hx = cx + (q == 0 ? 8 : -9), hz = cz + (q == 0 ? -8 : 9), hy = fy - 4 - q * 5;
+                    FillBox(b, hx - 1, hy, hz - 1, hx + 1, hy, hz + 1, MineGen.PLANKS);
+                    for (int y = hy + 1; y < fy + 7; y++) if (!Solid(b, hx, y, hz)) Set(b, hx, y, hz, MineGen.PLANKS);   // 吊る綱（柱）
+                    AddProp(props, count, MODEL_LOOT_CHEST, hx - 0.3f, hy + 1, hz + 0.5f, q);
+                    AddProp(props, count, MODEL_ROPE_POST, hx + 1.4f, hy + 1, hz - 0.4f, q);
+                }
+                for (int k = 0; k < 6; k++) AddProp(props, count, MODEL_STALACTITE, cx - 9.5f + MineGen.Range(rng, 19), fy + 6, cz - 9.5f + MineGen.Range(rng, 19), k);
+                for (int k = 0; k < 4; k++) AddProp(props, count, layer >= 2 ? MODEL_CRYSTAL_RED : MODEL_GLOW_MOSS, cx - 6.5f + k * 4, fy - D, cz - 3.5f + (k % 2) * 6, k);   // 底の光
+                Tunnel(b, cx - R - 1, fy, cz, 1, 12); Tunnel(b, cx + R + 1, fy, cz, 0, 12); Tunnel(b, cx, fy, cz - R - 1, 3, 12); Tunnel(b, cx, fy, cz + R + 1, 2, 12);
+                Tunnel(b, cx - 8, fy - D, cz, 1, 12);                                                 // 底から別の洞窟へ（落ちても出られる）
                 return true;
             }
             if (st == ST_NUSHI_DEN)
