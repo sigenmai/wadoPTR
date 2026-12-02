@@ -378,6 +378,44 @@ def t_star_iron(rng):
 
 LOBBY_BLOCKS += [('bone', t_bone), ('silk', t_silk), ('star_iron', t_star_iron)]   # MineMesher.TileOf の 57・58・59
 
+# ---- 町の建物（拠点）----
+def t_plaster(rng):
+    """漆喰の壁：あたたかい生成り色、ところどころ剥げて石が見える、下の方が煤けて少し暗い。"""
+    pal = ramp('#8a7a62', '#b8a684', '#cbb994', '#d9c9a4', '#e6d8b6')
+    idx = speck(rng, 2, 4, 0.5)
+    for _ in range(2):                                     # 剥げた所（石の色）
+        y, x = int(rng.integers(2, N - 4)), int(rng.integers(1, N - 5))
+        idx[y:y + 2, x:x + 3] = 0; idx[y, x + 3] = 1
+    idx[N - 3:, :] = np.maximum(idx[N - 3:, :] - 1, 1)    # 下の汚れ
+    return paint(idx, pal)
+
+def t_roof_tiles(rng):
+    """屋根瓦：赤茶の瓦が段になって重なる（段ごとに半分ずらし、下の縁が影）。"""
+    pal = ramp('#3a1a14', '#5e2a1c', '#7a3624', '#93442c', '#ab5638')
+    idx = np.zeros((N, N), int)
+    for row in range(4):
+        y0 = row * 4; off = 0 if row % 2 == 0 else 2
+        idx[y0:y0 + 4, :] = 3
+        idx[y0 + 3, :] = 1                                  # 下の縁の影
+        idx[y0, :] = 4                                      # 上の光
+        for x in range(off, N + 4, 4): idx[y0:y0 + 3, x % N] = 2   # 瓦の継ぎ目
+    idx = np.clip(idx + (rng.random((N, N)) < 0.12) * -1, 0, 4)
+    return paint(idx, pal)
+
+def t_window_lit(rng):
+    """明かりの灯った窓：濃い木の枠に十字の桟、中は暖かいランプの光（下ほど明るい）。"""
+    img = paint(np.zeros((N, N), int) + 1, P_PD)
+    glow = ramp('#c8702a', '#e89a3a', '#ffc25a', '#ffe08a')
+    for y in range(2, 14):
+        for x in range(2, 14):
+            k = 1 + (y - 2) // 4 + (1 if 5 <= x <= 10 else 0)
+            img[y, x, :3] = glow[min(3, k)]
+    img[7:9, 2:14, :3] = P_PD[0]; img[2:14, 7:9, :3] = P_PD[0]     # 桟
+    img[1, :, :3] = P_PD[4]; img[14, :, :3] = P_PD[0]
+    return img
+
+LOBBY_BLOCKS += [('plaster', t_plaster), ('roof_tiles', t_roof_tiles), ('window_lit', t_window_lit)]
+
 EMISSIVE = {
     'magma': lambda img: (img[..., 0].astype(int) > 180) & (img[..., 1].astype(int) > 80),
     'star_iron': lambda img: img[..., 2].astype(int) > 180,
@@ -385,4 +423,5 @@ EMISSIVE = {
     'furnace_front': _hot,
     'lantern': _hot,
     'crystal_lamp': _purple,
+    'window_lit': lambda img: (img[..., 0].astype(int) > 190) & (img[..., 1].astype(int) > 100),
 }

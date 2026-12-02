@@ -351,6 +351,7 @@ namespace UnityEngine
             public MinMaxCurve startSize { get; set; }
             public MinMaxGradient startColor { get; set; }
             public int maxParticles { get; set; }
+            public float gravityModifier { get; set; }
             public ParticleSystemSimulationSpace simulationSpace { get; set; }
         }
 

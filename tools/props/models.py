@@ -1216,6 +1216,41 @@ def bar_table():
 MODELS.update({'bar_counter': bar_counter, 'bar_shelf': bar_shelf, 'bar_sign': bar_sign, 'bar_table': bar_table})
 
 
+def wall_sign(icon, col='#5a3a24'):
+    """店の吊り看板（壁 = +Z。壁から鉄の腕を突き出し、板を 2 本の鎖で吊る。板は通りから見えるよう ±X を向く）。"""
+    face = compose(wood(col), icon_face(icon, scale=1))
+    return [P('plate', (-3, 20, 14), (3, 30, 16), IRON_D),
+            P('arm', (-1, 28, -8), (1, 30, 16), IRON_D), P('brace', (-1, 22, 6), (1, 24, 14), IRON_D, rot=('x', 45, (0, 23, 10))),
+            P('scroll_end', (-1.5, 27, -10), (1.5, 30, -7), metal('#c8a040', rivets=False)),
+            P('chainA', (-0.5, 22, -6), (0.5, 28, -5), IRON_D), P('chainB', (-0.5, 22, 5), (0.5, 28, 6), IRON_D),
+            P('board', (-1.5, 6, -8), (1.5, 22, 8), {'*': DARK, 'east': face, 'west': face}),
+            P('trim', (-2, 21, -9), (2, 23, 9), metal('#c8a040', rivets=False))]
+
+
+def bunting():
+    """広場の上に渡す旗飾り（X に沿って 8 ブロック）：たるんだ綱に三角の旗（色とりどり）と小さなランタン。"""
+    import math
+    parts = []
+    cols = ['#c8343a', '#e0a72a', '#2f6fc4', '#3f9a48', '#7a3ab8', '#e06a1e']
+    n = 16
+    for i in range(n):
+        x0 = -64 + i * 8; x1 = x0 + 8
+        sag0 = -10 * math.sin(math.pi * i / n); sag1 = -10 * math.sin(math.pi * (i + 1) / n)
+        y = (sag0 + sag1) / 2
+        parts.append(P('rope%d' % i, (x0, y - 0.5, -0.5), (x1, y + 0.5, 0.5), solid('#6a4a2a'), outline=False))
+        if i % 2 == 0:
+            c = cols[(i // 2) % len(cols)]
+            parts += [P('flag%d' % i, (x0 + 1, y - 5, -0.3), (x0 + 7, y - 0.5, 0.3), cloth(c), outline=False),
+                      P('flagtip%d' % i, (x0 + 3, y - 8, -0.3), (x0 + 5, y - 5, 0.3), cloth(c), outline=False)]
+        elif i % 4 == 1:
+            parts += lantern('lan%d' % i, x0 + 4, y - 7, 0, s=4)
+    return parts
+
+
+MODELS.update({'wall_sign_' + ic: (lambda ic=ic: wall_sign(ic)) for ic in ('pickaxe', 'coin', 'chest', 'heart', 'scroll', 'backpack', 'mug', 'crown')})
+MODELS['bunting'] = bunting
+
+
 def gate_arm():
     """ホームの入口の遮断の棒（赤白の縞）。蝶番が原点、+X へ伸びる。動かすので別のモデル。"""
     return [P('arm', (0, -1, -1), (40, 1, 1), stripes('#c8343a', width=6)), P('arm_tip', (38, -2, -2), (42, 2, 2), metal('#e8e0d0', rivets=False)),

@@ -62,7 +62,9 @@ def main():
            'blocks': blocks, 'boxes': boxes, 'rle': lob['rle'],
            'lights': [{'pos': l[0:3], 'color': l[3:6], 'range': l[6], 'intensity': l[7]} for l in lob['lights']],
            'spots': [{'pos': p[0:3], 'target': p[3:6], 'color': p[6:9], 'intensity': p[9], 'angle': p[10], 'range': p[11]} for p in lob.get('spots', [])],
-           'spawn': lob['spawn'], 'skyX': 44.5, 'skyZ': 38.5}
+           'spawn': lob['spawn'], 'skyX': 44.5, 'skyZ': 38.5,
+           # 煙・火の粉・炎（LobbyBuilder が粒子にする）：種類 0 煙・1 火の粉・2 炎、位置
+           'fxKind': [{'smoke': 0, 'sparks': 1, 'fire': 2}[f[0]] for f in lob.get('fx', [])], 'fxPos': [c for f in lob.get('fx', []) for c in f[1:4]]}
     json.dump(out, open(sys.argv[3], 'w'), separators=(',', ':'))
 
 if __name__ == '__main__':

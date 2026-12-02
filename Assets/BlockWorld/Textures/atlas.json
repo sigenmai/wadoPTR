@@ -242,6 +242,18 @@
   "star_iron": [
    3,
    7
+  ],
+  "plaster": [
+   4,
+   7
+  ],
+  "roof_tiles": [
+   5,
+   7
+  ],
+  "window_lit": [
+   6,
+   7
   ]
  },
  "blocks": {

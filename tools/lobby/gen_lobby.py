@@ -169,8 +169,8 @@ def floors(w):
     for x in range(X):
         for z in range(Z):
             if w.a[x, F0, z] == 0 or w.a[x, F0 - 1, z] == 0:
-                inner = 8 <= x <= 71 and 6 <= z <= 57
-                w.set(x, F0 - 1, z, 'dark_tiles' if inner and not (x % 8 == 0 or z % 8 == 0) else 'polished_stone')
+                h = hashf(x, 0, z, 7)          # 通りは石畳に暗い敷石を混ぜる（広場の模様と建物の板の床は town() が描く）
+                w.set(x, F0 - 1, z, 'stone_bricks_dark' if h < 0.55 else ('stone_bricks' if h < 0.8 else 'cobble'))
     # 床の上の空気を空ける（洞窟の壁にめり込む所は掘る）
     def clear(y, rects, h=10):
         for (x0, z0, x1, z1) in rects:
@@ -350,18 +350,142 @@ def top_level(w):
 def chains(w):
     """天井から吹き抜けへ下がる鎖。先にランタン。"""
     for i, (x, z) in enumerate(((30, 18), (36, 30), (47, 20), (53, 33), (40, 42), (29, 41), (48, 28), (35, 23))):
-        top = Y - 1
-        while top > 0 and w.a[x, top, z] == 0: top -= 1
-        # 天井に当たるまで上へ。穴の真下は避けた配置
+        # 下から上へたどって、はじめに当たる天井（岩の中から下げない）
+        top = F0 + 16
+        while top < Y - 1 and w.a[x, top, z] == 0: top += 1
+        if top >= Y - 1: continue                        # 天井の穴の真下
         y = top - 1
-        end = int(22 + hashf(x, 0, z, 21) * 14)
+        end = int(F0 + 13 + hashf(x, 0, z, 21) * 6)       # 屋根より少し上（広場から見上げる高さ）
         while y > end:
             w.set(x, y, z, 'chain'); y -= 1
         w.set(x, y, z, 'lantern')
-        w.light(x + 0.5, y + 0.4, z + 0.5, WARM, 11, 1.4)
+        w.light(x + 0.5, y + 0.4, z + 0.5, WARM, 16, 1.4)
 
 
 G = (1.0, 0.75, 0.45)
+
+
+# ---------------------------------------------------------------------------
+# 町：施設ごとに 2 階建ての建物（石の土台・漆喰と木の柱・明かりの窓・瓦の切妻屋根・吊り看板）
+# ---------------------------------------------------------------------------
+H1, H2 = 5, 4          # 1 階の高さ（床から梁まで）・2 階の高さ
+FX = []                # 煙・火の粉・炎（Unity の LobbyBuilder が粒子にする）：[種類, x, y, z]
+
+
+def bld(w, x0, x1, z0, z1, front, opening=None, posts=5, sign=None, closed=False, chimney=None, wall='plaster', h2=H2, awning=None):
+    """建物の箱（両端を含む）。front：正面の向き 'x+' 'x-' 'z+' 'z-'。opening：正面の 1 階の開口（正面に沿った範囲）。
+    closed：住まい（扉と窓だけ）。chimney：(x, z) 煙突。中（1 階）は板の床と天井、2 階は詰める（窓だけ見える）。"""
+    yB = F0 + H1; yT = F0 + H1 + h2; yR = yT + 1
+    along_x = front in ('z+', 'z-')
+    fpos = {'x+': x1, 'x-': x0, 'z+': z1, 'z-': z0}[front]
+    for x in range(x0, x1 + 1):
+        for z in range(z0, z1 + 1):
+            edge = x in (x0, x1) or z in (z0, z1)
+            if not edge:
+                w.set(x, F0 - 1, z, 'planks_dark')
+                for y in range(F0, yB): w.set(x, y, z, 'air')
+                w.set(x, yB, z, 'planks_dark')
+                for y in range(yB + 1, yT + 1): w.set(x, y, z, 'planks_dark')
+                continue
+            on_front = (x == fpos) if not along_x else (z == fpos)
+            l = x if along_x else z
+            corner = (x in (x0, x1)) and (z in (z0, z1))
+            post = corner or (l % 4 == 0)
+            for y in range(F0, yT + 1):
+                if y == F0: n = 'stone_bricks'
+                elif y == yB: n = 'log_dark'
+                elif post: n = 'log_dark'
+                elif y > yB and (y - yB) in (2, 3) and (l % 4 == 2) and (on_front or not closed): n = 'window_lit'
+                elif y < yB and closed and on_front and (y - F0) in (2,) and (l % 4 == 2): n = 'window_lit'
+                else: n = wall if (y > yB or wall != 'plaster' or True) else wall
+                w.set(x, y, z, n)
+            if on_front and opening and opening[0] <= l <= opening[1]:
+                arcade = posts and (l - opening[0]) % posts == 0 and l not in opening and (opening[1] - opening[0]) > 6
+                for y in range(F0, yB - 1 + 1):
+                    w.set(x, y, z, 'log_dark' if (arcade or y == yB - 1) else 'air')
+                w.set(x, F0 - 1, z, 'planks_dark')
+            # 店先の日よけ（色の布を 1 マス外へ張り出す）
+            if on_front and awning and opening and opening[0] - 1 <= l <= opening[1] + 1:
+                ox, oz = {'x+': (1, 0), 'x-': (-1, 0), 'z+': (0, 1), 'z-': (0, -1)}[front]
+                if w.get(x + ox, yB - 1, z + oz) == 'air':
+                    w.set(x + ox, yB - 1, z + oz, awning if l % 2 == 0 else ('cloth_orange' if awning == 'cloth_red' else 'cloth_red'))
+    # 屋根：棟は正面と平行。正面側と奥側から 1 段ずつ内へ上る（1 マス張り出す）
+    d_lo, d_hi = (z0, z1) if along_x else (x0, x1)
+    l_lo, l_hi = (x0 - 1, x1 + 1) if along_x else (z0 - 1, z1 + 1)
+    up_from_lo = {'z+': 'roof_s', 'z-': 'roof_s', 'x+': 'roof_e', 'x-': 'roof_e'}[front]   # 低い d から高い d へ上る
+    up_from_hi = {'z+': 'roof_n', 'z-': 'roof_n', 'x+': 'roof_w', 'x-': 'roof_w'}[front]
+    k = 0
+    while True:
+        a, b = d_lo - 1 + k, d_hi + 1 - k
+        y = yR + k
+        if a > b: break
+        for l in range(l_lo, l_hi + 1):
+            for d, n in ((a, up_from_lo), (b, up_from_hi)):
+                if a == b: n = 'roof_slab'
+                x, z = (l, d) if along_x else (d, l)
+                if w.get(x, y, z) in ('air', 'chain') or w.get(x, y, z).startswith('roof'): w.set(x, y, z, n)
+                # 屋根の下（屋根裏）と妻壁を詰める
+                if d_lo <= d <= d_hi and l_lo < l < l_hi:
+                    for yy in range(yT + 1, y):
+                        x2, z2 = (l, d) if along_x else (d, l)
+                        if w.get(x2, yy, z2) == 'air': w.set(x2, yy, z2, wall if l in (l_lo + 1, l_hi - 1) else 'planks_dark')
+        if a == b: break
+        k += 1
+    if chimney:
+        cx, cz = chimney
+        top = yR + k + 3
+        for y in range(yT, top): w.set(cx, y, cz, 'stone_bricks_dark')
+        FX.append(['smoke', cx + 0.5, top + 0.2, cz + 0.5])
+    # 正面の明かり（窓の外、通りを照らす）
+    mid_l = (opening[0] + opening[1]) / 2 if opening else ((x0 + x1) / 2 if along_x else (z0 + z1) / 2)
+    out = {'x+': 1.6, 'x-': -0.6, 'z+': 1.6, 'z-': -0.6}[front]
+    lx, lz = (mid_l + 0.5, fpos + out) if along_x else (fpos + out, mid_l + 0.5)
+    w.light(lx, F0 + H1 - 0.5, lz, WARM, 10, 1.0)
+    if sign:
+        icon, sl = sign
+        rot = {'z-': 0, 'x-': 1, 'z+': 2, 'x+': 3}[front]
+        off = {'x+': 2.0, 'x-': -1.0, 'z+': 2.0, 'z-': -1.0}[front]
+        sx, sz = (sl + 0.5, fpos + off) if along_x else (fpos + off, sl + 0.5)
+        w.prop('wall_sign_' + icon, sx, F0 + H1 - 1.2, sz, rot, light=[(0, 0.9, -0.6, WARM, 4, 0.5)])
+
+
+def town(w):
+    """施設の建物を広場のまわりに建てる（洞窟の壁まで建物で埋め、裏の通路を作らない）。"""
+    bld(w, 4, 21, 10, 35, 'x+', opening=(13, 33), posts=7, sign=('backpack', 12), awning='cloth_orange')                               # 工房（漆喰）
+    bld(w, 4, 22, 37, 53, 'x+', opening=(39, 51), sign=('pickaxe', 38), chimney=(6, 45), wall='stone_bricks', h2=3,
+        awning='cloth_red')                                                                                                       # 鍛冶屋（石・低い）
+    bld(w, 24, 55, 49, 61, 'z-', opening=(26, 53), posts=6, sign=('coin', 25), h2=6, awning='cloth_red')                     # 買い取り所（高い・大きい）
+    bld(w, 61, 77, 15, 30, 'x-', opening=(17, 28), sign=('heart', 16), awning='cloth_red')                                   # 救護所
+    bld(w, 61, 77, 32, 42, 'x-', opening=(34, 40), sign=('scroll', 33), wall='stone_bricks_dark', h2=5)                      # 依頼の掲示板（組合・暗い石）
+    bld(w, 57, 77, 44, 61, 'x-', opening=(46, 58), sign=('mug', 45), chimney=(74, 58), wall='planks_dark', h2=3,
+        awning='cloth_orange')                                                                                                    # 酒場は広場（西）を向く                                                                                                    # 酒場（板張り）
+    bld(w, 52, 77, 2, 13, 'z+', opening=(55, 72), sign=('chest', 54), wall='stone_bricks', h2=5)                              # 倉庫（石）
+    bld(w, 4, 17, 2, 8, 'z+', closed=True, chimney=(6, 4), h2=5)                                                              # 住まい（手前の左）
+    bld(w, 19, 31, 2, 8, 'z+', closed=True, wall='planks_dark', h2=3)
+    bld(w, 4, 22, 55, 61, 'x+', closed=True, chimney=(6, 58), wall='stone_bricks_dark', h2=4)                                # 住まい（奥の左）
+    # 住まいの扉（暗い板の口と、上の小さなランタン）
+    for (dx, dz, ax) in ((11, 8, 'z'), (25, 8, 'z'), (22, 58, 'x')):
+        for y in range(F0, F0 + 3): w.set(dx, y, dz, 'planks_dark')
+        w.set(dx, F0 + 3, dz, 'log_dark')
+        lx, lz = (dx, dz + 1) if ax == 'z' else (dx + 1, dz)
+        w.set(lx, F0 + 3, lz, 'lantern'); w.light(lx + 0.5, F0 + 3.4, lz + 0.5, WARM, 6, 0.7)
+    # 広場の床の模様（たき火を中心に、磨いた石・黒いタイル・彫りの帯の輪）
+    cx, cz = 41.5, 39.5
+    for x in range(28, 56):
+        for z in range(28, 49):
+            r = math.hypot(x + 0.5 - cx, z + 0.5 - cz)
+            if r > 10.5 or w.get(x, F0, z) != 'air' or w.get(x, F0 - 1, z) == 'air': continue
+            ring = int(r)
+            n = 'stone_trim' if ring in (3, 7, 10) else ('dark_tiles' if ring % 2 == 0 else 'stone_bricks_dark')
+            if ring >= 4 and ring <= 6 and int(math.degrees(math.atan2(z + 0.5 - cz, x + 0.5 - cx)) // 22.5) % 2 == 0: n = 'dark_tiles'
+            w.set(x, F0 - 1, z, n)
+    # 天井の穴から広場へ差す光（主役の光）
+    w.spots.append([SKY_X + 0.5, 46.0, SKY_Z + 0.5, cx, F0, cz, 0.78, 0.86, 1.0, 3.2, 34, 60])
+    # 炎・煙・火の粉
+    FX.append(['fire', cx, F0 + 0.3, cz]); FX.append(['smoke', cx, F0 + 1.5, cz])
+    for (fx, fz) in ((32, 22), (51, 22)):
+        FX.append(['sparks', fx + 0.5, F0 + 0.2, fz + 0.5]); FX.append(['smoke', fx, F0 + 9.2, fz + 4.5])
+    FX.append(['sparks', 13.5, F0 + 1.2, 44.5])                                                   # 鍛冶屋の金床
 
 
 def place_props(w):
@@ -403,6 +527,8 @@ def place_props(w):
     w.prop('npc_engineer', 12.6, F0, 19.2, 3); w.prop('stool', 12.2, F0, 23.4)
     w.prop('crate_stack', 9.2, F0, 29.4, 3); w.prop('sack_pile', 18.8, F0, 28.6); w.prop('barrel', 17.6, F0, 15.6)
     w.prop('plant', 19.8, F0, 15.4)
+    hang_lantern(w, 9, 12, F0 + 3)          # 道具棚（Unity が (7, 12) に置く）の上
+    hang_lantern(w, 10, 32, F0 + 3)         # モジュールの棚・取り付け台の上
     w.prop('lamp_post', 20.2, F0, 24.5, 3, light=[(0, 2.4, -0.5, WARM, 9, 1.2)])
     # ---- 左の奥：鍛冶屋（と、わら人形の試し斬り）----
     wall('partition_orange', 7.6, F0, 39.5, 49, 3)
@@ -410,7 +536,7 @@ def place_props(w):
     w.prop('tool_rack', 18.6, F0, 49.6, 3); w.prop('sack_pile', 19.2, F0, 38.2); w.prop('barrel', 20.5, F0, 40.4)
     w.prop('crate_stack', 19.4, F0, 51.2, 3); w.prop('stool', 17.4, F0, 46.2)
     w.prop('lamp_post', 21, F0, 43, 3, light=[(0, 2.4, -0.5, WARM, 9, 1.2)])
-    w.prop('training_dummy', 11.5, F0, 54.5, 0)
+    w.prop('training_dummy', 25.5, F0, 36.0, 3)
     # ---- 右の壁：救護所 ----
     wall('partition_curtain', 73.9, F0, 15.5, 28, 1)
     w.prop('bed', 71.6, F0, 16.6, 1); w.prop('bed', 71.6, F0, 20.6, 1)
@@ -428,6 +554,21 @@ def place_props(w):
     w.prop('stool', 64.6, F0, 34.2); w.prop('stool', 64.4, F0, 37.8)
     # ---- 右奥の角：酒場 ----
     bar(w, wall)
+    # ---- 通りと広場の生活感（建物の前に樽・木箱・袋・鉢植え・長椅子、街灯）----
+    for (m, x, z, r) in (('barrel', 22.8, 12.0, 0), ('crate_stack', 22.9, 34.2, 0), ('sack_pile', 23.6, 52.2, 0), ('plant', 22.8, 36.4, 0),
+                         ('barrel', 60.1, 31.2, 0), ('crate_stack', 59.8, 14.6, 0), ('plant', 60.1, 43.4, 0), ('barrel', 55.4, 47.8, 0),
+                         ('sack_pile', 52.0, 15.3, 0), ('plant', 53.2, 46.9, 0), ('crate_stack', 24.4, 47.9, 0), ('barrel', 31.0, 10.2, 0),
+                         ('tavern_table', 53.0, 45.5, 1), ('stool', 51.6, 46.6, 0), ('stool', 54.4, 44.4, 0)):
+        w.prop(m, x, F0, z, r)
+    for (x, z) in ((26.5, 16.5), (57.5, 16.5), (26.5, 40.5), (57.5, 39.5)):
+        w.prop('lamp_post', x, F0, z, 0, light=[(0.5, 2.4, 0, WARM, 9, 1.0)])
+    # ---- 広場の上の旗飾り（建物の 2 階の高さで、広場を横切る）----
+    for zz in (33.5, 41.5):
+        for xx in (27, 35, 43, 51, 59):
+            if xx < 60: w.prop('bunting', xx, F0 + H1 + H2 - 0.5, zz, 0)
+    for xx in (29.5, 54.5):
+        for zz in (19, 27, 35, 43):
+            w.prop('bunting', xx, F0 + H1 + H2 + 0.5, zz, 1)
     # ---- 広場：たき火と番人の石像 ----
     w.prop('campfire_set', 41.5, F0, 39.5, 0, light=[(0, 0.7, 0, (1.0, 0.55, 0.2), 12, 2.4)])
     for (sx, sz) in ((38.5, 37), (44.5, 37), (38.5, 42), (44.5, 42)): w.prop('stool', sx, F0, sz)
@@ -451,30 +592,23 @@ def hang_lantern(w, x, z, low):
 
 
 def bar(w, wall):
-    """酒場（右奥の角、x 58〜74・z 45〜58）：奥の壁に酒の棚、その前にカウンターとバーテンダー、
-    カウンターの前に高い椅子、手前に樽のテーブルと食卓、入口に吊り看板。左は仕切りで広間と分ける。"""
-    for x in range(58, 75):                              # 床は板張り（広間の石の床と分ける）
-        for z in range(45, 59):
-            if w.get(x, F0 - 1, z) != 'air' and w.get(x, F0, z) == 'air': w.set(x, F0 - 1, z, 'planks_dark')
-    w.prop('bar_shelf', 66, F0, 57.0, 0, light=[(0, 2.2, -0.8, WARM, 6, 0.6)])
-    w.prop('npc_bartender', 66, F0, 55.0, 0)
-    w.prop('bar_counter', 66, F0, 53.2, 0, light=[(-1.5, 1.6, -0.6, WARM, 5, 0.6), (1.5, 1.6, -0.6, WARM, 5, 0.6)])
-    w.key(66, F0, 53.2, 0, inten=1.1, dist=4.2, height=3.0, aim_y=1.4)
-    for sx in (63.5, 65.2, 66.8, 68.5): w.prop('stool', sx, F0, 51.6)
-    w.prop('bar_table', 61.2, F0, 48.2); w.prop('stool', 60.0, F0, 47.0); w.prop('stool', 62.4, F0, 49.4)
-    w.prop('bar_table', 71.0, F0, 48.2); w.prop('stool', 69.8, F0, 49.4); w.prop('stool', 72.2, F0, 47.0)
-    w.prop('rug_red', 66, F0, 47.5, 0)
-    w.prop('tavern_table', 66, F0, 46.5, 0, light=[(0.2, 1.1, 0.75, WARM, 5, 0.6)])
-    w.prop('barrel', 73.2, F0, 51.5); w.prop('barrel', 73.2, F0, 53.5); w.prop('barrel', 72.4, F0, 52.5)
-    w.prop('crate_stack', 59.6, F0, 56.4, 0); w.prop('plant', 58.9, F0, 50.5)
-    wall('partition_red', 57.6, F0, 52.0, 56.0, 1)      # 広間との仕切り（入口は手前の z 45〜50）
-    # 入口の吊り看板（ジョッキの絵）と、カウンターの上の吊りランタン
-    top = F0 + 5
-    while top < Y - 1 and w.get(58, top, 48) == 'air': top += 1
-    if top < Y - 1:
-        for y in range(F0 + 5, top): w.set(58, y, 48, 'chain')
-        w.prop('bar_sign', 58.5, F0 + 5, 48.5, 1, light=[(0.5, -1.0, 0, WARM, 4, 0.5)])
-    hang_lantern(w, 63, 53, F0 + 4); hang_lantern(w, 69, 53, F0 + 4); hang_lantern(w, 66, 48, F0 + 4)
+    """酒場の中（建物は town() の bld。x 58〜76・z 44〜60、正面 z = 43 の開口から入る）：
+    奥の壁に酒の棚、その前にカウンターとバーテンダー（両わきは樽と木箱で囲う）、カウンターの前に高い椅子、手前に樽のテーブルと食卓。"""
+    w.prop('bar_shelf', 66, F0, 59.5, 0, light=[(0, 2.2, -0.8, WARM, 6, 0.6)])
+    w.prop('npc_bartender', 66, F0, 57.6, 0)
+    w.prop('bar_counter', 66, F0, 55.8, 0, light=[(-1.5, 1.6, -0.6, WARM, 5, 0.6), (1.5, 1.6, -0.6, WARM, 5, 0.6)])
+    w.key(66, F0, 55.8, 0, inten=1.1, dist=4.2, height=3.0, aim_y=1.4)
+    for sx in (63.5, 65.2, 66.8, 68.5): w.prop('stool', sx, F0, 54.2)
+    # カウンターの両わき（バーテンダーの所へ入れないように）
+    w.prop('barrel', 63.0, F0, 56.4); w.prop('barrel', 63.0, F0, 57.6); w.prop('crate_stack', 62.6, F0, 59.0, 0)
+    w.prop('barrel', 69.0, F0, 56.4); w.prop('barrel', 69.0, F0, 57.6); w.prop('barrel', 69.4, F0, 58.8)
+    w.prop('bar_table', 60.6, F0, 47.6); w.prop('stool', 59.6, F0, 46.4); w.prop('stool', 61.8, F0, 48.8)
+    w.prop('bar_table', 71.6, F0, 47.6); w.prop('stool', 70.4, F0, 48.8); w.prop('stool', 72.8, F0, 46.4)
+    w.prop('rug_red', 66, F0, 49.5, 0)
+    w.prop('tavern_table', 66, F0, 49.0, 0, light=[(0.2, 1.1, 0.75, WARM, 5, 0.6)])
+    w.prop('bar_table', 60.6, F0, 52.6); w.prop('stool', 61.8, F0, 51.4)
+    w.prop('barrel', 74.6, F0, 51.5); w.prop('barrel', 74.6, F0, 53.0); w.prop('plant', 74.8, F0, 45.0)
+    hang_lantern(w, 63, 55, F0 + 3); hang_lantern(w, 69, 55, F0 + 3); hang_lantern(w, 66, 48, F0 + 3); hang_lantern(w, 60, 50, F0 + 3)
 
 
 # 出動トロッコ（データの座標。トロッコは 1 本目のレール x = 39 の上、前 = -Z の坑道へ）
@@ -506,8 +640,8 @@ def build():
     w = World()
     carve_cave(w)
     floors(w)
-    pillars(w)
     bottom_level(w)
+    town(w)
     chains(w)
     place_props(w)
     # 上からの光（穴の中）
@@ -522,6 +656,7 @@ def fill_lights(w):
         for x in range(6, X - 6, 7):
             for z in range(6, Z - 6, 7):
                 if w.get(x, fy, z) != 'air' or w.get(x, fy + 1, z) != 'air' or w.get(x, fy - 1, z) == 'air': continue
+                if abs(x - 41.5) < 6 and abs(z - 30.5) < 6: continue   # スポーンのまわりは空ける
                 if in_atrium(x, z) and fy > F0: continue
                 if any((l[0] - x) ** 2 + (l[2] - z) ** 2 < 36 and abs(l[1] - fy - 2) < 5 for l in w.lights): continue
                 top = fy + 2
@@ -547,18 +682,20 @@ def fill_lights(w):
 
 LOCATIONS = [
     # name, 日本語, 目の位置, 見る点
-    ('00_overview', '全景（出動口の上から広間を見渡す）', (41.5, 17, 9.5), (41.5, 6, 40)),
-    ('01_market', '奥：買い取り所', (42.2, F0 + 1.9, 46.2), (41, F0 + 1.4, 53)),
-    ('02_board', '奥：相場の掲示板', (32.6, F0 + 1.9, 50.4), (32.4, F0 + 2.2, 56)),
-    ('02b_ranking', '奥：稼ぎのランキング', (50.4, F0 + 2.0, 49.8), (50.6, F0 + 1.8, 56)),
-    ('03_warehouse', '右の手前：倉庫', (63, F0 + 1.9, 16.5), (63, F0 + 1.3, 9)),
-    ('04_workshop', '左の手前：工房', (18.4, F0 + 1.9, 24.4), (10, F0 + 1.0, 21.6)),
-    ('05_infirmary', '右：救護所', (62.4, F0 + 1.9, 23.2), (71, F0 + 0.9, 21)),
-    ('06_quest', '右：依頼の掲示板', (63.6, F0 + 2.0, 36.4), (71, F0 + 1.9, 36)),
+    ('00_overview', '全景（出動口の上から町を見渡す）', (41.5, 24, 8.5), (41.5, 6, 46)),
+    ('00b_street', '広場から酒場と組合を見る', (40, F0 + 1.8, 34), (64, F0 + 5, 46)),
+    ('01_market', '奥：買い取り所', (41.5, F0 + 2.2, 44.5), (41, F0 + 1.6, 53)),
+    ('02_board', '奥：相場の掲示板', (32.6, F0 + 1.9, 51.0), (32.4, F0 + 2.2, 56)),
+    ('02b_ranking', '奥：稼ぎのランキング', (50.4, F0 + 2.0, 51.0), (50.6, F0 + 1.8, 56)),
+    ('03_warehouse', '右の手前：倉庫', (60, F0 + 2.2, 20.5), (63, F0 + 1.6, 9)),
+    ('04_workshop', '左の手前：工房', (25.5, F0 + 2.2, 24.4), (10, F0 + 1.4, 21.6)),
+    ('05_infirmary', '右：救護所', (55.5, F0 + 2.2, 22.5), (71, F0 + 1.2, 21)),
+    ('06_quest', '右：依頼の掲示板（組合）', (56, F0 + 2.2, 37), (71, F0 + 1.9, 36)),
     ('07_plaza', '広場：たき火と番人の石像', (41.5, F0 + 3.0, 30.5), (41.5, F0 + 2.5, 44)),
-    ('08_bar', '右奥の角：酒場', (59.5, F0 + 2.0, 45.0), (66, F0 + 1.4, 53)),
-    ('08b_bar_counter', '酒場：カウンターの前から', (64.0, F0 + 1.7, 49.6), (66, F0 + 1.6, 55.5)),
-    ('09_smith', '左の奥：鍛冶屋', (19.2, F0 + 1.9, 45.6), (12, F0 + 1.5, 44)),
+    ('08_bar', '酒場の正面', (47.5, F0 + 2.4, 44.5), (58, F0 + 3.0, 52)),
+    ('08b_bar_counter', '酒場：カウンターの前から', (64.0, F0 + 1.7, 50.6), (66, F0 + 1.6, 58)),
+    ('08c_bar_inside', '酒場の中（入口から）', (58.5, F0 + 1.8, 52), (70, F0 + 1.2, 49)),
+    ('09_smith', '左の奥：鍛冶屋', (27, F0 + 2.2, 45.6), (12, F0 + 1.5, 44)),
     ('10_gate', '手前：出動口', (36.2, F0 + 2.3, 22.0), (41.0, F0 + 3.0, 5)),
     ('12_departure', '出動トロッコの乗り場', (33.0, F0 + 4.2, 26.5), (41.5, F0 + 0.8, 14.5)),
     ('13_ride', '出動トロッコの席から（坑道へ）', (39.3, F0 + 1.95, 12.55), (39.5, F0 + 1.2, 0)),
@@ -578,7 +715,7 @@ def export(w, path):
         'size': [X, Y, Z], 'floors': [F0], 'names': w.names,
         'blocks': {k: v for k, v in BLOCKS.items()},
         'rle': rle, 'lights': w.lights, 'props': w.props, 'spots': w.spots, 'train': w.train,
-        'spawn': [41.5, F0, 30.5],
+        'spawn': [41.5, F0, 30.5], 'fx': FX,
         'locations': [{'name': a, 'title': b, 'eye': list(c), 'look': list(d)} for a, b, c, d in LOCATIONS],
     }
     with open(path, 'w') as f:

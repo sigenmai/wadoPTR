@@ -48,6 +48,7 @@ namespace BlockWorld.EditorTools
             public int sizeX, sizeY, sizeZ, atlasCols;
             public LBlock[] blocks; public LBox[] boxes; public int[] rle; public LLight[] lights; public LSpot[] spots; public float[] spawn;
             public float skyX, skyZ;
+            public int[] fxKind; public float[] fxPos;   // 煙・火の粉・炎（0・1・2）と、データの座標の位置
         }
 
         // 方向：0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z（MineMesher と同じ）
@@ -123,6 +124,7 @@ namespace BlockWorld.EditorTools
 
             Props(d, root.transform);
             Lights(d, root.transform);
+            Effects(d, root.transform);
             Environment(d);
             var spawn = new GameObject("Spawn");
             spawn.transform.position = new Vector3(d.spawn[0], d.spawn[1] + 0.05f, d.sizeZ - d.spawn[2]);
@@ -462,6 +464,47 @@ namespace BlockWorld.EditorTools
             dep.board = tmp;
             UdonSharpEditorUtility.CopyProxyToUdon(dep);
             EditorUtility.SetDirty(dep);
+        }
+
+        /// <summary>煙突・炉の煙、炉と金床の火の粉、たき火の炎（粒子）。拠点の根（z を −1 倍）の下に、データの座標で置く。</summary>
+        static void Effects(LData d, Transform root)
+        {
+            if (d.fxKind == null || d.fxPos == null) return;
+            var parent = new GameObject("Effects"); parent.transform.SetParent(root, false);
+            var mat = AssetDatabase.GetBuiltinExtraResource<Material>("Default-ParticleSystem.mat");
+            for (int i = 0; i < d.fxKind.Length && i * 3 + 2 < d.fxPos.Length; i++)
+            {
+                int k = d.fxKind[i];
+                var go = new GameObject(k == 0 ? "Smoke" : k == 1 ? "Sparks" : "Fire");
+                go.transform.SetParent(parent.transform, false);
+                go.transform.localPosition = new Vector3(d.fxPos[i * 3], d.fxPos[i * 3 + 1], d.fxPos[i * 3 + 2]);
+                var ps = go.AddComponent<ParticleSystem>();
+                var main = ps.main; main.loop = true; main.playOnAwake = true; main.simulationSpace = ParticleSystemSimulationSpace.World;
+                var em = ps.emission; var sh = ps.shape;
+                sh.shapeType = ParticleSystemShapeType.Cone; sh.rotation = new Vector3(-90f, 0f, 0f);   // 上へ
+                if (k == 0)        // 煙：ゆっくり立ちのぼって広がる、暗い灰色
+                {
+                    main.startLifetime = 7f; main.startSpeed = 0.7f; main.startSize = new ParticleSystem.MinMaxCurve(0.8f, 1.6f);
+                    main.startColor = new Color(0.32f, 0.3f, 0.3f, 0.35f); main.maxParticles = 60;
+                    em.rateOverTime = 3f; sh.angle = 8f; sh.radius = 0.25f;
+                    var sz = ps.sizeOverLifetime; sz.enabled = true; sz.sizeMultiplier = 2.5f;
+                }
+                else if (k == 1)   // 火の粉：はねて落ちる小さな橙
+                {
+                    main.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 1.1f); main.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 3.2f);
+                    main.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.07f); main.startColor = new Color(1f, 0.62f, 0.22f, 1f);
+                    main.gravityModifier = 0.8f; main.maxParticles = 80;
+                    em.rateOverTime = 9f; sh.angle = 35f; sh.radius = 0.6f;
+                }
+                else               // 炎：短く揺れる橙と黄
+                {
+                    main.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.8f); main.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 1.2f);
+                    main.startSize = new ParticleSystem.MinMaxCurve(0.25f, 0.5f); main.startColor = new Color(1f, 0.55f, 0.15f, 0.8f);
+                    main.maxParticles = 60; em.rateOverTime = 28f; sh.angle = 10f; sh.radius = 0.3f;
+                    var sz = ps.sizeOverLifetime; sz.enabled = true; sz.sizeMultiplier = 0.4f;
+                }
+                var pr = go.GetComponent<ParticleSystemRenderer>(); if (pr != null && mat != null) pr.sharedMaterial = mat;
+            }
         }
 
         static void Lights(LData d, Transform root)

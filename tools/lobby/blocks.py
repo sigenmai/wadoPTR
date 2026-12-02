@@ -55,10 +55,14 @@ BLOCKS = {
     'gold_block': cube('gold_block'), 'copper_block': cube('copper_block'), 'iron_block': cube('iron_block'),
     'lava': cube('lava'), 'notice_board': cube(PD, 'notice_board', PD), 'market_board': cube(PD, 'market_board', PD),
     'cloth_red': cube('cloth_red'), 'cloth_orange': cube('cloth_orange'), 'crystal_lamp': cube('crystal_lamp'),
+    'plaster': cube('plaster'), 'roof_tiles': cube('roof_tiles'), 'window_lit': cube(PD, 'window_lit', PD),
     # ---- 形のあるもの ----
     'slab_stone': boxes((0, 0, 0, 16, 8, 16, 'polished_stone', 'polished_stone', 'polished_stone')),
     'slab_planks': boxes((0, 0, 0, 16, 8, 16, PD, PD, PD)),
     'stairs_n': stairs('n'), 'stairs_s': stairs('s'), 'stairs_e': stairs('e'), 'stairs_w': stairs('w'),
+    # 屋根（瓦の段）：roof_n は -Z へ上る（= 軒が +Z 側）
+    'roof_n': stairs('n', 'roof_tiles'), 'roof_s': stairs('s', 'roof_tiles'), 'roof_e': stairs('e', 'roof_tiles'), 'roof_w': stairs('w', 'roof_tiles'),
+    'roof_slab': boxes((0, 0, 0, 16, 8, 16, 'roof_tiles', 'roof_tiles', 'roof_tiles')),
     'fence_x': fence('x'), 'fence_z': fence('z'),
     'post': boxes((5, 0, 5, 11, 16, 11, LGT, LG, LGT)),
     'rail_x': boxes((0, 0, 0, 16, 1, 16, 'rail', 'rail', 'rail'), cutout=True, top_rot=True),
