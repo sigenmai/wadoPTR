@@ -50,6 +50,7 @@ namespace BlockWorld
         [UdonSynced] public int state;
         [UdonSynced] public int departMs;       // 秒読みを始めたサーバー時刻（ミリ秒）
         [UdonSynced] public int rank = 1;
+        [UdonSynced] public int bet;            // 賭け（悪魔の釜）：0 なし・1 ノルマ ×1.5・2 ノルマ ×2。払いも同じ倍率
         [UdonSynced] public int seed;
         [UdonSynced] public int riderMask;      // 出発のときに乗っていた席（ビット）
         [UdonSynced] public int day;            // 出発のときの隊長の日付（相場の良い鉱石。全員同じ鉱山を作るため）
@@ -125,6 +126,26 @@ namespace BlockWorld
             else SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.Owner, nameof(NetSelectRank), r);
         }
 
+        /// <summary>賭けの台を触ったとき（乗り込み中ならだれでも）。</summary>
+        public void SelectBet(int b)
+        {
+            if (state != TrainMath.STATE_BOARDING || b < 0 || b > 2) return;
+            if (Networking.IsOwner(gameObject)) NetSelectBet(b);
+            else SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.Owner, nameof(NetSelectBet), b);
+        }
+
+        [NetworkCallable(10)]
+        public void NetSelectBet(int b)
+        {
+            if (!Networking.IsOwner(gameObject) || state != TrainMath.STATE_BOARDING || b < 0 || b > 2) return;
+            bet = b;
+            RequestSerialization();
+        }
+
+        /// <summary>今の回の賭けの倍率（ノルマと払い）。</summary>
+        public float BetMul() { return 1f + 0.5f * runBet; }
+        public static string BetText(int b) { return b == 0 ? "" : b == 1 ? "賭け ×1.5" : "賭け ×2"; }
+
         [NetworkCallable(10)]
         public void NetSelectRank(int r)
         {
@@ -171,11 +192,11 @@ namespace BlockWorld
         /// <summary>今の回に積んだ値打ちの合計。</summary>
         public int Haul() { return haulSeed == seed ? haul : 0; }
 
-        int runMask, runRank = 1;
+        int runMask, runRank = 1, runBet;
         bool seatsLocked;   // 出発のときに乗っていた席（riderMask は乗り場へ戻ると 0 になるので覚えておく）
 
         /// <summary>今の回のノルマ（出発のときに乗っていた人数で決まる。全員同じ）。</summary>
-        public int RunQuota() { return RunRules.Quota(seed, runRank, RunRules.CountBits(runMask)); }
+        public int RunQuota() { return Mathf.RoundToInt(RunRules.Quota(seed, runRank, RunRules.CountBits(runMask)) * BetMul() / 10f) * 10; }
 
         [NetworkCallable(10)]
         public void NetMinerOut(int playerId)
@@ -220,7 +241,7 @@ namespace BlockWorld
         {
             float since = state == TrainMath.STATE_BOARDING ? 0f : Since();
             int st = state;
-            if (riderMask != 0 && st != TrainMath.STATE_BOARDING) { runMask = riderMask; runRank = rank; }   // 乗り場で次の ★ を選んでも変わらない
+            if (riderMask != 0 && st != TrainMath.STATE_BOARDING) { runMask = riderMask; runRank = rank; runBet = bet; }   // 乗り場で次の ★ を選んでも変わらない
             // 秒読みと走っている間は席を降りられない（降りた人までノルマの人数に数えてしまう）
             bool locked = st == TrainMath.STATE_COUNTDOWN || st == TrainMath.STATE_RIDE;
             if (locked != seatsLocked && stations != null)
@@ -317,7 +338,7 @@ namespace BlockWorld
                 int my = player != null ? player.MaxRank() : 1;
                 int busy = MinersInMine();
                 if (busy > 0) { board.text = "出動トロッコ  " + stars + "\n<color=#ff8a7a>前の隊が鉱山にいます（" + busy + " 人）</color>\nノルマ " + Haul() + " / " + RunQuota() + "\n帰ってくるまで出発できない"; return; }
-                board.text = "出動トロッコ  " + stars + "\n乗っている人 " + n + " / " + TrainMath.SEATS + "\n隊長がレバーを引くと出発\n<size=70%>あなたが隊長なら ★" + my + " まで（拠点レベル " + (player != null ? player.BaseLevel() : 0) + "）</size>";
+                board.text = "出動トロッコ  " + stars + (bet > 0 ? "  <color=#ffb04a>" + BetText(bet) + "（ノルマも払いも）</color>" : "") + "\n乗っている人 " + n + " / " + TrainMath.SEATS + "\n隊長がレバーを引くと出発\n<size=70%>あなたが隊長なら ★" + my + " まで（拠点レベル " + (player != null ? player.BaseLevel() : 0) + "）</size>";
                 return;
             }
             // 出発したら、その回のイベントと縛り（種とランクで全員同じ）

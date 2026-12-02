@@ -36,5 +36,14 @@ namespace BlockWorld.Tests
 
         [Test]
         public void TrainSeatsSix() { Assert.AreEqual(6, TrainMath.SEATS); }
+
+        [Test]
+        public void GreedRewardsAFullBagMost()
+        {
+            Assert.AreEqual(0f, RunRules.GreedRate(0, 20));
+            Assert.Less(RunRules.GreedRate(10, 20), RunRules.GreedRate(20, 20));
+            Assert.That(RunRules.GreedRate(20, 20), Is.EqualTo(0.3f).Within(1e-5));
+            Assert.That(RunRules.GreedRate(30, 20), Is.EqualTo(0.3f).Within(1e-5));
+        }
     }
 }

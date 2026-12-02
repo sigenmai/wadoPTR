@@ -431,6 +431,19 @@ namespace BlockWorld.EditorTools
                 UdonSharpEditorUtility.CopyProxyToUdon(rl);
                 var rub = UdonSharpEditorUtility.GetBackingUdonBehaviour(rl); if (rub != null) rub.interactText = "出動ランク ★" + r;
             }
+            // 賭けの台（ランクの台の手前に 3 つの金貨の山：賭けない・×1.5・×2）
+            string[] betLabel = { "賭けない", "賭け ×1.5", "賭け ×2" };
+            for (int b = 0; b < 3; b++)
+            {
+                var g = MeshObj(b == 0 ? "marker_blue" : b == 1 ? "marker_yellow" : "marker_red", "Bet_" + b, holder.transform,
+                                new Vector3(t.selector[0] - (-0.6f + b * 0.6f), t.selector[1] + 0.9f, t.selector[2] - 0.9f), Quaternion.identity);
+                g.transform.localScale = Vector3.one * 0.8f;
+                g.AddComponent<BoxCollider>().size = new Vector3(0.5f, 0.8f, 0.5f);
+                var bl = UdonSharpUndo.AddComponent<TrainLever>(g); bl.train = dep; bl.betValue = b;
+                UdonSharpEditorUtility.CopyProxyToUdon(bl);
+                var bub = UdonSharpEditorUtility.GetBackingUdonBehaviour(bl);
+                if (bub != null) bub.interactText = betLabel[b] + (b > 0 ? "（ノルマも払いも増える。悪魔の賭け）" : "");
+            }
             // 遮断の棒（上がった向きで置き、DepartureTrain が下ろす）
             var arm = MeshObj("gate_arm", "GateArm", holder.transform, new Vector3(t.gate[0], t.gate[1], t.gate[2]), Quaternion.Euler(0f, 0f, 80f));
             dep.gateArms = new[] { arm.transform };

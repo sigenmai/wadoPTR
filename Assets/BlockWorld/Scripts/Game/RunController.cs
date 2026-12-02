@@ -156,6 +156,7 @@ namespace BlockWorld
             if (escapeSting != null) escapeSting.Play();
             if (caveLoop != null) { caveLoop.pitch = 0.75f; caveLoop.volume = Mathf.Min(1f, caveLoop.volume * 1.8f); }
             hud.Message("ノルマ達成！ 帰りのトロッコで帰れる" + (pendingPay > 0 ? "\n積んだ分 +" + pendingPay + " G" : ""), 4f);
+            if (train != null && train.BetMul() > 1f) pendingPay = Mathf.RoundToInt(pendingPay * train.BetMul());   // 賭けの勝ち
             if (pendingPay > 0) { state.Pay(pendingPay); hud.PopCoin("+" + pendingPay + " G"); hud.SfxCoin(); pendingPay = 0; }
         }
 
@@ -179,14 +180,17 @@ namespace BlockWorld
             PayQuota();   // 仲間が達成した同じフレームに帰っても、積んだ分は払う
             inMine = false;
             int[] c = new int[MineGen.BLOCK_TYPES]; state.CountOres(c);
-            int n = 0; for (int i = 0; i < c.Length; i++) n += c[i];
+            int n = 0, value = 0, day = PlayerState.Today();
+            for (int i = 0; i < c.Length; i++) { n += c[i]; if (c[i] > 0) value += MarketMath.Price(i, day) * c[i]; }
+            int greed = Mathf.RoundToInt(value * RunRules.GreedRate(state.UsedCells(), state.TotalCells()));
+            if (greed > 0) { state.Pay(greed); hud.PopCoin("+" + greed + " G"); }
             Teleport(lobbySpawn);
             state.BlockLastRow(false); state.oneModule = false;
             LeftMine();
             if (caveLoop != null) { caveLoop.pitch = 1f; caveLoop.volume = caveBase; }
             string art = state.EndRun(true, world.Rank(), evMask);
             hud.Celebrate("生還！");   // ……パッと解消
-            hud.Message("生還！ 鉱石 " + n + " 個。買い取り所で売るか、倉庫に預けよう" + art, 5f);
+            hud.Message("生還！ 鉱石 " + n + " 個。買い取り所で売るか、倉庫に預けよう" + (greed > 0 ? "\n<color=#ffd24a>欲張りボーナス +" + greed + " G</color>" : "") + art, 5f);
         }
 
         /// <summary>倒れた：ひとりのとき・縛り「復活なし」なら死亡。仲間がいれば起こしてもらえるまで待つ。</summary>
@@ -339,6 +343,8 @@ namespace BlockWorld
                 hud.quotaLine = "<color=#7dff8a>ノルマ達成！</color> <color=#ffd24a>帰りのトロッコまで " + dist + "m</color>";
             }
             else hud.quotaLine = quotaDone ? "<color=#7dff8a>ノルマ達成</color>" : "ノルマ " + got + " / " + quota;
+            int gp = Mathf.RoundToInt(RunRules.GreedRate(state.UsedCells(), state.TotalCells()) * 100f);
+            if (gp >= 5) hud.quotaLine += "  <color=#ffb04a>欲張り +" + gp + "%</color>";
             float remaining = total - (Networking.GetServerTimeInMilliseconds() - arriveMs) / 1000f;
             int ph = RunRules.PhaseAt(remaining);
             hud.SetRun(true, hp / SurvivalMath.MAX_HP, remaining);

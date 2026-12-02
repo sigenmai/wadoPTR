@@ -220,5 +220,8 @@ namespace BlockWorld
         // ---- 持ち帰り ----
         /// <summary>生還したときの売上（売値の合計 × ランクの倍率）。</summary>
         public static int Payout(int priceSum, int rank) { return (int)(priceSum * RewardMul(rank) + 0.5f); }
+
+        /// <summary>欲張りの割合（生還ボーナス）：バックパックの埋まり具合の 2 乗 × 30%。満杯で帰るほど得、倒れたら全部失う。</summary>
+        public static float GreedRate(int used, int total) { if (total <= 0) return 0f; float f = used / (float)total; if (f > 1f) f = 1f; return 0.3f * f * f; }
     }
 }
