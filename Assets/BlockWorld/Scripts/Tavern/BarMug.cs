@@ -31,7 +31,7 @@ namespace BlockWorld
 
         public override void OnPickupUseDown()
         {
-            if (!full) { if (hud != null) hud.Message("空っぽ。少しすると注いでもらえる", 1.5f); return; }
+            if (!full) { if (hud != null) hud.Deny(); return; }
             full = false; refillAt = Time.time + REFILL;
             if (foam != null) foam.SetActive(false);
             if (sfx != null && gulpClip != null) sfx.PlayOneShot(gulpClip);
@@ -43,7 +43,7 @@ namespace BlockWorld
                     if (others[i] != null && others[i] != this && others[i].Held() && Vector3.Distance(others[i].transform.position, transform.position) < CHEERS_DIST) cheers = true;
             if (cheers) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(Cheers));
             if (hud != null)
-                hud.Message(cheers ? "<size=130%>乾杯！</size>" : drinks == 1 ? "ぷはーっ！" : drinks == 2 ? "もう一杯！" : drinks < 5 ? "うまい！" : "…世界が回ってきた", 1.6f);
+                if (cheers) hud.Celebrate("CHEERS!");
         }
 
         public void Cheers()

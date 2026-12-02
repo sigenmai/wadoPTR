@@ -162,7 +162,7 @@ namespace BlockWorld
                 return;
             }
             // 板の外：捨てる
-            if (run == null || !run.InMine()) { hud.Message("拠点では捨てられない（売るか、預けるか、棚へ戻す）", 2f); return; }
+            if (run == null || !run.InMine()) { hud.Deny(); return; }
             if (state.TakeOut(heldId, out3))
             {
                 VRCPlayerApi lp = Networking.LocalPlayer;
@@ -182,7 +182,7 @@ namespace BlockWorld
             if (hoverStorage == 10)
             {
                 int n = state.DepositAll();
-                if (hud != null) hud.Message(n > 0 ? "倉庫に " + n + " 個預けた" : "預ける鉱石がない", 1.5f);
+                if (hud != null && n <= 0) hud.Deny();
                 if (n > 0 && sfx != null && placeClip != null) sfx.PlayOneShot(placeClip);
                 heldId = -1; refresh = 0f; return true;
             }
@@ -191,12 +191,12 @@ namespace BlockWorld
                 if (heldId >= 0)
                 {
                     if (state.StoreItem(heldId)) { heldId = -1; if (sfx != null && placeClip != null) sfx.PlayOneShot(placeClip); }
-                    else if (hud != null) hud.Message("倉庫に入れられるのは鉱石だけ", 1.5f);
+                    else if (hud != null) hud.Deny();
                     refresh = 0f; return true;
                 }
                 int ore = SlotOre(hoverStorage);
                 int got = state.Withdraw(ore);
-                if (hud != null) hud.Message(got > 0 ? PlayerState.OreName(ore) + " を " + got + " 個出した" : state.storage[ore] <= 0 ? "倉庫に " + PlayerState.OreName(ore) + " がない" : "バックパックに入らない", 1.5f);
+                if (hud != null && got <= 0) hud.Deny();
                 if (got > 0 && sfx != null && pickClip != null) sfx.PlayOneShot(pickClip);
                 refresh = 0f; return true;
             }
@@ -285,12 +285,7 @@ namespace BlockWorld
                     held.rotation = board.rotation * Quaternion.Euler(0f, 0f, heldRot ? 90f : 0f);
                 }
             }
-            if (helpText != null && storageMode)
-                helpText.text = vr ? "引き金：鉱石を倉庫へ／棚から出す　左手を肩の後ろでグリップ：閉じる" : "クリック：鉱石を倉庫へ／棚から出す　Tab：閉じる";
-            else if (helpText != null)
-                helpText.text = heldId >= 0
-                    ? (vr ? "引き金：置く　右グリップ：回す　板の外で引き金：捨てる" : "クリック：置く　R：回す　板の外でクリック：捨てる")
-                    : (vr ? "引き金：つかむ　左手を肩の後ろでグリップ：閉じる" : "クリック：つかむ　Tab：閉じる");
+            if (helpText != null) helpText.text = "";   // 操作の説明は出さない（カーソルの色と動きで分かる）
         }
 
         /// <summary>マスと物を並べ直す。</summary>
@@ -338,7 +333,7 @@ namespace BlockWorld
                     storageCounts[i].text = have > 0 ? "" + have : "<color=#8a7a6a>0</color>";
                     storageSlots[i].localScale = storageSlots[0].localScale.x * Vector3.one;
                 }
-                if (storageTitle != null) storageTitle.text = "倉庫" + (hoverStorage >= 0 && hoverStorage < 10 ? "：" + PlayerState.OreName(SlotOre(hoverStorage)) : "");
+                if (storageTitle != null) storageTitle.text = hoverStorage >= 0 && hoverStorage < 10 ? PlayerState.OreName(SlotOre(hoverStorage)) : "";
             }
             if (titleText != null)
             {
@@ -347,7 +342,7 @@ namespace BlockWorld
                 string mods = "";
                 if (slots >= 1 && state.modR > 0) mods += GadgetMath.ModuleName(state.modR);
                 if (slots >= 2 && state.modL > 0) mods += (mods.Length > 0 ? "・" : "") + GadgetMath.ModuleName(state.modL);
-                titleText.text = "バックパック  " + state.UsedCells() + " / " + state.TotalCells() + " マス" + (pct > 0 ? "   <size=80%><color=#ffb04a>重さ：足 −" + pct + "%</color></size>" : "")
+                titleText.text = state.UsedCells() + " / " + state.TotalCells() + (pct > 0 ? "   <size=80%><color=#ffb04a>−" + pct + "%</color></size>" : "")
                                + (mods.Length > 0 ? "\n<size=70%><color=#9ad8ff>モジュール：" + mods + "</color></size>" : "");
             }
         }

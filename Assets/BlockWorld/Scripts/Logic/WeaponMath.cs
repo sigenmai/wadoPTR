@@ -16,7 +16,7 @@ namespace BlockWorld
                 case 1: return "木の剣"; case 2: return "銅の剣"; case 3: return "鉄の剣"; case 4: return "金の剣";
                 case 5: return "ダイヤの剣"; case 6: return "星の大剣";
             }
-            return "剣なし（ツルハシで叩く）";
+            return "—";
         }
 
         public static int Damage(int t)

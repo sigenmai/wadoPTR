@@ -123,16 +123,15 @@ namespace BlockWorld
                 rowArrows[i].gameObject.SetActive(tr != 0);
                 rowArrows[i].sharedMesh = tr > 0 ? arrowUp : arrowDown;
             }
-            if (tTotal != null) tTotal.text = "合計 " + total + " G";
+            if (tTotal != null) tTotal.text = total + " G";
             if (tStatus != null)
             {
                 int ev = MarketMath.EventOre(day);
                 string s;
-                if (kinds == 0) s = "バックパックに鉱石がない";
-                else if (kinds > rows) s = "ほか " + (kinds - rows) + " 種も売る";
-                else if (ev != 0 && MarketMath.EventOf(ev, day) == MarketMath.EVENT_BOOM) s = "今日は " + PlayerState.OreName(ev) + " が高い";
-                else if (ev != 0 && MarketMath.EventOf(ev, day) == MarketMath.EVENT_CRASH) s = "今日は " + PlayerState.OreName(ev) + " が安い";
-                else s = "相場は毎日かわる";
+                if (kinds > rows) s = "+" + (kinds - rows);
+                else if (ev != 0 && MarketMath.EventOf(ev, day) == MarketMath.EVENT_BOOM) s = PlayerState.OreName(ev) + " <color=#2e7d32>▲</color>";
+                else if (ev != 0 && MarketMath.EventOf(ev, day) == MarketMath.EVENT_CRASH) s = PlayerState.OreName(ev) + " <color=#c62828>▼</color>";
+                else s = "";
                 tStatus.text = s;
             }
             SetButton(total > 0);
@@ -144,7 +143,7 @@ namespace BlockWorld
             state.CountOres(counts);
             int n = 0;
             for (int o = 0; o < MineGen.BLOCK_TYPES; o++) n += counts[o];
-            if (tInfo != null) tInfo.text = n > 0 ? "バックパックの鉱石 " + n + " 個" : "バックパックに鉱石はない";
+            if (tInfo != null) tInfo.text = n > 0 ? "× " + n : "";
             if (shelfIcons != null)
                 for (int i = 0; i < shelfIcons.Length; i++)
                 {
@@ -152,7 +151,7 @@ namespace BlockWorld
                     int have = state.storage != null ? state.storage[o] : 0;
                     if (shelfTexts[i] != null) shelfTexts[i].text = have > 0 ? "×" + have : "<color=#8a7a6a>×0</color>";
                 }
-            if (tStatus != null) tStatus.text = "開くと 1 つずつ出し入れできる";
+            if (tStatus != null) tStatus.text = "";
             SetButton(true);
         }
 
@@ -180,15 +179,15 @@ namespace BlockWorld
         {
             int c = state.tier, t = c + 1;
             curIcon.sharedMesh = At(pickIcons, c);
-            tCur.text = PlayerState.PickaxeName(c) + "\n速さ ×" + F1(PickaxeMath.Speed(c)) + "\n硬さ " + PickaxeMath.Hardness(c) + " まで";
+            tCur.text = PlayerState.PickaxeName(c) + "\n速さ ×" + F1(PickaxeMath.Speed(c)) + "\n硬さ " + PickaxeMath.Hardness(c);
             if (t >= PickaxeMath.TIERS)
             {
-                nextIcon.sharedMesh = null; tNext.text = "これ以上は\nない"; tCost.text = "一番上のツルハシ"; SetButton(false); return;
+                nextIcon.sharedMesh = null; tNext.text = "MAX"; tCost.text = ""; SetButton(false); return;
             }
             nextIcon.sharedMesh = At(pickIcons, t);
-            tNext.text = PlayerState.PickaxeName(t) + "\n速さ ×" + F1(PickaxeMath.Speed(t)) + "\n硬さ " + PickaxeMath.Hardness(t) + " まで";
+            tNext.text = PlayerState.PickaxeName(t) + "\n速さ ×" + F1(PickaxeMath.Speed(t)) + "\n硬さ " + PickaxeMath.Hardness(t);
             int lv = state.FacilityLevel(RunRules.F_SHOP);
-            if (t > PickaxeMath.MaxTierForShop(lv)) { tCost.text = Col("道具屋のレベルを上げると鍛えられる", false); SetButton(false); return; }
+            if (t > PickaxeMath.MaxTierForShop(lv)) { tCost.text = Col("道具屋 Lv " + (lv + 1), false); SetButton(false); return; }
             int m = PickaxeMath.UpgradeMoney(t), ore = PickaxeMath.UpgradeOre(t), oc = PickaxeMath.UpgradeOreCount(t);
             int aa = ArtifactMath.PickaxeReqA(t), ac = ArtifactMath.PickaxeReqACount(t), ab = ArtifactMath.PickaxeReqB(t), bc = ArtifactMath.PickaxeReqBCount(t);
             tCost.text = Money(m) + "   " + Have(ore, oc) + Art(aa, ac) + Art(ab, bc);
@@ -200,9 +199,9 @@ namespace BlockWorld
         // ---- 剣 ----
         string SwordText(int t)
         {
-            if (t <= 0) return "素手\n剣なし";
+            if (t <= 0) return "—";
             string s = WeaponMath.Name(t) + "\nダメージ " + WeaponMath.Damage(t);
-            if (WeaponMath.HunterStagger(t) > 0f) s += "\nハンターがひるむ";
+            if (WeaponMath.HunterStagger(t) > 0f) s += "\n<color=#ffd24a>ひるませる</color>";
             return s;
         }
 
@@ -213,11 +212,11 @@ namespace BlockWorld
             tCur.text = SwordText(c);
             if (t >= WeaponMath.TIERS)
             {
-                nextIcon.sharedMesh = null; tNext.text = "これ以上は\nない"; tCost.text = "一番上の剣"; SetButton(false); return;
+                nextIcon.sharedMesh = null; tNext.text = "MAX"; tCost.text = ""; SetButton(false); return;
             }
             nextIcon.sharedMesh = At(swordIcons, t);
             tNext.text = SwordText(t);
-            if (t > WeaponMath.MaxTierForShop(state.FacilityLevel(RunRules.F_SHOP))) { tCost.text = Col("道具屋 Lv" + (t - 1) + " で鍛えられる", false); SetButton(false); return; }
+            if (t > WeaponMath.MaxTierForShop(state.FacilityLevel(RunRules.F_SHOP))) { tCost.text = Col("道具屋 Lv " + (t - 1), false); SetButton(false); return; }
             int m = WeaponMath.UpgradeMoney(t), ore = WeaponMath.UpgradeOre(t), oc = WeaponMath.UpgradeOreCount(t);
             tCost.text = Money(m) + (ore != 0 ? "   " + Have(ore, oc) : "");
             SetButton(state.money >= m && (ore == 0 || state.storage[ore] >= oc));
@@ -248,20 +247,20 @@ namespace BlockWorld
             bool pouch = state.HasModule(BackpackMath.MOD_POUCH);
             int w = state.gridW, h = state.gridH, b = state.packLevel + 1;
             LayoutGrid(curCells, null, w, h, w, h);
-            tCur.text = "今 " + w + "×" + h;
+            tCur.text = w + " × " + h;
             if (b > BackpackMath.LEVELS)
             {
-                nextGrid.gameObject.SetActive(false); tNext.text = "一番大きい"; tCost.text = "これ以上は広げられない"; SetButton(false); return;
+                nextGrid.gameObject.SetActive(false); tNext.text = "MAX"; tCost.text = ""; SetButton(false); return;
             }
             nextGrid.gameObject.SetActive(true);
             int nw = BackpackMath.GridW(b), nh = BackpackMath.GridH(b, pouch);
             LayoutGrid(nextCells, nextCellFilters, nw, nh, w, h);
-            tNext.text = "次 " + nw + "×" + nh;
+            tNext.text = nw + " × " + nh;
             int m = BackpackMath.UpgradeMoney(b), ore = BackpackMath.UpgradeOre(b), oc = BackpackMath.UpgradeOreCount(b);
             int ba = ArtifactMath.BackpackReq(b);
             string s = Money(m) + "   " + Have(ore, oc) + Art(ba, 1);
             bool empty = state.UsedCells() == 0;
-            if (!empty) s += "\n" + Col("先にバックパックを空にする", false);
+            if (!empty) s += "\n" + Col("0 / " + state.UsedCells(), false);
             tCost.text = s;
             SetButton(empty && state.money >= m && state.storage[ore] >= oc && (ba == ArtifactMath.NONE || state.artifacts[ba] >= 1));
         }
@@ -271,7 +270,7 @@ namespace BlockWorld
         {
             int quota = train != null ? train.RunQuota() : 0, haul = train != null ? train.Haul() : 0;
             bool done = run != null && run.QuotaDone();
-            if (tQuota != null) tQuota.text = done ? Col("ノルマ達成！ " + haul + " / " + quota, true) : "ノルマ " + haul + " / " + quota;
+            if (tQuota != null) tQuota.text = done ? Col("✓ " + haul + " / " + quota, true) : haul + " / " + quota;
             float f = quota > 0 ? Mathf.Clamp01(haul / (float)quota) : 1f;
             if (barFill != null) barFill.localScale = new Vector3(f < 0.001f ? 0.001f : f, 1f, 1f);
             if (barFillFilter != null) barFillFilter.sharedMesh = done ? barDoneMesh : barFillMesh;
@@ -279,7 +278,7 @@ namespace BlockWorld
             int n = 0, v = 0;
             for (int o = 0; o < MineGen.BLOCK_TYPES; o++) { n += counts[o]; v += MarketMath.BasePrice(o) * counts[o]; }
             if (tInfo != null)
-                tInfo.text = done ? "Use で拠点へ帰る（積んだ分は払われる）" : n > 0 ? "積める鉱石 " + n + " 個（値打ち " + v + "）" : "鉱石を掘って持ってくる";
+                tInfo.text = done || n <= 0 ? "" : "+" + v;
             if (tButton != null) tButton.text = done ? "帰る" : "積む";
             SetButton(done || n > 0);
         }
@@ -303,7 +302,7 @@ namespace BlockWorld
                 }
                 rowA[i].text = s;
             }
-            if (tStatus != null) tStatus.text = "灰色は部品で解放（鉱山に落ちている）　お金 " + state.money + " G";
+            if (tStatus != null) tStatus.text = state.money + " G";
         }
     }
 }

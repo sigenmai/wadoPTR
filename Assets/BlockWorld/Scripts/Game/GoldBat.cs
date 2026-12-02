@@ -38,7 +38,7 @@ namespace BlockWorld
                 if (Random.value < chance) Spawn(lp);
                 return;
             }
-            if (Time.time > until) { Hide(); if (hud != null) hud.Message("金のコウモリは逃げていった…", 1.5f); return; }
+            if (Time.time > until) { Hide(); return; }
             Vector3 me = lp.GetPosition() + Vector3.up;
             Vector3 away = model.position - me; away.y = 0f;
             if (away.sqrMagnitude > 1e-4f) dir = Vector3.Lerp(dir, away.normalized, Time.deltaTime * 1.5f).normalized;
@@ -65,7 +65,6 @@ namespace BlockWorld
                 model.gameObject.SetActive(true);
                 alive = true; until = Time.time + life;
                 if (squeak != null) { squeak.transform.position = model.position; squeak.pitch = 2.2f; squeak.Play(); }
-                if (hud != null) hud.Message("<color=#ffd24a>金のコウモリだ！ 叩けば金鉱石！</color>", 2.5f);
                 return;
             }
         }
@@ -78,7 +77,7 @@ namespace BlockWorld
             float along = Vector3.Dot(oc, d);
             if (along < 0f || along > reach || (oc - d * along).magnitude > 0.7f) return false;
             for (int i = 0; i < 6; i++) if (gadgets != null) gadgets.DropStack(BackpackMath.OreItemKind(MineGen.GOLD), MineGen.GOLD, 1, model.position);
-            if (hud != null) hud.Celebrate("金のコウモリ！ 金鉱石 ×6");
+            if (hud != null) hud.SfxCoin();   // 金鉱石がばらまかれるのが見える
             if (squeak != null) { squeak.transform.position = model.position; squeak.pitch = 1.6f; squeak.Play(); }
             Hide();
             return true;

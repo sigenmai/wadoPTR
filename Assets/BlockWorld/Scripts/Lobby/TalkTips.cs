@@ -24,8 +24,7 @@ namespace BlockWorld
             if (mode == 2 && state != null)
             {
                 int t = state.weaponTier;
-                s = t <= 0 ? "かかし：剣がないと素手（ツルハシ）で叩くだけ。鍛冶屋で剣を作ろう"
-                           : "かかし：" + WeaponMath.Name(t) + " のダメージは " + WeaponMath.Damage(t) + (WeaponMath.HunterStagger(t) > 0f ? "。ハンターもひるむ" : "");
+                s = t <= 0 ? "—" : WeaponMath.Name(t) + "  <size=140%>" + WeaponMath.Damage(t) + "</size>";
                 hud.Message(s, 3.5f);
                 return;
             }
@@ -36,9 +35,9 @@ namespace BlockWorld
                 if (ev != 0)
                 {
                     bool boom = MarketMath.EventOf(ev, day) == MarketMath.EVENT_BOOM;
-                    s = PlayerState.OreName(ev) + " が今日は" + (boom ? "高く売れるらしい" : "安いらしい。売るのは明日にしな");
+                    s = PlayerState.OreName(ev) + (boom ? "が跳ねてる" : "はしばらく寝かせとけ");
                 }
-                else s = "今日の相場は落ち着いてるよ。おすすめは " + PlayerState.OreName(MineEvents.BestOre(day));
+                else s = "今日は" + PlayerState.OreName(MineEvents.BestOre(day)) + "の日だ";
             }
             else if (lines != null && lines.Length > 0) s = lines[(mode == 1 ? next - 1 : next) % lines.Length];
             int count = (lines != null ? lines.Length : 0) + (mode == 1 ? 1 : 0);

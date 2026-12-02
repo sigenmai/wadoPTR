@@ -19,10 +19,11 @@ namespace BlockWorld
         public void Upgrade(int f)
         {
             if (state == null) return;
-            if (!state.loaded) { hud.Message("記録を読み込んでいます…少し待って", 2f); return; }
+            if (!state.loaded) { hud.Deny(); return; }
             int before = state.FacilityLevel(f), rank = state.MaxRank();
-            hud.Message(state.TryUpgradeFacility(f), 4f);
-            if (state.FacilityLevel(f) > before) hud.Celebrate(state.MaxRank() > rank ? "★" + state.MaxRank() + " 解放！" : PlayerState.FacilityName(f) + " Lv" + state.FacilityLevel(f));
+            state.TryUpgradeFacility(f);
+            if (state.FacilityLevel(f) <= before) { hud.Deny(); return; }
+            if (state.FacilityLevel(f) > before) hud.Celebrate(state.MaxRank() > rank ? "★ " + state.MaxRank() : PlayerState.FacilityName(f) + "  Lv " + state.FacilityLevel(f));
             refresh = 0f;
         }
 
@@ -31,18 +32,18 @@ namespace BlockWorld
             refresh -= Time.deltaTime;
             if (refresh > 0f || state == null || text == null) return;
             refresh = 1f;
-            string s = "<b>施設の強化</b>  <size=80%>拠点レベル " + state.BaseLevel() + "  →  出動 ★" + state.MaxRank() + " まで</size>\n";
+            string s = "<b>施設</b>  <size=80%>Lv " + state.BaseLevel() + "   ★ " + state.MaxRank() + "</size>\n";
             for (int f = 0; f < RunRules.FACILITIES; f++)
             {
                 int lv = state.FacilityLevel(f);
                 s += PlayerState.FacilityName(f) + " Lv" + lv;
                 if (lv >= RunRules.FACILITY_MAX) s += "  <color=#7dff8a>最大</color>\n";
                 else s += "  <size=80%><color=#ffd24a>" + RunRules.FacilityMoney(lv) + " G</color> ＋ " + PlayerState.OreName(RunRules.FacilityOre(lv)) + " " + RunRules.FacilityOreCount(lv)
-                          + "（倉庫 " + state.storage[RunRules.FacilityOre(lv)] + "）</size>\n";
+                          + " <color=#aaaaaa>(" + state.storage[RunRules.FacilityOre(lv)] + ")</color></size>\n";
             }
             text.text = s;
             if (artifactText == null) return;
-            string a = "<b>遺物</b> <size=80%>（かけら 10 個で工房が組み直す）</size>\n<size=80%>";
+            string a = "<b>遺物</b>\n<size=80%>";
             int shown = 0;
             for (int k = 0; k < ArtifactMath.COUNT; k++)
             {
@@ -50,7 +51,7 @@ namespace BlockWorld
                 a += ArtifactMath.Name(k) + " ×" + state.artifacts[k] + " <color=#aaaaaa>(" + state.fragments[k] + "/10)</color>" + (shown % 2 == 1 ? "\n" : "   ");
                 shown++;
             }
-            if (shown == 0) a += "まだない。深く潜って生きて帰ると、かけらがもらえる";
+            if (shown == 0) a += "<color=#888888>—</color>";
             artifactText.text = a + "</size>";
         }
     }

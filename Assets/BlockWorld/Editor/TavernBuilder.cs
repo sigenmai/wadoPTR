@@ -87,7 +87,7 @@ namespace BlockWorld.EditorTools
                 go.transform.rotation = Quaternion.Euler(0f, 90f + i * 8f, 0f);
                 var bc = go.AddComponent<BoxCollider>(); bc.size = new Vector3(0.1f, 0.1f, 0.65f);
                 var rb = go.AddComponent<Rigidbody>(); rb.mass = 0.05f; rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-                var pu = go.AddComponent<VRC.SDK3.Components.VRCPickup>(); pu.pickupable = true; pu.InteractionText = "ダーツの矢（投げる）";
+                var pu = go.AddComponent<VRC.SDK3.Components.VRCPickup>(); pu.pickupable = true; pu.InteractionText = "ダーツ";
                 go.AddComponent<VRC.SDK3.Components.VRCObjectSync>();
                 var d = UdonSharpUndo.AddComponent<Dart>(go);
                 d.board = boardCol; d.boardScript = board;

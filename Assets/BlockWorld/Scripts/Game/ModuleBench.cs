@@ -40,10 +40,9 @@ namespace BlockWorld
         public bool Equip(int slot, int module)
         {
             int before = slot == 0 ? state.modR : state.modL;
-            string msg = state.Equip(slot, module);
-            hud.Message(msg, 2.5f);
+            state.Equip(slot, module);
             int after = slot == 0 ? state.modR : state.modL;
-            if (after == before) return false;
+            if (after == before) { hud.Deny(); return false; }
             if (clickSound != null) { clickSound.transform.position = slot == 0 ? socketR.position : socketL.position; clickSound.Play(); }
             VRCPlayerApi lp = Networking.LocalPlayer;
             if (lp != null)

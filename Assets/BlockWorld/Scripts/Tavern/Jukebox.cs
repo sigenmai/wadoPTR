@@ -24,7 +24,7 @@ namespace BlockWorld
             track = n == 0 ? 0 : (track + 1) % (n + 1);
             RequestSerialization();
             Apply();
-            if (hud != null) hud.Message(track == 0 ? "音楽を止めた" : "♪ " + (titles != null && track - 1 < titles.Length ? titles[track - 1] : "曲 " + track), 2f);
+            if (hud != null && track > 0) hud.Message("♪ " + (titles != null && track - 1 < titles.Length ? titles[track - 1] : "" + track), 2f);
         }
 
         public override void OnDeserialization() { Apply(); }

@@ -115,10 +115,10 @@ namespace BlockWorld
             for (int k = 1; k <= BackpackMath.TOOL_KINDS; k++)
             {
                 int c = BackpackMath.ITEM_MARKER + ((start - BackpackMath.ITEM_MARKER + k) % (BackpackMath.TOOL_KINDS - BackpackMath.ITEM_MARKER));
-                if (state.CountItem(c) > 0) { selected = c; hud.Message("道具：" + GadgetMath.ItemName(c) + "（" + state.CountItem(c) + "）", 1.5f); return; }
+                if (state.CountItem(c) > 0) { selected = c; hud.SfxClick(); return; }   // スロットがはねて替わるのが見える
             }
             selected = -1;
-            hud.Message("道具がありません（拠点の道具棚で入れる）", 1.5f);
+            hud.Deny();
         }
 
         void Update()
@@ -199,20 +199,20 @@ namespace BlockWorld
             if (near >= 0 && selected != BackpackMath.ITEM_ZIPLINE) { StartRide(near, me); return; }
             if (selected < 0) { Cycle(); if (selected < 0) return; }
             int k = selected;
-            if (k == BackpackMath.ITEM_FOOD && run.HasRestriction(RunRules.R_NO_FOOD)) { hud.Message("今回は弁当が食べられない（縛り）", 1.5f); return; }
-            if (k == BackpackMath.ITEM_TORCH && run.HasRestriction(RunRules.R_NO_TORCH)) { hud.Message("今回は松明が使えない（縛り）", 1.5f); return; }
-            if (k == BackpackMath.ITEM_FOOD) { if (state.TakeItem(k)) { run.Heal(GadgetMath.FOOD_HEAL); hud.Message("弁当を食べた（体力 +" + (int)GadgetMath.FOOD_HEAL + "）", 1.5f); } return; }
+            if (k == BackpackMath.ITEM_FOOD && run.HasRestriction(RunRules.R_NO_FOOD)) { hud.Deny(); return; }
+            if (k == BackpackMath.ITEM_TORCH && run.HasRestriction(RunRules.R_NO_TORCH)) { hud.Deny(); return; }
+            if (k == BackpackMath.ITEM_FOOD) { if (state.TakeItem(k)) { run.Heal(GadgetMath.FOOD_HEAL); hud.SfxOre(); } return; }
             if (k == BackpackMath.ITEM_WHISTLE)
             {
-                if (run.HasRestriction(RunRules.R_NO_WHISTLE)) { hud.Message("今回は帰還の笛が使えない（縛り）", 2f); return; }
+                if (run.HasRestriction(RunRules.R_NO_WHISTLE)) { hud.Deny(); return; }
                 if (!run.QuotaDone()) { run.ReturnToLobby(); return; }   // ノルマ前は帰れない（笛は使わない）
                 if (state.TakeItem(k)) run.ReturnToLobby();
                 return;
             }
-            if (k == BackpackMath.ITEM_FUEL) { hud.Message("燃料はドリルで掘ると自動で使う", 1.5f); return; }
+            if (k == BackpackMath.ITEM_FUEL) { hud.Deny(); return; }
             if (k == BackpackMath.ITEM_HOOK)
             {
-                if (!Aim(GadgetMath.HOOK_RANGE)) { hud.Message("届かない（16 ブロックまで）", 1f); return; }
+                if (!Aim(GadgetMath.HOOK_RANGE)) { hud.Deny(); return; }
                 hooking = true; hookTo = aimHit.point + aimHit.normal * 0.6f; hookTime = 0f;
                 if (hookRope != null) hookRope.gameObject.SetActive(true);
                 return;   // 何度でも使える
@@ -223,7 +223,7 @@ namespace BlockWorld
                 if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetSmoke), at);
                 return;
             }
-            if (!Aim(6f)) { hud.Message("置く場所を見て使う", 1f); return; }
+            if (!Aim(6f)) { hud.Deny(); return; }
             Vector3 pt = aimHit.point; Vector3 n = aimHit.normal;
             bool floor = n.y > 0.7f, wall = Mathf.Abs(n.y) < 0.3f;
             if (k == BackpackMath.ITEM_MARKER) { if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetMarker), pt + n * 0.02f, nMarker); return; }
@@ -231,19 +231,19 @@ namespace BlockWorld
             if (k == BackpackMath.ITEM_BOMB) { if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetBomb), pt + n * 0.05f, lp.playerId); return; }
             if (k == BackpackMath.ITEM_JUMPPAD)
             {
-                if (!floor) { hud.Message("床に置く", 1f); return; }
+                if (!floor) { hud.Deny(); return; }
                 if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetPad), pt);
                 return;
             }
             if (k == BackpackMath.ITEM_SUPPORT)
             {
-                if (!floor) { hud.Message("床に置く", 1f); return; }
+                if (!floor) { hud.Deny(); return; }
                 if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetSupport), pt);
                 return;
             }
             if (k == BackpackMath.ITEM_LADDER)
             {
-                if (!wall) { hud.Message("壁に立てかける", 1f); return; }
+                if (!wall) { hud.Deny(); return; }
                 float yaw = Mathf.Atan2(-n.x, -n.z) * Mathf.Rad2Deg;   // はしごの「壁 = +Z」を壁の方へ
                 Vector3 foot = pt + n * 0.1f; foot.y = Mathf.Floor(foot.y - world.mineRoot.position.y + 0.001f) + world.mineRoot.position.y;
                 if (state.TakeItem(k)) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetLadder), foot, yaw);
@@ -251,12 +251,12 @@ namespace BlockWorld
             }
             if (k == BackpackMath.ITEM_ZIPLINE)
             {
-                if (!floor) { hud.Message("床に杭を打つ", 1f); return; }
-                if (!zipStarted) { pendingZip = pt; zipStarted = true; hud.Message("1 本目の杭を打った。もう 1 本を 32 ブロック以内の見通せる所へ", 3f); return; }
+                if (!floor) { hud.Deny(); return; }
+                if (!zipStarted) { pendingZip = pt; zipStarted = true; hud.SfxClick(); return; }
                 float len = Vector3.Distance(pendingZip, pt);
-                if (len > GadgetMath.ZIP_MAX) { hud.Message("遠すぎる（32 ブロックまで）", 1.5f); return; }
-                if (len < 3f) { hud.Message("近すぎる", 1f); return; }
-                if (Physics.Linecast(pendingZip + Vector3.up * 1.9f, pt + Vector3.up * 1.9f)) { hud.Message("間に壁がある（見通せる所へ）", 1.5f); return; }
+                if (len > GadgetMath.ZIP_MAX) { hud.Deny(); return; }
+                if (len < 3f) { hud.Deny(); return; }
+                if (Physics.Linecast(pendingZip + Vector3.up * 1.9f, pt + Vector3.up * 1.9f)) { hud.Deny(); return; }
                 if (state.TakeItem(k)) { SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetZip), pendingZip, pt); zipStarted = false; }
                 return;
             }
@@ -417,7 +417,6 @@ namespace BlockWorld
             // 低い方へ（同じ高さなら遠い方へ）滑る
             rideDir = zipB[k].y < zipA[k].y || (Mathf.Abs(zipB[k].y - zipA[k].y) < 0.5f && rideT < 0.5f) ? 1f : -1f;
             riding = k;
-            hud.Message("ジップライン！（もう一度使うと手を離す）", 1.5f);
         }
 
         void Ride(VRCPlayerApi lp, Vector3 me)
@@ -496,13 +495,7 @@ namespace BlockWorld
                 rb.velocity = new Vector3(Random.Range(-1.2f, 1.2f), 2.6f, Random.Range(-1.2f, 1.2f));
                 rb.angularVelocity = new Vector3(Random.Range(-6f, 6f), Random.Range(-6f, 6f), Random.Range(-6f, 6f));
             }
-            if (!chunkHintShown && ore != 0)
-            {
-                chunkHintShown = true;
-                hud.Message("鉱石が出た！ 持って Use でバックパックへ入れる", 3f);
-            }
         }
-        bool chunkHintShown;
 
         /// <summary>
         /// 部品を鉱山に落とす（自分の手元だけ。仲間もそれぞれ拾える）：木箱・樽・トロッコ・たき火・祭壇などの小物の上に、
@@ -533,7 +526,7 @@ namespace BlockWorld
             int left = state.PutBack(nuggetKind[k], nuggetOre[k], before);
             if (left == before)
             {
-                hud.Message("バックパックがいっぱい！（開いて並べ替えるか、何かを捨てる）", 2f);
+                hud.Deny();
                 nuggetReady[k] = Time.time + 2f;
                 return 0;
             }

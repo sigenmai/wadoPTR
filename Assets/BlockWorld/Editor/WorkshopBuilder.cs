@@ -149,7 +149,7 @@ namespace BlockWorld.EditorTools
                 rb.interpolation = RigidbodyInterpolation.Interpolate; rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
                 var pu = go.AddComponent<VRC.SDK3.Components.VRCPickup>();
                 pu.pickupable = true; pu.AutoHold = VRC.SDKBase.VRC_Pickup.AutoHoldMode.Yes;
-                pu.InteractionText = "拾う（持って Use でバックパックへ）"; pu.UseText = "バックパックへ入れる";
+                pu.InteractionText = "拾う"; pu.UseText = "しまう";
                 var oc = UdonSharpUndo.AddComponent<OreChunk>(go);
                 oc.owner = gc; oc.index = i;
                 UdonSharpEditorUtility.CopyProxyToUdon(oc); EditorUtility.SetDirty(oc);

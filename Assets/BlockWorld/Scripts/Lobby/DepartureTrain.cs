@@ -210,14 +210,14 @@ namespace BlockWorld
             // 前の隊が鉱山にいる間は出ない（同じ鉱山を作り直すと、中の人が岩に埋まる）
             if (MinersInMine() > 0 && departMs != 0 && Since() < TrainMath.COUNTDOWN + rideSec + MAX_RUN)
             {
-                if (player != null && player.hud != null) player.hud.Message("前の隊がまだ鉱山にいます（" + MinersInMine() + " 人）。帰ってくるまで待って", 3f);
+                if (player != null && player.hud != null) player.hud.Deny();
                 return;
             }
             int maxRank = player != null ? player.MaxRank() : 1;
             if (rank > maxRank)
             {
                 rank = maxRank;
-                if (player != null && player.hud != null) player.hud.Message("隊長の拠点レベル・許可証では ★" + maxRank + " までです", 3f);
+                if (player != null && player.hud != null) player.hud.Deny();
             }
             if (TrainMath.RiderCount(riders) <= 0) return;
             Networking.SetOwner(Networking.LocalPlayer, gameObject);
@@ -335,10 +335,10 @@ namespace BlockWorld
             for (int i = 0; i < rank; i++) stars += "★";
             if (st == TrainMath.STATE_BOARDING)
             {
-                int my = player != null ? player.MaxRank() : 1;
                 int busy = MinersInMine();
-                if (busy > 0) { board.text = "出動トロッコ  " + stars + "\n<color=#ff8a7a>前の隊が鉱山にいます（" + busy + " 人）</color>\nノルマ " + Haul() + " / " + RunQuota() + "\n帰ってくるまで出発できない"; return; }
-                board.text = "出動トロッコ  " + stars + (bet > 0 ? "  <color=#ffb04a>" + BetText(bet) + "（ノルマも払いも）</color>" : "") + "\n乗っている人 " + n + " / " + TrainMath.SEATS + "\n隊長がレバーを引くと出発\n<size=70%>あなたが隊長なら ★" + my + " まで（拠点レベル " + (player != null ? player.BaseLevel() : 0) + "）</size>";
+                if (busy > 0) { board.text = stars + "\n<color=#ff8a7a>IN MINE  " + busy + "</color>\n" + Haul() + " / " + RunQuota(); return; }
+                string seats = ""; for (int i = 0; i < TrainMath.SEATS; i++) seats += i < n ? "●" : "○";   // 乗っている人を点で
+                board.text = stars + (bet > 0 ? "  <color=#ffb04a>×" + (bet == 1 ? "1.5" : "2") + "</color>" : "") + "\n" + seats;
                 return;
             }
             // 出発したら、その回のイベントと縛り（種とランクで全員同じ）
@@ -349,11 +349,11 @@ namespace BlockWorld
                 string ev = "", rs = "";
                 for (int i = 0; i < ne; i++) ev += (i > 0 ? "・" : "") + MineEvents.Name(evBuf[i]);
                 for (int i = 0; i < nr; i++) rs += (i > 0 ? "・" : "") + RunController.RestrictionName(rBuf[i]);
-                infoText = "\n<size=75%><color=#ffd24a>" + ev + "</color>" + (rs.Length > 0 ? "\n<color=#ff8a7a>縛り：" + rs + "</color>" : "") + "</size>";
+                infoText = "\n<size=75%><color=#ffd24a>" + ev + "</color>" + (rs.Length > 0 ? "\n<color=#ff8a7a>" + rs + "</color>" : "") + "</size>";
             }
-            string info = infoText + "\n<size=75%><color=#7dd8ff>ノルマ " + RunQuota() + "（帰りのトロッコに積む）</color></size>";
-            if (st == TrainMath.STATE_COUNTDOWN) board.text = "出発まで " + TrainMath.CountdownLeft(since) + "  " + stars + info;
-            else board.text = "出動中 " + stars + info;
+            string info = infoText + "\n<size=75%><color=#7dd8ff>QUOTA " + RunQuota() + "</color></size>";
+            if (st == TrainMath.STATE_COUNTDOWN) board.text = "<size=160%>" + TrainMath.CountdownLeft(since) + "</size>  " + stars + info;
+            else board.text = stars + info;
         }
     }
 }

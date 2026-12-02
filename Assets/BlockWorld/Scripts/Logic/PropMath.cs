@@ -44,22 +44,22 @@ namespace BlockWorld
         {
             switch (model)
             {
-                case MineDeco.MODEL_CRATES: return "木箱を壊す";
-                case MineDeco.MODEL_BARREL: return "樽を割る";
-                case MineDeco.MODEL_SACKS: return "袋を探る";
-                case MineDeco.MODEL_MINECART: return "トロッコの中を探る";
-                case MineDeco.MODEL_CAMPFIRE: return "たき火で休む";
-                case MineDeco.MODEL_BEDROLL: return "寝袋で休む";
-                case MineDeco.MODEL_THRONE: return "王座に座って休む";
-                case MineDeco.MODEL_MUSHROOM_BIG: case MineDeco.MODEL_MUSHROOM_SMALL: return "光るキノコを食べる";
-                case MineDeco.MODEL_CRYSTAL_PURPLE: case MineDeco.MODEL_CRYSTAL_PURPLE_BIG: return "紫の結晶を欠く（売れる）";
+                case MineDeco.MODEL_CRATES: return "壊す";
+                case MineDeco.MODEL_BARREL: return "割る";
+                case MineDeco.MODEL_SACKS: return "探る";
+                case MineDeco.MODEL_MINECART: return "探る";
+                case MineDeco.MODEL_CAMPFIRE: return "休む";
+                case MineDeco.MODEL_BEDROLL: return "休む";
+                case MineDeco.MODEL_THRONE: return "休む";
+                case MineDeco.MODEL_MUSHROOM_BIG: case MineDeco.MODEL_MUSHROOM_SMALL: return "食べる";
+                case MineDeco.MODEL_CRYSTAL_PURPLE: case MineDeco.MODEL_CRYSTAL_PURPLE_BIG: return "結晶を欠く";
                 case MineDeco.MODEL_CRYSTAL_TEAL: case MineDeco.MODEL_CRYSTAL_TEAL_BIG: case MineDeco.MODEL_CRYSTAL_RED: return "結晶を欠く";
-                case MineDeco.MODEL_ANVIL: return "金床でツルハシを研ぐ";
-                case MineDeco.MODEL_ALTAR: return "祭壇に鉱石を捧げる";
-                case MineDeco.MODEL_COFFIN: return "棺を開ける";
-                case MineDeco.MODEL_STATUE: return "守護者の像に祈る";
-                case MineDeco.MODEL_BRAZIER: return "かがり火に火をつける";
-                case MineDeco.MODEL_COCOON: return "繭を切り開く";
+                case MineDeco.MODEL_ANVIL: return "研ぐ";
+                case MineDeco.MODEL_ALTAR: return "捧げる";
+                case MineDeco.MODEL_COFFIN: return "開ける";
+                case MineDeco.MODEL_STATUE: return "祈る";
+                case MineDeco.MODEL_BRAZIER: return "火をつける";
+                case MineDeco.MODEL_COCOON: return "切り開く";
             }
             return "";
         }

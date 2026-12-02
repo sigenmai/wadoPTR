@@ -49,11 +49,8 @@ namespace BlockWorld
             state.AddMoney(roll[0]);
             int got = 0;
             for (int i = 0; i < roll[2]; i++) if (state.AddOre(roll[1])) got++;
-            string msg = "宝箱：" + roll[0] + " G";
-            if (got > 0) msg += "・" + PlayerState.OreName(roll[1]) + " ×" + got;
-            if (got < roll[2]) msg += "（バックパックがいっぱい）";
-            if (roll[3] != ArtifactMath.NONE) { state.FoundArtifact(roll[3]); msg += "\n<color=#ffd24a>遺物を見つけた：" + ArtifactMath.Name(roll[3]) + "</color>（生きて帰れば持ち帰れる）"; }
-            if (hud != null) hud.Message(msg, 4f);
+            if (hud != null) { hud.PopCoin("+" + roll[0] + " G"); hud.SfxCoin(); if (got > 0) hud.PopOre(roll[1], "+" + got); }
+            if (roll[3] != ArtifactMath.NONE) { state.FoundArtifact(roll[3]); if (hud != null) hud.Celebrate(ArtifactMath.Name(roll[3])); }
             if (openSound != null) openSound.Play();
             animT = 0f;
         }

@@ -20,10 +20,18 @@ namespace BlockWorld
         public override void Interact()
         {
             if (state == null) return;
-            if (!state.loaded) { hud.Message("記録を読み込んでいます…少し待って", 2f); return; }
-            string msg = !state.Unlocked(kind) ? state.TryUnlock(kind)
-                       : GadgetMath.IsGadget(kind) && state.CountItem(kind) > 0 ? state.ShelfReturn(kind) : state.ShelfTake(kind, state.FacilityLevel(RunRules.F_WORKSHOP));
-            if (hud != null) hud.Message(msg, 3f);
+            if (!state.loaded) { hud.Deny(); return; }
+            bool wasLocked = !state.Unlocked(kind);
+            int before = state.CountItem(kind), money = state.money;
+            if (wasLocked) state.TryUnlock(kind);
+            else if (GadgetMath.IsGadget(kind) && before > 0) state.ShelfReturn(kind);
+            else state.ShelfTake(kind, state.FacilityLevel(RunRules.F_WORKSHOP));
+            if (hud != null)
+            {
+                if (wasLocked && state.Unlocked(kind)) hud.Celebrate(GadgetMath.ItemName(kind));   // 解放：品物の名前だけ大きく
+                else if (state.CountItem(kind) != before) { hud.SfxClick(); if (state.money < money) hud.PopCoin("-" + (money - state.money) + " G"); }
+                else hud.Deny();   // 足りない・入らない（札が灰色・赤で見せる）
+            }
             Refresh();
         }
 

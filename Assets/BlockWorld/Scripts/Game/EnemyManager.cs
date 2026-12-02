@@ -365,7 +365,7 @@ namespace BlockWorld
                 {
                     windup[i] = EnemyMath.WindupSeconds(t);
                     PlayOneShot(i, EnemyMath.A_ATTACK);   // 溜め → 一撃（クリップの一撃の時刻 = 溜めの秒）
-                    if (t != EnemyMath.LAMP && hud != null) hud.Message("<color=#ff6a4a>" + EnemyMath.Name(t) + "が構えた！ 離れろ！</color>", 0.8f);
+                    // 構え：敵の溜めの動き（アニメーション）と音で見せる
                 }
             }
             // ハンターの前触れ
@@ -395,9 +395,9 @@ namespace BlockWorld
                 if (ns == EnemyMath.S_CHASE && inMine && nushiDist < 48f)
                 {
                     if (roar != null) roar.Play();
-                    hud.Message("<color=#d070ff><size=130%>ハンターに気づかれた！</size></color>\n走って逃げろ（しゃがんで静かにしても見失う）", 3.5f);
+                    hud.Alert("HUNTED"); hud.Shake(0.6f);
                 }
-                if (ns == EnemyMath.S_WANDER && lastNushiState == EnemyMath.S_CHASE && inMine && nushiDist < 48f) hud.Message("ハンターが追うのをやめた…", 2f);
+                // 追うのをやめた：うなりが遠のく音で分かる
                 lastNushiState = ns;
             }
             // 走る音（持ち主へ）
@@ -448,10 +448,10 @@ namespace BlockWorld
             {
                 if (stagger > 0f)
                 {
-                    hud.Message("ハンターがひるんだ！ 今のうちに逃げろ！", 1.5f);
+                    hud.Shake(0.3f);
                     SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetStagger), stagger);   // 全員でひるむ動きを見る（持ち主は止める）
                 }
-                else hud.Message("ハンターには効かない！ 逃げろ！", 1.5f);
+                else hud.Deny();
                 return true;
             }
             int pid = Networking.LocalPlayer != null ? Networking.LocalPlayer.playerId : 0;
@@ -506,9 +506,7 @@ namespace BlockWorld
             int t = TypeOf(info[slot]);
             int ore = EnemyMath.Drop(t, (int)(Random.value * 100f));
             if (hitSound != null && dieClip != null) hitSound.PlayOneShot(dieClip);
-            string msg = EnemyMath.Name(t) + "を倒した！";
-            if (ore != 0 && state.AddOre(ore)) msg += "  +1 " + PlayerState.OreName(ore);
-            hud.Message(msg, 2f);
+            if (ore != 0 && state.AddOre(ore)) hud.PopOre(ore, "+1");
         }
 
         // ---- 煙玉・爆薬（持ち主の手元で）----
@@ -717,7 +715,7 @@ namespace BlockWorld
             if (lp != null && lp.playerId != playerId && run != null && run.InMine())
             {
                 VRCPlayerApi who = VRCPlayerApi.GetPlayerById(playerId);
-                hud.Message((who != null ? who.displayName : "仲間") + " が倒れた！ そばで 3 秒待つと起こせる", 3f);
+                hud.Alert(who != null ? who.displayName : "DOWN");
             }
         }
 

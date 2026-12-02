@@ -145,9 +145,24 @@ namespace BlockWorld
         public void PopCoin(string s) { Feed(coinIcon, s); }
         public void Pop(string s) { Feed(gemIcon, s); }
 
+        /// <summary>できない（届かない・置けない・いっぱい・足りない）：文字を出さずに、HUD を横に震わせて短い音。</summary>
+        public void Shake(float seconds) { shakeUntil = Time.time + seconds; shakeRoot = Time.time + seconds; }
+        float shakeRoot = -10f;
+
+        public void Deny() { denyStart = Time.time; Sfx(clickClip); }
+        float denyStart = -10f;
+
+        /// <summary>危ない知らせ：赤い垂れ幕（短い英語）。</summary>
+        public void Alert(string s)
+        {
+            Celebrate(s);
+            if (titleText != null) titleText.color = new Color(1f, 0.35f, 0.28f);
+            Sfx(hurtClip);
+        }
+
         public void Celebrate(string s)
         {
-            if (titleText != null) titleText.text = s;
+            if (titleText != null) { titleText.text = s; titleText.color = new Color(1f, 0.85f, 0.3f); }
             titleStart = Time.time; titleUntil = Time.time + 2.8f;
             if (bannerRoot != null) bannerRoot.gameObject.SetActive(true);
             Sfx(levelClip);
@@ -191,12 +206,15 @@ namespace BlockWorld
             Vector3 target = h.position + h.rotation * new Vector3(0f, -0.08f, distance);
             float k = 1f - Mathf.Exp(-follow * Time.deltaTime);
             root.position = Vector3.Lerp(root.position, target, k);
+            float dn = Time.time - denyStart;
+            if (Time.time < shakeRoot) root.position += h.rotation * new Vector3(Mathf.Sin(Time.time * 61f) * 0.004f, Mathf.Cos(Time.time * 47f) * 0.003f, 0f);   // 地面の揺れ
+            if (dn < 0.28f) root.position += h.rotation * new Vector3(Mathf.Sin(dn * 95f) * 0.012f * (1f - dn / 0.28f), 0f, 0f);   // できない：横に震える
             root.rotation = Quaternion.Slerp(root.rotation, h.rotation, k);
             float now = Time.time;
             if (!based)
             {
                 based = true;
-                if (keyHint != null) keyHint.text = lp.IsUserInVR() ? "左グリップ 選ぶ / 左トリガー 使う" : "Q 選ぶ / F 使う";
+                if (keyHint != null) keyHint.text = "";   // 操作の説明は出さない
                 if (orbRoot != null) orbBase = orbRoot.localPosition;
                 if (timerPlate != null) timerBase = timerPlate.localScale;
                 if (ribbonRoot != null) ribbonBase = ribbonRoot.localScale;

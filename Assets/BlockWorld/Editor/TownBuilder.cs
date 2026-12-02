@@ -12,36 +12,34 @@ namespace BlockWorld.EditorTools
     public static class TownBuilder
     {
         static readonly string[] ENGINEER = {
-            "バックパックは工房で広げられる。広げる前に中身は空にしておけよ",
-            "モジュールは棚から持って、作業台にはめるんだ。磁石は落ちた鉱石を吸い寄せる",
-            "鉱石は掘ると転がる。持って Use でバックパックへ入れな",
+            "……この縫い目、もう一段いけるな",
+            "重いだろ。袋は正直だ",
+            "いい傷だ。生きて帰った証拠だよ",
         };
         static readonly string[] NURSE = {
-            "体力が減ったら、鉱山のたき火や寝袋で休めるわ",
-            "光るキノコは食べられるの。大きいほうが元気が出るわ",
-            "守護者の像に祈ると、体力がすっかり戻るそうよ（1 回の潜りで 1 回）",
-            "棺は開けるとお金があるけど……ときどき呪われるから気をつけて",
+            "また擦りむいてる",
+            "深い所の空気は甘い匂いがするの。気をつけて",
+            "無事でよかった",
         };
         static readonly string[] BARTENDER = {
-            "ノルマを達成しないと帰りのトロッコは動かない。みんなで積むんだ",
-            "ハンターに剣は効かない。金の剣ならひるませられるがな",
+            "一杯どうだ",
+            "昨日の隊は半分しか戻らなかった",
+            "鉱山の歌は、低くなるほど危ない",
         };
         static readonly string[] BOOKS = {
-            "『坑夫の手引き』金床でツルハシを研ぐと、しばらく速く掘れる",
-            "『坑夫の手引き』祭壇に鉱石を捧げると、その 3 倍のお金に変わる",
-            "『坑夫の手引き』古いトロッコには鉱石が残っていることがある",
-            "『坑夫の手引き』木箱・樽・袋は壊すと中身が出る。空のこともある",
-            "『坑夫の手引き』かがり火に火をつけると辺りが明るくなる",
-            "『坑夫の手引き』結晶は欠ける。紫の結晶はそのまま売れる",
+            "『坑夫の手帖』……赤い光の奥には、なにかが眠っている",
+            "『坑夫の手帖』……金の羽音を聞いたら、追え",
+            "『坑夫の手帖』……祭壇は、捧げた者を忘れない",
+            "『古い地図』……線の先が、黒く塗りつぶされている",
         };
 
         static readonly string[] FOLK = {
-            "今日も鉱山へ行くのかい？ 気をつけてな",
-            "深い所ほど高い鉱石があるらしいよ。そのぶん危ないけど",
-            "木箱の上に部品が落ちてることがあるんだって",
-            "ハンターの足音が聞こえたら、すぐ逃げるんだよ",
-            "酒場のダーツ、なかなか真ん中に当たらないんだ",
-            "帰りのトロッコはノルマを積まないと動かないからね",
+            "今日も潜るのかい",
+            "ゆうべ、鉱山の奥で歌が聞こえたんだって",
+            "うちの人、まだ帰ってこないの",
+            "この町は鉱石でできてる",
+            "いい靴だね。泥だらけだけど",
+            "トロッコの鐘が鳴ると、みんな窓を見るんだ",
         };
 
         static string FolkName(string k)
@@ -77,18 +75,18 @@ namespace BlockWorld.EditorTools
                     st.stationExitPlayerLocation = seat.transform;
                     var ls = UdonSharpUndo.AddComponent<LobbySeat>(seat);
                     ls.station = st;
-                    SetText(ls, pi.model == "bed" ? "ベッドで休む" : "座る");
+                    SetText(ls, pi.model == "bed" ? "休む" : "座る");
                     seats++;
                     continue;
                 }
                 string[] lines = null; string speaker = ""; int mode = 0; string label = "";
                 switch (pi.model)
                 {
-                    case "npc_engineer": lines = ENGINEER; speaker = "技師"; label = "技師に話しかける"; break;
-                    case "npc_nurse": lines = NURSE; speaker = "看護師"; label = "看護師に話しかける"; break;
-                    case "npc_bartender": lines = BARTENDER; speaker = "酒場の主人"; mode = 1; label = "酒場の主人と話す（うわさ）"; break;
-                    case "bookshelf": lines = BOOKS; label = "本を読む"; break;
-                    case "training_dummy": lines = new string[0]; mode = 2; label = "かかしで剣を試す"; break;
+                    case "npc_engineer": lines = ENGINEER; speaker = "技師"; label = "話す"; break;
+                    case "npc_nurse": lines = NURSE; speaker = "看護師"; label = "話す"; break;
+                    case "npc_bartender": lines = BARTENDER; speaker = "酒場の主人"; mode = 1; label = "話す"; break;
+                    case "bookshelf": lines = BOOKS; label = "読む"; break;
+                    case "training_dummy": lines = new string[0]; mode = 2; label = "試す"; break;
                 }
                 if (lines == null) continue;
                 var go = new GameObject("Talk_" + pi.model + "_" + talks);
@@ -127,7 +125,7 @@ namespace BlockWorld.EditorTools
                     var tt = UdonSharpUndo.AddComponent<TalkTips>(go);
                     tt.lines = FOLK; tt.speaker = FolkName(n.kind); tt.hud = hud; tt.state = state;
                     UdonSharpEditorUtility.CopyProxyToUdon(npc); EditorUtility.SetDirty(npc);
-                    SetText(tt, "話しかける");
+                    SetText(tt, "話す");
                     folks++;
                 }
             Debug.Log("[BlockWorld] 拠点の働き：座れる所 " + seats + "・話しかける所 " + talks + "・町の人 " + folks);

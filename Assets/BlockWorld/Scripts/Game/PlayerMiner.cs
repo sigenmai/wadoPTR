@@ -97,12 +97,11 @@ namespace BlockWorld
         /// <summary>道具を出す（同じ物ならしまう）。剣が無ければ知らせる。</summary>
         public void Draw(int tool)
         {
-            if (tool == drawn) { drawn = TOOL_NONE; hud.Message(tool == TOOL_SWORD ? "剣をしまった" : "ツルハシをしまった", 1f); }
-            else if (tool == TOOL_SWORD && state.weaponTier <= 0) { hud.Message("剣がない（鍛冶屋で作れる）", 1.5f); return; }
+            if (tool == drawn) drawn = TOOL_NONE;
+            else if (tool == TOOL_SWORD && state.weaponTier <= 0) { hud.Deny(); return; }
             else
             {
                 drawn = tool;
-                hud.Message(tool == TOOL_SWORD ? WeaponMath.Name(state.weaponTier) + " を出した" : PlayerState.PickaxeName(state.tier) + " を出した", 1f);
             }
             swingT = -1f; tipValid = false; holding = false;
             PlayWhoosh(Networking.LocalPlayer != null ? Networking.LocalPlayer.GetPosition() + Vector3.up : transform.position);
@@ -156,7 +155,6 @@ namespace BlockWorld
                 if (Input.GetKeyDown(KeyCode.Alpha1)) Draw(TOOL_PICK);
                 if (Input.GetKeyDown(KeyCode.Alpha2)) Draw(TOOL_SWORD);
             }
-            if (!hintShown) { hintShown = true; hud.Message(vr ? "右手を腰の右で引き金：ツルハシ／腰の左で引き金：剣" : "1：ツルハシ　2：剣（もう一度押すとしまう）", 4f); }
             if (drawn == TOOL_SWORD && state.weaponTier <= 0) drawn = TOOL_NONE;
             bool wantSword = drawn == TOOL_SWORD;
             if (wantSword != swordOut) { swordOut = wantSword; tipValid = false; }
@@ -197,7 +195,7 @@ namespace BlockWorld
                     highlight.localScale = new Vector3(s, s, s);
                 }
                 if (PickaxeMath.MineSeconds(state.tier, block, 1f, true) < 0f)
-                    hud.progressLine = "<color=#ff6a5a>硬すぎる（" + PlayerState.PickaxeName(state.tier) + " では掘れない）</color>";
+                    hud.progressLine = "<color=#ff6a5a>✕</color>";
                 else hud.progressLine = PlayerState.IsOre(block) ? PlayerState.OreName(block) : "";
                 hud.digProgress = progress > 0f ? progress : -1f;
             }
@@ -295,7 +293,7 @@ namespace BlockWorld
             float secs = PickaxeMath.MineSeconds(state.tier, block, 1f, true);
             if (secs < 0f)
             {
-                hud.Message("<color=#ff6a5a>硬すぎる！（" + PlayerState.PickaxeName(state.tier) + " では掘れない）</color>", 1.2f);
+                hud.Deny();
                 Clank(world.BlockCenter(x, y, z));
                 return;
             }
@@ -338,7 +336,7 @@ namespace BlockWorld
         {
             if (!found || !holding) return;
             int block = world.BlockAt(tx, ty, tz);
-            if (state.fuelSeconds <= 0f && state.TakeItem(BackpackMath.ITEM_FUEL)) { state.fuelSeconds = GadgetMath.FUEL_SECONDS; hud.Message("ドリルに燃料を入れた", 1.2f); }
+            if (state.fuelSeconds <= 0f && state.TakeItem(BackpackMath.ITEM_FUEL)) { state.fuelSeconds = GadgetMath.FUEL_SECONDS; hud.SfxClick(); }
             bool fuel = state.fuelSeconds > 0f;
             if (fuel) state.fuelSeconds -= Time.deltaTime;
             float secs = PickaxeMath.MineSeconds(state.tier, block, 1f, fuel);
@@ -390,8 +388,8 @@ namespace BlockWorld
                     if (Random.value < jackpotChance)   // 大当たり：まれに鉱脈の芯（かたまりが 3 個多く）
                     {
                         for (int k = 0; k < 3; k++) gadgets.DropOre(block, world.BlockCenter(x, y, z));
-                        Burst(sparks, face, 40);
-                        hud.Celebrate("大当たり！ " + PlayerState.OreName(block) + " ×4");
+                        Burst(sparks, face, 60); Burst(chips, face, 30);   // 大当たり：文字は出さず、火花の量と音で
+                        hud.SfxCoin(); hud.Shake(0.25f);
                     }
                 }
                 else if (state.AddOre(block)) { hud.PopOre(block, "+1 " + PlayerState.OreName(block)); hud.SfxOre(); }
