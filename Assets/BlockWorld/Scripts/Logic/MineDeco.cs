@@ -213,6 +213,7 @@ namespace BlockWorld
                 bool bad = hangs ? (!Solid(b, px, py, pz) || Solid(b, px, py - 1, pz))   // 天井が消えた・下まで埋まった
                                  : (Solid(b, px, py, pz) || !Solid(b, px, py - 1, pz));  // 埋まった・浮いた
                 if (inStair && bad) continue;
+                if (inStair && hangs && (OnStairs(px, py - 1, pz) || OnStairs(px, py - 2, pz) || OnStairs(px, py - 3, pz))) continue;   // 階段の上に低く下がるつらら（頭に当たる）
                 if (inStair && props[o] != MODEL_WALL_LANTERN && OnStairs(px, py, pz)) continue;   // 通り道の中の小物（通り抜けてしまう）
                 if (w != i) for (int k = 0; k < PROP_STRIDE; k++) props[w * PROP_STRIDE + k] = props[o + k];
                 w++;
@@ -251,8 +252,8 @@ namespace BlockWorld
                 {
                     if ((x - cx) * (x - cx) + (z - cz) * (z - cz) > r * r) continue;
                     if (!Solid(b, x, fy - 1, z)) continue;   // 床そのものが無い所はそのまま
-                    int ground = -1;                          // 下の空気が 6 段以内で終わる（地面がある）ときだけ埋める（下を通る坑道はふさがない）
-                    for (int y = fy - 2; y >= fy - 8 && y > 1; y--) if (Solid(b, x, y, z)) { ground = y; break; }
+                    int ground = -1;                          // 下のすき間が 2 段以下（人が通れない薄いすき間）のときだけ埋める。通れる坑道はふさがない
+                    for (int y = fy - 2; y >= fy - 4 && y > 1; y--) if (Solid(b, x, y, z)) { ground = y; break; }
                     if (ground < 0) continue;
                     for (int y = fy - 2; y > ground; y--) if (MineGen.Inside(x, y, z) && !MineGen.IsBorder(x, y, z)) b[MineGen.Index(x, y, z)] = MineGen.STONE;
                 }
