@@ -164,6 +164,23 @@ namespace BlockWorld
         }
 
         /// <summary>道具を 1 つ使う（減らす。無くなればマスを空ける）。使えたら true。</summary>
+        /// <summary>鉱石を 1 個取り出す（祭壇に捧げる）。</summary>
+        public bool TakeOre(int ore)
+        {
+            Ensure();
+            for (int i = 0; i < MAX_ITEMS; i++)
+            {
+                if (itemKind[i] < 0 || !IsOreKind(itemKind[i]) || itemOre[i] != ore) continue;
+                itemCount[i]--;
+                if (itemCount[i] <= 0) { BackpackMath.Remove(cells, i); itemKind[i] = -1; itemOre[i] = 0; itemCount[i] = 0; }
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>金床で研いだツルハシ：この時刻まで速く掘れる（PropMath.SHARP_MUL）。</summary>
+        [System.NonSerialized] public float sharpUntil;
+
         public bool TakeItem(int kind)
         {
             Ensure();

@@ -244,6 +244,7 @@ namespace BlockWorld
                 Clank(world.BlockCenter(x, y, z));
                 return;
             }
+            if (Time.time < state.sharpUntil) power *= PropMath.SHARP_MUL;   // 金床で研いだ
             progress += power * swingSeconds / Mathf.Max(secs, 0.05f);
             if (digSource != null && digClip != null)
             {

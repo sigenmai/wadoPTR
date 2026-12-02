@@ -50,7 +50,7 @@ namespace BlockWorld.EditorTools
             world.chunkFilters = filters; world.chunkColliders = colliders; world.mineRoot = mineRoot.transform;
             world.safetyFloor = floor;
             // 小物のプール（モデルごとに MaxOf 個、最初は隠す。同じモデルはまとめて描く）
-            var pool = new List<GameObject>(); var starts = new int[MineDeco.MODELS]; var chests = new List<LootChest>();
+            var pool = new List<GameObject>(); var starts = new int[MineDeco.MODELS]; var chests = new List<LootChest>(); var mprops = new List<MineProp>();
             var poolRoot = new GameObject("PropPool"); poolRoot.transform.SetParent(mineRoot.transform, false);
             for (int m = 0; m < MineDeco.MODELS; m++)
             {
@@ -71,6 +71,24 @@ namespace BlockWorld.EditorTools
                         var lc = UdonSharpUndo.AddComponent<LootChest>(go);
                         lc.body = go.GetComponent<MeshRenderer>();
                         chests.Add(lc);
+                    }
+                    else if (PropMath.KindOf(m) != PropMath.NONE && mesh != null)
+                    {
+                        // 使える小物（PropMath）：形に合わせた当たりと MineProp。層は Interactive（8）：掘る光線（Default）は通り抜ける
+                        go.layer = 8;
+                        var bc = go.AddComponent<BoxCollider>(); bc.center = mesh.bounds.center; var bs = mesh.bounds.size; bc.size = new Vector3(Mathf.Max(bs.x, 0.3f), Mathf.Max(bs.y, 0.3f), Mathf.Max(bs.z, 0.3f));
+                        bool small = m == MineDeco.MODEL_MUSHROOM_SMALL || m == MineDeco.MODEL_MUSHROOM_BIG || m == MineDeco.MODEL_BEDROLL || m == MineDeco.MODEL_COCOON
+                                     || PropMath.KindOf(m) == PropMath.CRYSTAL;
+                        bc.isTrigger = small;   // 小さい物は通り抜けられる（Use はできる）
+                        var mp = UdonSharpUndo.AddComponent<MineProp>(go);
+                        mp.model = m;
+                        if (m == MineDeco.MODEL_BRAZIER)
+                        {
+                            var lg = new GameObject("Fire"); lg.transform.SetParent(go.transform, false); lg.transform.localPosition = new Vector3(0f, mesh.bounds.max.y + 0.2f, 0f);
+                            var li = lg.AddComponent<Light>(); li.type = LightType.Point; li.range = 12f; li.intensity = 1.6f; li.color = new Color(1f, 0.62f, 0.3f); li.shadows = LightShadows.None; li.enabled = false;
+                            mp.fireLight = li;
+                        }
+                        mprops.Add(mp);
                     }
                     go.SetActive(false);
                     pool.Add(go);
@@ -153,6 +171,15 @@ namespace BlockWorld.EditorTools
             gadgets.useSound = Audio(gadgets.transform, "pad_boing", false, 1f, 0.9f);
             gadgets.blastSound = Audio(gadgets.transform, "blast", false, 1f, 1f);
             foreach (var lc in chests) lc.openSound = Audio(lc.transform, "chest_open", false, 1f, 0.8f);
+            // 鉱山の使える小物（木箱・たき火・結晶・祭壇など。PropMath）
+            var propSfx = Audio(game.transform, null, false, 1f, 0.9f); propSfx.gameObject.name = "PropSound";
+            foreach (var mp in mprops)
+            {
+                mp.world = world; mp.state = state; mp.run = run; mp.gadgets = gadgets; mp.hud = hud; mp.sfx = propSfx;
+                mp.breakClip = Clip("block_break"); mp.restClip = Clip("level_up"); mp.coinClip = Clip("coin"); mp.fireClip = Clip("whoosh");
+                Interact(mp, PropMath.Label(mp.model));
+                UdonSharpEditorUtility.CopyProxyToUdon(mp); EditorUtility.SetDirty(mp);
+            }
             UdonSharpEditorUtility.CopyProxyToUdon(gadgets); EditorUtility.SetDirty(gadgets);
             var wear = WorkshopBuilder.BuildWear(game.transform, state);
             // バックパックを開く（目の前に下ろしてマス目を並べ替える）
@@ -168,6 +195,7 @@ namespace BlockWorld.EditorTools
             {
                 var t = Text(p, n, Vector3.zero, size); t.transform.position = wp; return t;
             });
+            TownBuilder.Build(lobby.transform, game.transform, d, state, hud);   // いす・ベッドに座る、人・本棚・かかしに話しかける
             TavernBuilder.Build(lobby.transform, game.transform, hud, Clip, (p, n, wp, size) =>
             {
                 var t = Text(p, n, Vector3.zero, size); t.transform.position = wp; return t;
