@@ -61,6 +61,8 @@ namespace BlockWorld
         bool hintShown;   // 初めて鉱山に入った時、道具を出す操作だけ見せる
         public float hipReach = 0.28f;          // VR：腰のこの距離の中で引き金を引くと出す・しまう
         int shownPick = -1, shownSword = -1;
+        public float togetherMul = 2.5f;        // 仲間が近くを同時に叩いていると、この倍の速さで掘れる
+        Vector3 lastLeft; bool leftValid; float knockCooldown;
 
         void Start() { b3 = new int[3]; }
 
@@ -156,7 +158,8 @@ namespace BlockWorld
                 if (Input.GetKeyDown(KeyCode.Alpha2)) Draw(TOOL_SWORD);
             }
             if (drawn == TOOL_SWORD && state.weaponTier <= 0) drawn = TOOL_NONE;
-            if (!hintShown) { hintShown = true; hud.Message(vr ? "腰の右で引き金 ツルハシ / 腰の左で引き金 剣" : "1 ツルハシ / 2 剣", 4f); }
+            if (!hintShown) { hintShown = true; hud.Message(vr ? "腰の右で引き金 ツルハシ / 腰の左で引き金 剣\n左手で壁をたたく 合図" : "1 ツルハシ / 2 剣 / T 合図", 4f); }
+            KnockCheck(lp, vr, head);
             bool wantSword = drawn == TOOL_SWORD;
             if (wantSword != swordOut) { swordOut = wantSword; tipValid = false; }
             ShowTool(drawn != TOOL_NONE, swordOut);
@@ -210,6 +213,35 @@ namespace BlockWorld
             if (Drill() && !swordOut) { DrillUpdate(found); return; }
             if (vr) VrSwing();
             else DesktopSwing(found, td.position, dir);
+        }
+
+        /// <summary>
+        /// 合図：VR は左手（素手）で壁をたたく、デスクトップは T で目の前の壁。仲間に壁越しの光と「コン、コン」。
+        /// </summary>
+        void KnockCheck(VRCPlayerApi lp, bool vr, VRCPlayerApi.TrackingData head)
+        {
+            knockCooldown -= Time.deltaTime;
+            if (gadgets == null) return;
+            if (vr)
+            {
+                Vector3 hand = lp.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).position;
+                float speed = leftValid ? (hand - lastLeft).magnitude / Mathf.Max(Time.deltaTime, 0.001f) : 0f;
+                lastLeft = hand; leftValid = true;
+                if (knockCooldown > 0f || speed < 1.8f) return;
+                world.ToBlock(hand, b3);
+                int b = world.BlockAt(b3[0], b3[1], b3[2]);
+                if (b == MineGen.AIR || b == MineGen.WATER || b == MineGen.LAVA) return;
+                knockCooldown = 1.5f;
+                lp.PlayHapticEventInHand(VRC_Pickup.PickupHand.Left, 0.1f, 0.8f, 120f);
+                gadgets.Knock(hand);
+                return;
+            }
+            if (knockCooldown > 0f || !Input.GetKeyDown(KeyCode.T)) return;
+            RaycastHit hit;
+            Vector3 d = head.rotation * Vector3.forward;
+            if (!Physics.Raycast(head.position, d, out hit, 12f, MINE_MASK, QueryTriggerInteraction.Ignore)) return;
+            knockCooldown = 1.5f;
+            gadgets.Knock(hit.point + hit.normal * 0.1f);
         }
 
         // ---- デスクトップ：振る動き。振り下ろした瞬間に 1 回叩く ----
@@ -299,8 +331,11 @@ namespace BlockWorld
                 return;
             }
             if (Time.time < state.sharpUntil) power *= PropMath.SHARP_MUL;   // 金床で研いだ
-            progress += power * swingSeconds / Mathf.Max(secs, 0.05f);
             Vector3 face = FacePoint(x, y, z);
+            bool together = gadgets != null && gadgets.MateNear(face);
+            if (together) { power *= togetherMul; Burst(sparks, face, 10); }   // 仲間と同じ所を叩く：速く、光る
+            if (gadgets != null) gadgets.ReportStrike(face);
+            progress += power * swingSeconds / Mathf.Max(secs, 0.05f);
             if (digSource != null && digClip != null)
             {
                 digSource.transform.position = face;

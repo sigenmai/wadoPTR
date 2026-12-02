@@ -88,6 +88,15 @@ namespace BlockWorld.EditorTools
                 }));
             }
             gc.markers = markers.ToArray();
+            // 合図の光（6 個。壁越しに見える水色の光）
+            var pm = Mat("Assets/BlockWorld/Materials/Gadgets/PingXray.mat", "BlockWorld/XrayGlow", new Color(0.45f, 1f, 1f));
+            gc.pings = new Transform[6];
+            for (int i = 0; i < 6; i++)
+            {
+                var pg = new GameObject("Ping_" + i); pg.transform.SetParent(pools, false);
+                var q = Primitive(pg.transform, PrimitiveType.Quad, "Xray", pm); q.localScale = new Vector3(0.8f, 0.8f, 1f);
+                pg.SetActive(false); gc.pings[i] = pg.transform;
+            }
             gc.pads = Pool(pools, "jump_pad", 4, null);
             gc.zipPosts = Pool(pools, "zip_post", 8, null);
             var rope = Mat("Assets/BlockWorld/Materials/Gadgets/Rope.mat", "Standard", new Color(0.69f, 0.54f, 0.31f));

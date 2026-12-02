@@ -47,6 +47,13 @@ namespace BlockWorld
         bool partsPending;
         public Transform[] detectorGlows;// 探知機の壁越しの光（自分の手元だけ）
         public AudioSource useSound, blastSound;
+        [Header("協力：合図と、仲間と同じ所を叩く")]
+        public Transform[] pings;        // 合図の光（壁越しに見える。8 秒で消える）
+        public AudioSource pingSound;    // 合図の「コン、コン」（遠くまで届く）
+        public AudioSource togetherSound;
+        int nPing; float[] pingUntil;
+        Vector3[] mateHit = new Vector3[8]; float[] mateHitAt = new float[8]; int mateN;
+        float strikeSent, togetherPlayed;
 
         int selected = -1;               // 選んでいる道具の種類（-1 = 無し）
         int nMarker, nPad, nZip, nLadder, nTorch, nSupport, nBomb, nSmoke, nNugget;
@@ -79,7 +86,7 @@ namespace BlockWorld
         /// <summary>新しい潜りの前に、置いた物を全部片付ける（RunController から）。</summary>
         public void HideAll()
         {
-            Hide(markers); Hide(pads); Hide(zipPosts); Hide(zipRopes); Hide(ladders); Hide(torches); Hide(supports); Hide(bombs); Hide(smokes); Hide(nuggets); Hide(detectorGlows);
+            Hide(pings); Hide(markers); Hide(pads); Hide(zipPosts); Hide(zipRopes); Hide(ladders); Hide(torches); Hide(supports); Hide(bombs); Hide(smokes); Hide(nuggets); Hide(detectorGlows);
             if (hookRope != null) hookRope.gameObject.SetActive(false);
             nMarker = nPad = nZip = nLadder = nTorch = nSupport = nBomb = nSmoke = nNugget = 0;
             partsPending = true;   // 鉱山ができたら部品を落とす
@@ -126,6 +133,7 @@ namespace BlockWorld
             VRCPlayerApi lp = Networking.LocalPlayer;
             if (lp == null || world == null || run == null) return;
             bool inMine = run.InMine() && world.IsReady();
+            UpdatePings();
             if (inMine && partsPending) SpawnParts();
             if (inMine && !lp.IsUserInVR() && (bag == null || !bag.IsOpen()))
             {
@@ -263,6 +271,61 @@ namespace BlockWorld
         }
 
         // ---- 置く（全員）----
+        // ---- 協力 ----
+        /// <summary>壁を叩いた合図（全員に、その場所の光と音）。</summary>
+        public void Knock(Vector3 at) { SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetKnock), at); }
+
+        [NetworkCallable(4)]
+        public void NetKnock(Vector3 at)
+        {
+            if (pings == null || pings.Length == 0) return;
+            if (pingUntil == null) pingUntil = new float[pings.Length];
+            int k = nPing % pings.Length; nPing++;
+            Transform t = Next(pings, k); t.position = at; pingUntil[k] = Time.time + 8f;
+            if (pingSound != null) { pingSound.transform.position = at; pingSound.Play(); }
+        }
+
+        /// <summary>自分が叩いた所を仲間へ知らせる（0.3 秒に 1 回まで）。</summary>
+        public void ReportStrike(Vector3 at)
+        {
+            if (Time.time - strikeSent < 0.3f) return;
+            strikeSent = Time.time;
+            int pid = Networking.LocalPlayer != null ? Networking.LocalPlayer.playerId : 0;
+            SendCustomNetworkEvent(NetworkEventTarget.Others, nameof(NetStrike), at, pid);
+        }
+
+        [NetworkCallable(20)]
+        public void NetStrike(Vector3 at, int playerId)
+        {
+            int k = mateN % mateHit.Length; mateN++;
+            mateHit[k] = at; mateHitAt[k] = Time.time;
+        }
+
+        /// <summary>仲間がこの 1.2 秒に、近く（3.5m）を叩いていたか（いっしょに掘ると速い）。音は 0.5 秒に 1 回。</summary>
+        public bool MateNear(Vector3 at)
+        {
+            for (int k = 0; k < mateHit.Length; k++)
+                if (Time.time - mateHitAt[k] < 1.2f && Vector3.Distance(mateHit[k], at) < 3.5f)
+                {
+                    if (togetherSound != null && Time.time - togetherPlayed > 0.5f) { togetherPlayed = Time.time; togetherSound.transform.position = at; togetherSound.pitch = 1f + 0.08f * (mateN % 4); togetherSound.Play(); }
+                    return true;
+                }
+            return false;
+        }
+
+        void UpdatePings()
+        {
+            if (pings == null || pingUntil == null) return;
+            for (int k = 0; k < pings.Length; k++)
+            {
+                if (pings[k] == null || !pings[k].gameObject.activeSelf) continue;
+                float left = pingUntil[k] - Time.time;
+                if (left <= 0f) { pings[k].gameObject.SetActive(false); continue; }
+                float pop = Mathf.Clamp01((8f - left) / 0.25f);
+                pings[k].localScale = Vector3.one * (pop * (1f + 0.15f * Mathf.Sin(Time.time * 8f)) * Mathf.Clamp01(left / 0.6f + 0.3f));
+            }
+        }
+
         Transform Next(Transform[] pool, int n)
         {
             if (pool == null || pool.Length == 0) return null;

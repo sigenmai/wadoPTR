@@ -185,6 +185,13 @@ namespace BlockWorld.EditorTools
             var gadgets = WorkshopBuilder.BuildGadgets(game.transform, world, state, run, enemies, hud);
             run.gadgets = gadgets; miner.gadgets = gadgets;
             enemies.gadgets = gadgets; UdonSharpEditorUtility.CopyProxyToUdon(enemies); EditorUtility.SetDirty(enemies);
+            // 崩れる柱（音・土ぼこり）と、協力の合図
+            world.run = run; world.hud = hud;
+            world.collapseSound = Audio(game.transform, "collapse", false, 1f, 1f); world.collapseSound.maxDistance = 45f;
+            world.dust = Burst(game.transform, "CollapseDust", new Color(0.5f, 0.46f, 0.4f, 1f), 0.08f, 0.22f, 2.5f, 0.8f, 1.6f, 400);
+            UdonSharpEditorUtility.CopyProxyToUdon(world); EditorUtility.SetDirty(world);
+            gadgets.pingSound = Audio(gadgets.transform, "knock", false, 1f, 1f); gadgets.pingSound.maxDistance = 60f;
+            gadgets.togetherSound = Audio(gadgets.transform, "together", false, 1f, 0.8f);
             bat.gadgets = gadgets; UdonSharpEditorUtility.CopyProxyToUdon(bat); EditorUtility.SetDirty(bat);
             gadgets.useSound = Audio(gadgets.transform, "pad_boing", false, 1f, 0.9f);
             gadgets.blastSound = Audio(gadgets.transform, "blast", false, 1f, 1f);

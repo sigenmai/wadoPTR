@@ -329,6 +329,32 @@ def ore_crack():
     return x
 
 
+def knock():
+    """仲間への合図：岩を 2 回叩く「コン、コン」（遠くまで届く高めの音）。"""
+    x = np.zeros(int(SR * 0.5))
+    for k, at in enumerate((0.0, 0.18)):
+        n = noise(0.09); g = lowpass(n, 0.3) * env(len(n), 0.001, 0.04, 6)
+        g += tone(620 - 40 * k, 0.09) * env(len(n), 0.001, 0.05, 5) * 0.9
+        i = int(SR * at); x[i:i + len(g)] += g
+    return x
+
+
+def together():
+    """仲間と同じ所を叩いた：明るい和音のきらめき。"""
+    x = sum(tone(f, 0.4) * env(int(SR * 0.4), 0.002, 0.2, 4) for f in (880, 1320, 1760)) / 3
+    return x
+
+
+def collapse():
+    """天井が崩れる：低いうなりと、たくさんの岩の落ちる音。"""
+    n = noise(2.2); x = lowpass(n, 0.04) * env(len(n), 0.05, 1.6, 2) * 1.4
+    for k in range(26):
+        i = int(SR * rng.uniform(0.1, 1.8))
+        g = noise(0.08) * env(int(SR * 0.08), 0.001, 0.05, 5) * rng.uniform(0.3, 0.8)
+        x[i:i + len(g)] += lowpass(g, 0.3)[:len(x) - i]
+    return x
+
+
 SOUNDS = {
     'dig_hit': dig_hit, 'block_break': block_break, 'ore_get': ore_get, 'coin': coin, 'chest_open': chest_open, 'bell': bell,
     'rumble_loop': rumble_loop, 'nushi_roar': nushi_roar, 'nushi_hum_loop': nushi_hum_loop, 'click': click, 'blast': blast,
@@ -339,6 +365,8 @@ SOUNDS = {
     'music_jig_loop': music_jig, 'music_ballad_loop': music_ballad, 'music_drink_loop': music_drink,
     # 足音と鉱石の割れる音（あとに足す）
     'step_stone': step_stone, 'step_gravel': step_gravel, 'step_wood': step_wood, 'step_water': step_water, 'ore_crack': ore_crack,
+    # 協力・崩落（あとに足す）
+    'knock': knock, 'together': together, 'collapse': collapse,
 }
 
 

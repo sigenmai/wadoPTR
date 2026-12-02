@@ -38,6 +38,13 @@ namespace BlockWorld
         const int MAX_PENDING = 1024;
         public int rebuildsPerFrame = 3;
         public int Rank() { return rank; }
+        [Header("崩れる柱")]
+        public AudioSource collapseSound;
+        public ParticleSystem dust;
+        public RunController run;
+        public Hud hud;
+        int[] pillars = new int[MineDeco.MAX_PILLARS * 4]; int pillarN;
+        int[] pillarDug = new int[MineDeco.MAX_PILLARS];
         int rank = 1;
         [System.NonSerialized] public int phase;
         int step;
@@ -170,6 +177,8 @@ namespace BlockWorld
                 MineGen.CarveEntry(blocks);
                 MineDeco.StairLights(blocks, props, propCount);
                 MineDeco.DangerVeins(blocks, centers);   // 危ない所のそばに高い鉱脈
+                pillarN = 0; for (int i = 0; i < pillarDug.Length; i++) pillarDug[i] = 0;
+                if (biome != MineBiome.MAZE) { pillarN = MineDeco.Pillars(blocks, currentSeed, pillars); MineDeco.GiantOres(blocks, currentSeed); }   // 崩れる柱・巨大な鉱石
                 phase = biome != MineBiome.NONE ? PH_BIOME : PH_MESH; step = 0; return;
             }
             if (phase == PH_BIOME)
@@ -337,9 +346,65 @@ namespace BlockWorld
         void ApplyDig(int x, int y, int z)
         {
             blocks[MineGen.Index(x, y, z)] = MineGen.AIR;
+            int pi = MineDeco.PillarAt(pillars, pillarN, x, y, z);
+            if (pi >= 0 && pillarDug[pi] < MineDeco.PILLAR_COLLAPSE)
+            {
+                pillarDug[pi]++;   // 全員の手元で同じ数（掘った知らせはみんなに届く）
+                if (pillarDug[pi] == MineDeco.PILLAR_COLLAPSE - 1) Creak(pi);
+                else if (pillarDug[pi] >= MineDeco.PILLAR_COLLAPSE) Collapse(pi);
+            }
             if (phase != PH_READY) return;
             int n = MineMesher.AffectedChunks(x, y, z, affected);
             // 自分で掘った所はすぐ（手ごたえ）、まとめて来たものは次のフレームから少しずつ
+            for (int k = 0; k < n; k++) dirty[affected[k]] = true;
+        }
+
+        Vector3 PillarTop(int i) { return BlockCenter(pillars[i * 4] + 1, pillars[i * 4 + 3] - 1, pillars[i * 4 + 1] + 1); }
+        Vector3 PillarFoot(int i) { return BlockCenter(pillars[i * 4] + 1, pillars[i * 4 + 2], pillars[i * 4 + 1] + 1); }
+
+        /// <summary>柱がきしむ（あと 1 つで崩れる）：天井から砂がこぼれ、低い音。</summary>
+        void Creak(int i)
+        {
+            if (dust != null) { dust.transform.position = PillarTop(i); dust.Emit(25); }
+            if (collapseSound != null) { collapseSound.transform.position = PillarTop(i); collapseSound.pitch = 1.6f; collapseSound.PlayOneShot(collapseSound.clip, 0.35f); }
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (hud != null && lp != null && Vector3.Distance(lp.GetPosition(), PillarFoot(i)) < 12f) hud.Shake(0.15f);
+        }
+
+        /// <summary>
+        /// 天井が崩れる（全員の手元で同じように）：柱の残りは崩れて消え、まわりの床にがれき（砂利）が積もる。
+        /// 近く（3.5m）にいた人は大けが、遠くまで揺れて、ハンターにも聞こえる。
+        /// </summary>
+        void Collapse(int i)
+        {
+            int px = pillars[i * 4], pz = pillars[i * 4 + 1], y0 = pillars[i * 4 + 2], y1 = pillars[i * 4 + 3];
+            for (int dx = 0; dx < 2; dx++) for (int dz = 0; dz < 2; dz++) for (int y = y0; y < y1; y++) SetBlock(px + dx, y, pz + dz, MineGen.AIR);
+            for (int dx = -2; dx <= 3; dx++)
+                for (int dz = -2; dz <= 3; dz++)
+                {
+                    float r = PropMath.Hash01(currentSeed, px + dx, y0, pz + dz, 55);
+                    bool inner = dx >= -1 && dx <= 2 && dz >= -1 && dz <= 2;
+                    if (BlockAt(px + dx, y0, pz + dz) == MineGen.AIR && (inner || r < 0.6f)) SetBlock(px + dx, y0, pz + dz, MineGen.GRAVEL);
+                    if (inner && r < 0.5f && BlockAt(px + dx, y0 + 1, pz + dz) == MineGen.AIR) SetBlock(px + dx, y0 + 1, pz + dz, MineGen.GRAVEL);
+                }
+            Vector3 foot = PillarFoot(i);
+            if (dust != null) { dust.transform.position = foot + Vector3.up * 2f; dust.Emit(120); }
+            if (collapseSound != null) { collapseSound.transform.position = foot; collapseSound.pitch = 1f; collapseSound.PlayOneShot(collapseSound.clip, 1f); }
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp == null) return;
+            Vector3 me = lp.GetPosition();
+            float d = Vector3.Distance(new Vector3(me.x, 0f, me.z), new Vector3(foot.x, 0f, foot.z));
+            if (hud != null && d < 30f) hud.Shake(Mathf.Lerp(0.9f, 0.2f, d / 30f));
+            if (run != null && run.InMine() && d < 3.5f && Mathf.Abs(me.y - foot.y) < 3f) run.Hurt(55f, "COLLAPSE");
+            if (run != null && run.enemies != null && Networking.IsOwner(gameObject)) run.enemies.Noise(foot, EnemyMath.NOISE_BLAST);
+        }
+
+        void SetBlock(int x, int y, int z, byte v)
+        {
+            if (!MineGen.Inside(x, y, z) || MineGen.IsBorder(x, y, z)) return;
+            blocks[MineGen.Index(x, y, z)] = v;
+            if (phase != PH_READY) return;
+            int n = MineMesher.AffectedChunks(x, y, z, affected);
             for (int k = 0; k < n; k++) dirty[affected[k]] = true;
         }
 

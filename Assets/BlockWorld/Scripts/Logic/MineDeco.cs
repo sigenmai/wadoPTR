@@ -245,6 +245,98 @@ namespace BlockWorld
             return r < 150 ? MineGen.RED : MineGen.DIAMOND;
         }
 
+        public const int MAX_PILLARS = 6;          // 崩れる柱（4 つずつ：x, z（2×2 の角）, 床の y, 天井の y）
+        public const int PILLAR_COLLAPSE = 3;      // 柱のブロックをこれだけ掘ると天井が崩れる（その 1 つ前できしむ）
+        public const int GIANT_ORES = 3;           // 巨大な鉱石のかたまり（3×3×3。仲間といっしょに叩くと速い）
+
+        /// <summary>
+        /// 崩れる柱：高い天井（5〜14）の部屋の床から天井まで、2×2 の柱を立てる。半分くらいが良い鉱石。
+        /// 掘ると鉱石は多いが、PILLAR_COLLAPSE 個で天井が崩れる（MineWorld）。乱数は種から（生成の順番に左右されない）。
+        /// </summary>
+        public static int Pillars(byte[] b, int seed, int[] outP)
+        {
+            int[] rng = new int[1];
+            MineGen.Seed(rng, seed * 97 + 13);
+            int[] p = new int[3];
+            int n = 0;
+            for (int t = 0; t < 200 && n < MAX_PILLARS; t++)
+            {
+                if (!FindFloor(b, rng, 1 + MineGen.Range(rng, 3), p)) continue;
+                int x = p[0], y = p[1], z = p[2];
+                int h = 0;
+                while (h < 16 && !Solid(b, x, y + h, z)) h++;
+                if (h < 5 || h > 14) continue;
+                bool ok = true;
+                for (int dx = -2; dx <= 3 && ok; dx++)
+                    for (int dz = -2; dz <= 3 && ok; dz++)
+                    {
+                        if (!Solid(b, x + dx, y - 1, z + dz)) ok = false;                                    // 床が平ら
+                        for (int k = 0; k < 4 && ok; k++) if (Solid(b, x + dx, y + k, z + dz)) ok = false;   // まわりが空いている
+                    }
+                if (!ok || OnStairs(x, y, z)) continue;
+                for (int i = 0; i < n; i++) { int ex = outP[i * 4] - x, ez = outP[i * 4 + 1] - z; if (ex * ex + ez * ez < 400) ok = false; }
+                if (!ok) continue;
+                int top = y + h;
+                for (int dx = 0; dx < 2; dx++)
+                    for (int dz = 0; dz < 2; dz++)
+                        for (int yy = y; yy < top; yy++)
+                        {
+                            if (Solid(b, x + dx, yy, z + dz)) continue;
+                            int r = (int)(PropMath.Hash01(seed, x + dx, yy, z + dz, 77) * 256f);
+                            b[MineGen.Index(x + dx, yy, z + dz)] = r < 120 ? (byte)RichOre(yy, r * 2) : MineGen.STONE;
+                        }
+                outP[n * 4] = x; outP[n * 4 + 1] = z; outP[n * 4 + 2] = y; outP[n * 4 + 3] = top;
+                n++;
+            }
+            return n;
+        }
+
+        /// <summary>崩れる柱の番号（その場所が柱の中でなければ -1）。</summary>
+        public static int PillarAt(int[] pillars, int n, int x, int y, int z)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                int px = pillars[i * 4], pz = pillars[i * 4 + 1];
+                if (x >= px && x < px + 2 && z >= pz && z < pz + 2 && y >= pillars[i * 4 + 2] && y < pillars[i * 4 + 3]) return i;
+            }
+            return -1;
+        }
+
+        /// <summary>
+        /// 巨大な鉱石：深い部屋の床に 3×3×3 の鉱石のかたまり（外はその深さの良い鉱石、芯はダイヤ）。
+        /// 一人では時間がかかるが、仲間と同じ所を叩くと速い（PlayerMiner の togetherMul）。
+        /// </summary>
+        public static int GiantOres(byte[] b, int seed)
+        {
+            int[] rng = new int[1];
+            MineGen.Seed(rng, seed * 131 + 5);
+            int[] p = new int[3];
+            int n = 0;
+            for (int t = 0; t < 200 && n < GIANT_ORES; t++)
+            {
+                if (!FindFloor(b, rng, 1 + MineGen.Range(rng, 3), p)) continue;
+                int x = p[0] - 1, y = p[1], z = p[2] - 1;
+                bool ok = true;
+                for (int dx = -1; dx <= 3 && ok; dx++)
+                    for (int dz = -1; dz <= 3 && ok; dz++)
+                    {
+                        if (!Solid(b, x + dx, y - 1, z + dz)) ok = false;
+                        for (int k = 0; k < 4 && ok; k++) if (Solid(b, x + dx, y + k, z + dz)) ok = false;
+                    }
+                if (!ok || OnStairs(p[0], y, p[2])) continue;
+                for (int dx = 0; dx < 3; dx++)
+                    for (int dz = 0; dz < 3; dz++)
+                        for (int dy = 0; dy < 3; dy++)
+                        {
+                            bool core = dx == 1 && dz == 1 && dy == 1;
+                            int r = (int)(PropMath.Hash01(seed, x + dx, y + dy, z + dz, 91) * 256f);
+                            b[MineGen.Index(x + dx, y + dy, z + dz)] = core ? MineGen.DIAMOND : (byte)RichOre(y + dy, r);
+                        }
+                n++;
+            }
+            return n;
+        }
+
         public static void StairLights(byte[] b, int[] props, int[] count)
         {
             // 階段の空間に入ってしまった小物（つらら・石筍など）を消す
