@@ -11,7 +11,9 @@ namespace BlockWorld
     ///   デスクトップ：Use を押すと目の前で道具を振り下ろす動き。振り下ろした瞬間に、狙っているブロック（敵）を 1 回叩く。押している間は振り続ける。
     ///   ドリル（段階 9〜）は振らずに、Use を押している間ずっと削る。
     /// 1 回の強さ：振り 1 回（0.45 秒）で PickaxeMath.MineSeconds の 0.45 秒ぶん進む（掘る速さは今までと同じ）。
-    /// 近くに敵がいて剣を持っていれば、手の道具が剣に持ち替わる。掘り終えたら MineWorld.Dig（全員へ）、鉱石はかたまりになって転がる。
+    /// 道具は自分で出す：デスクトップは 1 でツルハシ・2 で剣（もう一度押すとしまう）。何も持たずに Use してもツルハシが出る。
+    ///   VR は右手を腰の右へ持っていって引き金でツルハシ、腰の左（剣の鞘の所）で引き金で剣。同じ所でもう一度引き金でしまう。
+    /// 掘り終えたら MineWorld.Dig（全員へ）、鉱石はかたまりになって転がる。
     /// </summary>
     [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
     public class PlayerMiner : UdonSharpBehaviour
@@ -51,6 +53,10 @@ namespace BlockWorld
         Vector3 lastTip; bool tipValid;
         float vrCooldown;
         bool swordOut;
+        public const int TOOL_NONE = 0, TOOL_PICK = 1, TOOL_SWORD = 2;
+        int drawn = TOOL_NONE;
+        bool hintShown;
+        public float hipReach = 0.28f;          // VR：腰のこの距離の中で引き金を引くと出す・しまう
         int shownPick = -1, shownSword = -1;
 
         void Start() { b3 = new int[3]; }
@@ -59,8 +65,44 @@ namespace BlockWorld
         {
             if (args.handType == HandType.LEFT) return;
             if (bag != null && bag.IsOpen()) { holding = false; return; }
-            holding = value;
-            if (value && swingT < 0f) { swingT = 0f; impactDone = false; }   // 押した瞬間に振り始める
+            if (value && run != null && run.InMine())
+            {
+                VRCPlayerApi lp = Networking.LocalPlayer;
+                if (lp != null && lp.IsUserInVR())
+                {
+                    int hip = HipAt(lp, lp.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).position);
+                    if (hip != TOOL_NONE) { Draw(hip); holding = false; return; }   // 腰で引き金：出す・しまう（振らない）
+                }
+                else if (drawn == TOOL_NONE) Draw(TOOL_PICK);   // デスクトップ：何も持たずに押したらツルハシを出す
+            }
+            holding = value && drawn != TOOL_NONE;
+            if (holding && swingT < 0f) { swingT = 0f; impactDone = false; }   // 押した瞬間に振り始める
+        }
+
+        /// <summary>VR：手が腰の右（ツルハシ）か左（剣）の近くなら、その道具。どちらでもなければ TOOL_NONE。</summary>
+        int HipAt(VRCPlayerApi lp, Vector3 hand)
+        {
+            VRCPlayerApi.TrackingData head = lp.GetTrackingData(VRCPlayerApi.TrackingDataType.Head);
+            Vector3 hips = lp.GetBonePosition(HumanBodyBones.Hips);
+            if (hips == Vector3.zero) hips = head.position + Vector3.down * 0.65f;   // 骨の無いアバター：頭から下
+            Vector3 right = head.rotation * Vector3.right; right.y = 0f; right = right.sqrMagnitude > 1e-4f ? right.normalized : Vector3.right;
+            if (Vector3.Distance(hand, hips + right * 0.2f) < hipReach) return TOOL_PICK;
+            if (Vector3.Distance(hand, hips - right * 0.2f) < hipReach) return TOOL_SWORD;
+            return TOOL_NONE;
+        }
+
+        /// <summary>道具を出す（同じ物ならしまう）。剣が無ければ知らせる。</summary>
+        public void Draw(int tool)
+        {
+            if (tool == drawn) { drawn = TOOL_NONE; hud.Message(tool == TOOL_SWORD ? "剣をしまった" : "ツルハシをしまった", 1f); }
+            else if (tool == TOOL_SWORD && state.weaponTier <= 0) { hud.Message("剣がない（鍛冶屋で作れる）", 1.5f); return; }
+            else
+            {
+                drawn = tool;
+                hud.Message(tool == TOOL_SWORD ? WeaponMath.Name(state.weaponTier) + " を出した" : PlayerState.PickaxeName(state.tier) + " を出した", 1f);
+            }
+            swingT = -1f; tipValid = false; holding = false;
+            PlayWhoosh(Networking.LocalPlayer != null ? Networking.LocalPlayer.GetPosition() + Vector3.up : transform.position);
         }
 
         bool Drill() { return PickaxeMath.IsDrill(state.tier); }
@@ -105,10 +147,17 @@ namespace BlockWorld
             VRCPlayerApi.TrackingData td = vr ? lp.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand) : head;
             Vector3 dir = td.rotation * (vr ? new Vector3(0f, -0.6f, 1f).normalized : Vector3.forward);
 
-            // 持つ物：剣があって、敵が 5m 以内なら剣
-            bool wantSword = state.weaponTier > 0 && enemies != null && enemies.NearestDistance(head.position) < 5f;
+            // 持つ物：自分で出した物（デスクトップは 1・2、VR は腰で引き金）
+            if (!vr)
+            {
+                if (Input.GetKeyDown(KeyCode.Alpha1)) Draw(TOOL_PICK);
+                if (Input.GetKeyDown(KeyCode.Alpha2)) Draw(TOOL_SWORD);
+            }
+            if (!hintShown) { hintShown = true; hud.Message(vr ? "右手を腰の右で引き金：ツルハシ／腰の左で引き金：剣" : "1：ツルハシ　2：剣（もう一度押すとしまう）", 4f); }
+            if (drawn == TOOL_SWORD && state.weaponTier <= 0) drawn = TOOL_NONE;
+            bool wantSword = drawn == TOOL_SWORD;
             if (wantSword != swordOut) { swordOut = wantSword; tipValid = false; }
-            ShowTool(true, swordOut);
+            ShowTool(drawn != TOOL_NONE, swordOut);
 
             // 道具を手（VR）・目の前（デスクトップ）に置く
             float swingAngle = 0f;
@@ -155,6 +204,7 @@ namespace BlockWorld
                 hud.progressLine = ""; hud.digProgress = -1f;
             }
 
+            if (drawn == TOOL_NONE) return;
             if (Drill() && !swordOut) { DrillUpdate(found); return; }
             if (vr) VrSwing();
             else DesktopSwing(found, td.position, dir);
