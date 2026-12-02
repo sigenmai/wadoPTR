@@ -419,6 +419,62 @@ def crystal_guardian():
 from hunter import hunter as hunter2
 from anims import CLIPS, CLIP_NAMES, to_bbmodel
 
+# ---------------------------------------------------------------------------
+# 火虫（浅い〜熱の層。光に集まる小さな火の虫。置いた松明に群がって食べてしまう、約 0.4m）
+# ---------------------------------------------------------------------------
+def ember_fly():
+    wing_l = G('wing_l', (-1, 4, 0), [C('wing_l', (-8, 4, -2), (-1, 5, 3), 'wing')])
+    wing_r = G('wing_r', (1, 4, 0), [C('wing_r', (1, 4, -2), (8, 5, 3), 'wing')])
+    body = G('body', (0, 2, 0), [
+        C('body', (-2, 1, -2), (2, 4, 3), 'stone_dark'),
+        C('glow', (-2, 0, 2), (2, 3, 6), 'ember'),
+        C('head', (-1, 2, -4), (1, 4, -2), 'stone'),
+        C('eye_l', (-1, 3, -5), (0, 4, -4), 'ember'),
+        C('eye_r', (0, 3, -5), (1, 4, -4), 'ember'),
+        wing_l, wing_r])
+    return G('ember_fly', (0, 0, 0), [body]), []
+
+
+# ---------------------------------------------------------------------------
+# ニセ鉱石（地底湖〜深淵。金の鉱石のブロックそっくり。近づくと口を開けて噛みつく、1m の箱）
+# ---------------------------------------------------------------------------
+def ore_mimic():
+    lid = G('lid', (0, 8, 6), [
+        C('lid', (-8, 8, -8), (8, 16, 8), 'stone'),
+        C('ore_a', (-6, 13, -9), (-3, 15, -8), 'ember'), C('ore_b', (2, 10, -9), (5, 12, -8), 'ember'),
+        C('ore_c', (-9, 11, -3), (-8, 14, 0), 'ember'), C('ore_d', (8, 9, 1), (8.5, 12, 4), 'ember'),
+        C('ore_e', (-2, 16, -4), (2, 17, -1), 'ember'),
+        C('teeth_t', (-7, 7, -8), (7, 8, -6), 'stone_light'),
+        C('eye_l', (-5, 9, -9), (-3, 11, -8), 'crystal'), C('eye_r', (3, 9, -9), (5, 11, -8), 'crystal')])
+    base = G('body', (0, 0, 0), [
+        C('base', (-8, 0, -8), (8, 8, 8), 'stone'),
+        C('ore_f', (-5, 3, -9), (-2, 6, -8), 'ember'), C('ore_g', (8, 2, -5), (8.5, 5, -2), 'ember'),
+        C('tongue', (-3, 7, -6), (3, 8, 2), 'burnt'),
+        C('teeth_b', (-7, 8, -8), (7, 9, -6), 'stone_light'),
+        lid])
+    return G('ore_mimic', (0, 0, 0), [base]), []
+
+
+# ---------------------------------------------------------------------------
+# 天井つかみ（地底湖〜深淵。高い天井に逆さにはりつき、真下を通った人に落ちてつかむ、約 1.2m）
+# ---------------------------------------------------------------------------
+def ceiling_grabber():
+    arms = []
+    for i, (ax, az) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1))):
+        x0, z0 = ax * 4, az * 4
+        up = C('arm%d_up' % i, (min(x0, x0 + ax * 6), 10, min(z0, z0 + az * 6)), (max(x0, x0 + ax * 6) + 0, 12, max(z0, z0 + az * 6)), 'stone_dark')
+        lo = C('arm%d_lo' % i, (min(x0 + ax * 5, x0 + ax * 7), 1, min(z0 + az * 5, z0 + az * 7)), (max(x0 + ax * 5, x0 + ax * 7), 11, max(z0 + az * 5, z0 + az * 7)), 'stone')
+        claw = C('arm%d_claw' % i, (min(x0 + ax * 4, x0 + ax * 6), 0, min(z0 + az * 4, z0 + az * 6)), (max(x0 + ax * 4, x0 + ax * 6), 2, max(z0 + az * 4, z0 + az * 6)), 'crystal')
+        arms.append(G('arm%d' % i, (x0, 11, z0), [up, lo, claw]))
+    body = G('body', (0, 12, 0), [
+        C('body', (-5, 8, -5), (5, 16, 5), 'stone_dark'),
+        C('moss', (-6, 14, -6), (6, 16, 6), 'moss'),
+        C('eye', (-2, 7, -2), (2, 8, 2), 'crystal'),
+        C('maw', (-3, 6, -3), (3, 8, 3), 'burnt'),
+        *arms])
+    return G('ceiling_grabber', (0, 0, 0), [body]), []
+
+
 ENEMIES = [
     ('nushi', '坑道のハンター', hunter2, 101),
     ('crystal_guardian', '結晶の番人', crystal_guardian, 102),
@@ -426,6 +482,9 @@ ENEMIES = [
     ('lava_slug', '溶岩ナメクジ', lava_slug, 104),
     ('moss_tick', '苔ダニ', moss_tick, 105),
     ('lamp_eater', '灯り食い', lamp_eater, 106),
+    ('ember_fly', '火虫', ember_fly, 107),
+    ('ore_mimic', 'ニセ鉱石', ore_mimic, 108),
+    ('ceiling_grabber', '天井つかみ', ceiling_grabber, 109),
 ]
 
 

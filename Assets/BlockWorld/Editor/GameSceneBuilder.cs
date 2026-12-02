@@ -184,6 +184,7 @@ namespace BlockWorld.EditorTools
             // 道具（鉱山で置く物）・工房（道具棚・モジュール）・背中のバックパック
             var gadgets = WorkshopBuilder.BuildGadgets(game.transform, world, state, run, enemies, hud);
             run.gadgets = gadgets; miner.gadgets = gadgets;
+            enemies.gadgets = gadgets; UdonSharpEditorUtility.CopyProxyToUdon(enemies); EditorUtility.SetDirty(enemies);
             bat.gadgets = gadgets; UdonSharpEditorUtility.CopyProxyToUdon(bat); EditorUtility.SetDirty(bat);
             gadgets.useSound = Audio(gadgets.transform, "pad_boing", false, 1f, 0.9f);
             gadgets.blastSound = Audio(gadgets.transform, "blast", false, 1f, 1f);

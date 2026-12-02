@@ -59,5 +59,6 @@ namespace VRC.SDKBase
         public void SetWalkSpeed(float speed) { }
         public void SetRunSpeed(float speed) { }
         public void SetJumpImpulse(float impulse) { }
+        public void Immobilize(bool immobile) { }
     }
 }

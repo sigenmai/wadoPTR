@@ -24,6 +24,7 @@ namespace BlockWorld
         public PlayerState state;
         public Hud hud;
         public DepartureTrain train;
+        public GadgetController gadgets;       // 火虫が置いた松明を食べる
 
         [Header("見た目のプール（種類ごとに poolStart から poolCount 個）")]
         public Transform[] bodies;
@@ -80,6 +81,7 @@ namespace BlockWorld
         int[] viewType;             // 枠に出しているモデルの種類
         float ownerCheck;
         float staggerUntil;         // ハンターがひるんでいる間（持ち主だけ）
+        bool grabbed; float grabTick;   // 自分が天井つかみにつかまれている（自分の手元）
 
         void Start() { Ensure(); }
 
@@ -270,7 +272,8 @@ namespace BlockWorld
                         windup[i] = 0f;
                     }
                     else if (st == EnemyMath.S_DEAD) hideAt[i] = now;   // 途中から見た（もう倒れている）
-                    if (t == EnemyMath.NUSHI && st == EnemyMath.S_CHASE && lastState[i] == EnemyMath.S_WANDER) PlayOneShot(i, EnemyMath.A_NOTICE);
+                    if ((t == EnemyMath.NUSHI || t == EnemyMath.MIMIC) && st == EnemyMath.S_CHASE && lastState[i] == EnemyMath.S_WANDER) PlayOneShot(i, EnemyMath.A_NOTICE);
+                    if (t == EnemyMath.GRABBER && st == EnemyMath.S_ATTACK) PlayOneShot(i, EnemyMath.A_ATTACK);
                     lastState[i] = st;
                 }
                 if (st == EnemyMath.S_DEAD)
@@ -335,6 +338,7 @@ namespace BlockWorld
             bool inMine = run.InMine();
             Vector3 me = lp.GetPosition();
             float nushiDist = 9999f;
+            bool held = false;
             for (int i = 0; i < EnemyMath.SLOTS; i++)
             {
                 if (info[i] < 0 || view[i] < 0) continue;
@@ -343,6 +347,7 @@ namespace BlockWorld
                 Vector3 w = world.mineRoot.TransformPoint(shown[i]);
                 float d = Vector3.Distance(new Vector3(w.x, 0f, w.z), new Vector3(me.x, 0f, me.z));
                 float dy = Mathf.Abs(w.y - me.y);
+                if (t == EnemyMath.GRABBER) { if (st == EnemyMath.S_ATTACK && d < 1.3f && dy < 2.5f) held = true; continue; }   // 一撃ではなく、つかむ
                 if (t == EnemyMath.NUSHI) nushiDist = Vector3.Distance(w, me);
                 cd[i] -= Time.deltaTime;
                 // 溜め：近づかれたら一撃まで少し間がある（その間に離れれば当たらない＝避けられる）
@@ -368,6 +373,18 @@ namespace BlockWorld
                     PlayOneShot(i, EnemyMath.A_ATTACK);   // 溜め → 一撃（クリップの一撃の時刻 = 溜めの秒）
                     // 構え：敵の溜めの動き（アニメーション）と音で見せる
                 }
+            }
+            // 天井つかみにつかまれている：動けず、少しずつ削られる（叩けば放す）
+            bool nowHeld = held && inMine && !run.IsDowned();
+            if (nowHeld != grabbed)
+            {
+                grabbed = nowHeld; lp.Immobilize(grabbed);
+                if (grabbed) { hud.Shake(0.5f); grabTick = 0.6f; }
+            }
+            if (grabbed)
+            {
+                grabTick -= Time.deltaTime;
+                if (grabTick <= 0f) { grabTick = 1f; run.Hurt(EnemyMath.Damage(EnemyMath.GRABBER), EnemyMath.Name(EnemyMath.GRABBER)); hud.Shake(0.2f); }
             }
             // ハンターの前触れ
             float warn = EnemyMath.WarnRadius(run.QuietNushi(), state != null ? state.FacilityLevel(RunRules.F_LOOKOUT) : 1);
@@ -487,6 +504,12 @@ namespace BlockWorld
                 Vector3 away = pos[slot] - world.mineRoot.InverseTransformPoint(hitter.GetPosition()); away.y = 0f;
                 if (away.sqrMagnitude > 0.01f) Move(slot, t, world.Blocks(), pos[slot], away.normalized, 0.4f, 0.1f, Rank());
             }
+            if (t == EnemyMath.GRABBER && hp > 0)
+            {
+                // 叩かれると放して天井へ戻る（仲間を助けられる）
+                target[slot] = -1; info[slot] = Pack(t, EnemyMath.S_WANDER, hp); stunUntil[slot] = Time.time + 4f;
+                RequestSerialization(); return;
+            }
             if (hp <= 0)
             {
                 info[slot] = Pack(t, EnemyMath.S_DEAD, 0);
@@ -582,6 +605,7 @@ namespace BlockWorld
                 VRCPlayerApi tp = target[i] >= 0 ? VRCPlayerApi.GetPlayerById(target[i]) : null;
                 if (t == EnemyMath.NUSHI && Time.time < staggerUntil) { info[i] = Pack(t, st, 0); continue; }   // ひるんで動けない
                 if (Time.time < stunUntil[i] || Time.time < noticeUntil[i]) continue;                         // のけぞり・吼えている間は動かない
+                if (t == EnemyMath.GRABBER) { ThinkGrabber(i, p, st, hp, dt); continue; }
                 if (Time.time < blindUntil[i]) { tp = null; target[i] = -1; st = EnemyMath.S_WANDER; }
                 else if (t == EnemyMath.NUSHI)
                 {
@@ -616,9 +640,17 @@ namespace BlockWorld
                         if (tp2 != null) { tp = tp2; goal = world.mineRoot.InverseTransformPoint(tp2.GetPosition()); }
                     }
                     chasing = tp != null;
+                    if (t == EnemyMath.MIMIC)
+                    {
+                        // ニセ鉱石：その場から 10 ブロックより遠くへは追わない（戻ってまた鉱石のふり）
+                        if (chasing && Vector3.Distance(goal, home[i]) > 10f) { chasing = false; tp = null; target[i] = -1; }
+                        if (chasing && st == EnemyMath.S_WANDER) noticeUntil[i] = Time.time + 1.0f;   // ふたを開けて威嚇してから
+                        if (!chasing) goal = home[i];
+                    }
+                    if (t == EnemyMath.FIREFLY && !chasing && TorchGoal(i, p)) goal = wanderTo[i];
                     st = chasing ? EnemyMath.S_CHASE : EnemyMath.S_WANDER;
                 }
-                if (!chasing)
+                if (!chasing && t != EnemyMath.MIMIC && !(t == EnemyMath.FIREFLY && torchAt >= 0))
                 {
                     nextThink[i] -= dt;
                     if (nextThink[i] <= 0f || (new Vector2(goal.x - p.x, goal.z - p.z)).magnitude < 0.5f)
@@ -630,6 +662,7 @@ namespace BlockWorld
                 }
                 float speed = t == EnemyMath.NUSHI ? (chasing ? EnemyMath.NushiChaseSpeed(rank, run != null && run.FastNushi()) : EnemyMath.NushiWanderSpeed())
                                                    : (chasing ? EnemyMath.ChaseSpeed(t) : EnemyMath.WanderSpeed(t));
+                if (t == EnemyMath.MIMIC && !chasing) speed = 1.5f;   // 元の場所へ戻る
                 Vector3 to = goal - p; to.y = 0f;
                 float dist = to.magnitude;
                 if (dist > 0.3f)
@@ -642,8 +675,75 @@ namespace BlockWorld
                 }
                 else if (!EnemyMath.Flies(t)) Fall(i, b);
                 if (EnemyMath.Flies(t) && chasing) pos[i] = new Vector3(pos[i].x, Mathf.MoveTowards(pos[i].y, goal.y + 1.4f, speed * dt), pos[i].z);
+                if (t == EnemyMath.FIREFLY && !chasing && torchAt >= 0) pos[i] = new Vector3(pos[i].x, Mathf.MoveTowards(pos[i].y, goal.y, speed * dt), pos[i].z);
                 info[i] = Pack(t, st, t == EnemyMath.NUSHI ? 0 : hp);
             }
+        }
+
+        int torchAt = -1;   // TorchGoal が見つけた松明の番号（-1 = 無し）
+
+        /// <summary>火虫：近く（14 ブロック）に灯った松明があれば、そこへ向かう。そばに 5 秒いたら食べてしまう（全員の手元で消す）。</summary>
+        bool TorchGoal(int i, Vector3 p)
+        {
+            torchAt = -1;
+            if (gadgets == null || gadgets.torches == null) return false;
+            float best = 14f;
+            for (int k = 0; k < gadgets.torches.Length; k++)
+            {
+                Transform tr = gadgets.torches[k];
+                if (tr == null || !tr.gameObject.activeSelf) continue;
+                Vector3 tl = world.mineRoot.InverseTransformPoint(tr.position);
+                float d = Vector3.Distance(tl, p);
+                if (d < best) { best = d; torchAt = k; wanderTo[i] = tl + Vector3.up * 0.8f; }
+            }
+            if (torchAt < 0) return false;
+            if (best < 1.6f)
+            {
+                nextBreak[i] += 0.1f;
+                if (nextBreak[i] > 5f) { nextBreak[i] = 0f; gadgets.SendCustomNetworkEvent(NetworkEventTarget.All, "NetTorchOut", torchAt); }
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 天井つかみ（持ち主）：天井で待つ（S_WANDER）→ 真下を通った人へ落ちる（S_CHASE）→ つかむ（S_ATTACK、6 秒）→ 天井へ戻る。
+        /// 叩かれると放す（NetHit）。
+        /// </summary>
+        void ThinkGrabber(int i, Vector3 p, int st, int hp, float dt)
+        {
+            VRCPlayerApi tp = target[i] >= 0 ? VRCPlayerApi.GetPlayerById(target[i]) : null;
+            if (st != EnemyMath.S_WANDER && (tp == null || IsDowned(tp.playerId))) { st = EnemyMath.S_WANDER; target[i] = -1; tp = null; }
+            if (st == EnemyMath.S_WANDER)
+            {
+                pos[i] = Vector3.MoveTowards(p, home[i], 2f * dt);   // 天井へ這い戻る
+                if (Vector3.Distance(pos[i], home[i]) < 0.2f && Time.time >= stunUntil[i])
+                {
+                    VRCPlayerApi[] ps = VRCPlayerApi.GetPlayers(players);
+                    int np = VRCPlayerApi.GetPlayerCount();
+                    for (int k = 0; k < np && k < ps.Length; k++)
+                    {
+                        if (ps[k] == null || IsDowned(ps[k].playerId)) continue;
+                        Vector3 l = world.mineRoot.InverseTransformPoint(ps[k].GetPosition());
+                        float hd = new Vector2(l.x - p.x, l.z - p.z).magnitude;
+                        if (hd < EnemyMath.SenseRange(EnemyMath.GRABBER) && l.y < p.y && p.y - l.y < 10f) { target[i] = ps[k].playerId; st = EnemyMath.S_CHASE; break; }
+                    }
+                }
+            }
+            else
+            {
+                Vector3 goal = world.mineRoot.InverseTransformPoint(tp.GetPosition()) + Vector3.up * 1.0f;
+                if (st == EnemyMath.S_CHASE)
+                {
+                    pos[i] = Vector3.MoveTowards(p, goal, EnemyMath.ChaseSpeed(EnemyMath.GRABBER) * dt);
+                    if (Vector3.Distance(pos[i], goal) < 0.4f) { st = EnemyMath.S_ATTACK; nextBreak[i] = Time.time + 6f; }
+                }
+                else
+                {
+                    pos[i] = goal;
+                    if (Time.time > nextBreak[i]) { st = EnemyMath.S_WANDER; target[i] = -1; stunUntil[i] = Time.time + 4f; }
+                }
+            }
+            info[i] = Pack(EnemyMath.GRABBER, st, hp);
         }
 
         void Move(int i, int t, byte[] b, Vector3 p, Vector3 dir, float stepLen, float dt, int rank)

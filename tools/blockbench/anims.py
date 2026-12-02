@@ -235,6 +235,45 @@ def lamp_clips():
             'death': clip(1.0, False, death)}
 
 
+def fly_clips():
+    """火虫：速い羽ばたき。攻撃は体当たり。"""
+    c = lamp_clips()
+    flap = lambda period, amp: {'wing_l': {'rot': wave(amp, period, 0, 2)}, 'wing_r': {'rot': wave(-amp, period, 0, 2)}}
+    idle = flap(0.12, 45); idle['body'] = {'pos': wave(0.08, 0.8, 0, 1)}
+    c['idle'] = clip(0.8, True, idle)
+    return c
+
+
+def mimic_clips():
+    """ニセ鉱石：待つ間は完全に止まる（ブロックのふり）。跳ねて追い、ふたの口で噛む。"""
+    lid = lambda f: {'lid': {'rot': f}}
+    walk = {'body': {'pos': keys((0, Z, 'out'), (0.2, (0, 0.35, 0), 'in'), (0.4, Z, 'out'), (0.5, Z, 'smooth'))}, 'lid': {'rot': keys((0, Z, 'out'), (0.2, (-25, 0, 0), 'in'), (0.4, Z, 'smooth'), (0.5, Z, 'smooth'))}}
+    att = {'lid': {'rot': keys((0, Z, 'smooth'), (0.45, (-70, 0, 0), 'out'), (0.6, (5, 0, 0), 'back'), (1.0, Z, 'smooth'))},
+           'body': {'pos': keys((0, Z, 'smooth'), (0.45, (0, 0, 0.15), 'out'), (0.6, (0, 0.15, -0.5), 'back'), (1.0, Z, 'smooth'))}}
+    notice = {'lid': {'rot': keys((0, Z, 'out'), (0.3, (-60, 0, 0), 'back'), (0.9, (-60, 0, 0), 'smooth'), (1.2, Z, 'smooth'))},
+              'body': {'rot': add(wave(6, 0.12, 0, 2), lambda t: (0, 0, 0))}}
+    death = {'lid': {'rot': keys((0, Z, 'out'), (0.6, (-100, 0, 0), 'smooth'), (1.0, (-100, 0, 0), 'smooth'))},
+             'body': {'pos': keys((0, Z, 'out'), (1.0, (0, -0.2, 0), 'in')), 'rot': keys((0, Z, 'out'), (1.0, (0, 0, 15), 'smooth'))}}
+    return {'idle': clip(2.0, True, {'body': {'pos': lambda t: (0, 0, 0)}}),
+            'walk': clip(0.5, True, walk, stride=0.8), 'run': clip(0.5, True, walk, stride=1.0),
+            'attack': clip(1.0, False, att, hit=0.6),
+            'hit': clip(0.3, False, {'body': {'pos': keys((0, Z, 'out'), (0.06, (0, 0.05, 0.12), 'out'), (0.3, Z, 'smooth'))}, 'lid': {'rot': keys((0, Z, 'out'), (0.06, (-20, 0, 0), 'out'), (0.3, Z, 'smooth'))}}),
+            'death': clip(1.0, False, death), 'notice': clip(1.2, False, notice)}
+
+
+def grabber_clips():
+    """天井つかみ：逆さに揺れて待ち、落ちて腕で抱え込む。"""
+    sway = {'arm%d' % i: {'rot': wave(6, 2.4, i * 0.25, 0)} for i in range(4)}
+    sway['body'] = {'rot': wave(3, 3.0, 0, 2)}
+    grab = {'arm%d' % i: {'rot': keys((0, Z, 'smooth'), (0.4, ((-1 if i < 2 else 1) * -35, 0, 0), 'out'), (0.6, ((-1 if i < 2 else 1) * 40, 0, 0), 'back'), (1.0, ((-1 if i < 2 else 1) * 30, 0, 0), 'smooth'))} for i in range(4)}
+    crawl = {'arm%d' % i: {'rot': wave(25, 0.6, i * 0.5, 0)} for i in range(4)}
+    death = {'body': {'pos': keys((0, Z, 'in'), (0.6, (0, -0.8, 0), 'in'), (1.0, (0, -0.9, 0), 'out')), 'rot': keys((0, Z, 'out'), (1.0, (0, 90, 160), 'smooth'))}}
+    return {'idle': clip(3.0, True, sway), 'walk': clip(0.6, True, crawl, stride=0.8), 'run': clip(0.6, True, crawl, stride=1.2),
+            'attack': clip(1.0, False, grab, hit=0.6),
+            'hit': clip(0.3, False, {'body': {'pos': keys((0, Z, 'out'), (0.06, (0, 0.1, 0), 'out'), (0.3, Z, 'smooth'))}}),
+            'death': clip(1.0, False, death)}
+
+
 CLIPS = {
     'nushi': hunter_clips(),
     'crystal_guardian': biped_clips(1.25),
@@ -242,6 +281,9 @@ CLIPS = {
     'moss_tick': legs_clips(3, pounce=False),
     'lava_slug': slug_clips(),
     'lamp_eater': lamp_clips(),
+    'ember_fly': fly_clips(),
+    'ore_mimic': mimic_clips(),
+    'ceiling_grabber': grabber_clips(),
 }
 
 

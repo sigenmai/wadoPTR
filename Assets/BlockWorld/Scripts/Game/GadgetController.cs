@@ -289,6 +289,10 @@ namespace BlockWorld
         [NetworkCallable(5)]
         public void NetSupport(Vector3 at) { Transform t = Next(supports, nSupport); if (t == null) return; t.position = at; t.rotation = Quaternion.identity; nSupport = Mathf.Min(nSupport + 1, supports.Length); Click(at); }
 
+        /// <summary>火虫が松明を食べた（全員の手元で消す）。</summary>
+        [NetworkCallable(10)]
+        public void NetTorchOut(int k) { if (torches != null && k >= 0 && k < torches.Length && torches[k] != null) torches[k].gameObject.SetActive(false); }
+
         [NetworkCallable(10)]
         public void NetTorch(Vector3 at) { Transform t = Next(torches, nTorch); if (t == null) return; t.position = at; t.rotation = Quaternion.identity; nTorch++; }
 

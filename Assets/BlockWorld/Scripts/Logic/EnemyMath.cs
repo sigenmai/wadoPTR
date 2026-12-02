@@ -11,7 +11,8 @@ namespace BlockWorld
     public class EnemyMath : UdonSharp.UdonSharpBehaviour
     {
         public const int NUSHI = 0, GUARDIAN = 1, SPIDER = 2, SLUG = 3, TICK = 4, LAMP = 5;
-        public const int TYPES = 6;
+        public const int FIREFLY = 6, MIMIC = 7, GRABBER = 8;   // 火虫（光に集まる）・ニセ鉱石（鉱石のふり）・天井つかみ（落ちてつかむ）
+        public const int TYPES = 9;
         public const int MAX_NORMAL = 16;   // 鉱山が広くなったので 16 体まで
         public const int SLOTS = MAX_NORMAL + 1;        // 0 番はハンター
 
@@ -80,7 +81,7 @@ namespace BlockWorld
         /// <summary>近づいてから一撃までの溜め（秒。anims.py の攻撃クリップの一撃の時刻と同じ）。この間に離れれば当たらない。</summary>
         public static float WindupSeconds(int t)
         {
-            switch (t) { case NUSHI: return 0.95f; case GUARDIAN: return 0.8f; case SLUG: return 0.7f; case LAMP: return 0.6f; }
+            switch (t) { case NUSHI: return 0.95f; case GUARDIAN: return 0.8f; case SLUG: return 0.7f; case LAMP: return 0.6f; case MIMIC: return 0.6f; case FIREFLY: return 0.6f; case GRABBER: return 0.6f; }
             return 0.55f;
         }
 
@@ -91,20 +92,22 @@ namespace BlockWorld
 
         public static string ModelName(int t)
         {
-            switch (t) { case NUSHI: return "nushi"; case GUARDIAN: return "crystal_guardian"; case SPIDER: return "nest_spider"; case SLUG: return "lava_slug"; case TICK: return "moss_tick"; }
+            switch (t) { case NUSHI: return "nushi"; case GUARDIAN: return "crystal_guardian"; case SPIDER: return "nest_spider"; case SLUG: return "lava_slug"; case TICK: return "moss_tick";
+                case FIREFLY: return "ember_fly"; case MIMIC: return "ore_mimic"; case GRABBER: return "ceiling_grabber"; }
             return "lamp_eater";
         }
 
         public static string Name(int t)
         {
-            switch (t) { case NUSHI: return "坑道のハンター"; case GUARDIAN: return "結晶の番人"; case SPIDER: return "巣グモ"; case SLUG: return "溶岩ナメクジ"; case TICK: return "苔ダニ"; }
+            switch (t) { case NUSHI: return "坑道のハンター"; case GUARDIAN: return "結晶の番人"; case SPIDER: return "巣グモ"; case SLUG: return "溶岩ナメクジ"; case TICK: return "苔ダニ";
+                case FIREFLY: return "火虫"; case MIMIC: return "ニセ鉱石"; case GRABBER: return "天井つかみ"; }
             return "灯り食い";
         }
 
         /// <summary>体力（ハンターは倒せない = -1）。ツルハシは 2、剣は WeaponMath.Damage。どれも硬く、倒すのに時間がかかる。</summary>
         public static int Hp(int t)
         {
-            switch (t) { case NUSHI: return -1; case GUARDIAN: return 80; case SPIDER: return 16; case SLUG: return 30; case TICK: return 22; }
+            switch (t) { case NUSHI: return -1; case GUARDIAN: return 80; case SPIDER: return 16; case SLUG: return 30; case TICK: return 22; case FIREFLY: return 4; case MIMIC: return 34; case GRABBER: return 20; }
             return 6;
         }
 
@@ -112,25 +115,25 @@ namespace BlockWorld
         /// 倒せるが割に合わない：2〜3 発で倒れる強さ・硬い体・落とす物は少ない。避けて掘るのが得策。</summary>
         public static float Damage(int t)
         {
-            switch (t) { case NUSHI: return 999f; case GUARDIAN: return 70f; case SPIDER: return 35f; case SLUG: return 34f; case TICK: return 40f; }
+            switch (t) { case NUSHI: return 999f; case GUARDIAN: return 70f; case SPIDER: return 35f; case SLUG: return 34f; case TICK: return 40f; case FIREFLY: return 10f; case MIMIC: return 45f; case GRABBER: return 7f; }
             return 0f;
         }
 
         public static float AttackCooldown(int t) { return t == GUARDIAN ? 2.0f : t == SLUG ? 1.6f : 1.2f; }
 
         /// <summary>歩き回る速さと追う速さ（m/秒）。プレイヤーは歩き 2、走り 4。</summary>
-        public static float WanderSpeed(int t) { return t == SLUG ? 0.5f : t == LAMP ? 1.4f : 0.9f; }
+        public static float WanderSpeed(int t) { return t == MIMIC || t == GRABBER ? 0f : t == SLUG ? 0.5f : t == LAMP || t == FIREFLY ? 1.4f : 0.9f; }
         public static float ChaseSpeed(int t)
         {
-            switch (t) { case GUARDIAN: return 1.8f; case SPIDER: return 3.0f; case SLUG: return 0.9f; case TICK: return 2.6f; case LAMP: return 3.4f; }
+            switch (t) { case GUARDIAN: return 1.8f; case SPIDER: return 3.0f; case SLUG: return 0.9f; case TICK: return 2.6f; case LAMP: return 3.4f; case FIREFLY: return 3.0f; case MIMIC: return 2.6f; case GRABBER: return 9f; }
             return 2f;
         }
 
         /// <summary>気づく距離（ブロック）。</summary>
-        public static float SenseRange(int t) { return t == GUARDIAN ? 6f : t == SLUG ? 5f : t == LAMP ? 10f : 8f; }
+        public static float SenseRange(int t) { return t == MIMIC ? 2.2f : t == GRABBER ? 1.5f : t == GUARDIAN ? 6f : t == SLUG ? 5f : t == LAMP ? 10f : t == FIREFLY ? 7f : 8f; }
 
         /// <summary>空を飛ぶか（灯り食い）。飛ぶ物は落ちず、段差も気にしない。</summary>
-        public static bool Flies(int t) { return t == LAMP; }
+        public static bool Flies(int t) { return t == LAMP || t == FIREFLY || t == GRABBER; }
 
         // ---- ハンター（設計書「坑道のハンター」と「4. ハンターの強さ」）----
         public static float NushiChaseSpeed(int rank, bool fast)
@@ -170,8 +173,8 @@ namespace BlockWorld
             return n > MAX_NORMAL ? MAX_NORMAL : n;
         }
 
-        public static int MinLayer(int t) { switch (t) { case SPIDER: return 1; case SLUG: return 2; case GUARDIAN: return 3; } return 0; }
-        public static int MaxLayer(int t) { switch (t) { case LAMP: return 1; case SPIDER: return 2; case SLUG: return 2; } return 3; }
+        public static int MinLayer(int t) { switch (t) { case SPIDER: return 1; case SLUG: return 2; case GUARDIAN: return 3; case MIMIC: return 1; case GRABBER: return 1; } return 0; }
+        public static int MaxLayer(int t) { switch (t) { case LAMP: return 1; case SPIDER: return 2; case SLUG: return 2; case FIREFLY: return 2; } return 3; }
 
         /// <summary>倒したときに出る鉱石（0 なら無し）。</summary>
         public static int Drop(int t, int roll100)
@@ -180,6 +183,8 @@ namespace BlockWorld
             if (t == SLUG) return roll100 < 30 ? MineGen.IRON : 0;
             if (t == SPIDER) return roll100 < 15 ? MineGen.SILVER : 0;
             if (t == GUARDIAN) return roll100 < 40 ? MineGen.TEAL : 0;
+            if (t == MIMIC) return MineGen.GOLD;                       // ニセ鉱石は倒せば本物の金
+            if (t == GRABBER) return roll100 < 30 ? MineGen.SILVER : 0;
             return 0;
         }
 
@@ -233,7 +238,15 @@ namespace BlockWorld
                 if (!MineDeco.FindFloor(b, rng, layer, p)) continue;
                 int dx = p[0] - MineGen.ENTRY_X, dz = p[2] - MineGen.ENTRY_Z;
                 if (dx * dx + dz * dz < 100 && p[1] > MineGen.SY - 24) continue;   // 入口のそばには出さない
-                if (Flies(type)) p[1] += 1;
+                if (type == GRABBER)
+                {
+                    // 天井つかみ：高い天井（床から 4〜9 ブロック）の真下にはりつく
+                    int c = p[1];
+                    while (c < p[1] + 10 && MineGen.Inside(p[0], c, p[2]) && b[MineGen.Index(p[0], c, p[2])] == MineGen.AIR) c++;
+                    if (c - p[1] < 4 || c - p[1] >= 10) continue;
+                    p[1] = c - 1;
+                }
+                else if (Flies(type)) p[1] += 1;
                 n = Put(outPlan, n, type, p);
             }
             return n;
