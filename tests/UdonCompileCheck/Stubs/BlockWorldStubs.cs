@@ -13,6 +13,7 @@ namespace UnityEngine
         public static float value => 0f;
         public static float Range(float min, float max) => min;
         public static int Range(int min, int max) => min;
+        public static Vector3 insideUnitSphere => Vector3.zero;
     }
 
     public partial class Mesh : Object

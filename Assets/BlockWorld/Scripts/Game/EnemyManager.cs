@@ -409,6 +409,20 @@ namespace BlockWorld
 
         // ---- 叩く ----
         /// <summary>ツルハシを振ったとき：前にいる敵に当たれば true（持ち主へ伝える）。</summary>
+        /// <summary>生きている一番近い敵までの距離（m、いなければ 999）。手に持つ物を剣にするかどうか。</summary>
+        public float NearestDistance(Vector3 p)
+        {
+            if (info == null || world == null || !world.IsReady() || shown == null) return 999f;
+            float best = 999f;
+            for (int i = 0; i < EnemyMath.SLOTS; i++)
+            {
+                if (info[i] < 0 || view[i] < 0 || StateOf(info[i]) == EnemyMath.S_DEAD) continue;
+                float d = Vector3.Distance(world.mineRoot.TransformPoint(shown[i]), p);
+                if (d < best) best = d;
+            }
+            return best;
+        }
+
         public bool TryHit(Vector3 origin, Vector3 dir, float reach) { return TryHit(origin, dir, reach, WeaponMath.PICKAXE_DAMAGE, 0f); }
 
         /// <summary>damage：武器の強さ（WeaponMath.Damage）。stagger：ハンターをひるませる秒（金の剣から）。</summary>

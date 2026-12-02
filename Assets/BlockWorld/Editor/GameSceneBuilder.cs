@@ -128,6 +128,8 @@ namespace BlockWorld.EditorTools
             miner.world = world; miner.state = state; miner.run = run; miner.hud = hud; miner.highlight = hl.transform;
             miner.digSource = Audio(game.transform, null, false, 1f, 0.8f); miner.digSource.gameObject.name = "DigSound";
             miner.digClip = Clip("dig_hit"); miner.breakClip = Clip("block_break");
+            miner.whooshClip = Clip("whoosh"); miner.clankClip = Clip("clink");
+            HeldTool(game.transform, miner);
             run.caveLoop = Audio(hudRoot.transform, "cave_loop", true, 0f, 0.35f);
             if (train != null)
             {
@@ -292,6 +294,41 @@ namespace BlockWorld.EditorTools
                 }
                 return;
             }
+        }
+
+        /// <summary>
+        /// 手に持つツルハシと剣（自分の手元だけ。PlayerMiner が手か目の前に置いて振る）。
+        /// 根が握る所。ツルハシは頭の先が前（根の +Z）、柄が上（+Y）。ドリルは先を前へ寝かせる。
+        /// </summary>
+        static void HeldTool(Transform game, PlayerMiner miner)
+        {
+            var root = new GameObject("HeldTool"); root.transform.SetParent(game, false);
+            miner.toolRoot = root.transform;
+            miner.pickModels = new GameObject[PickaxeMath.TIERS];
+            for (int t = 0; t < PickaxeMath.TIERS; t++)
+            {
+                var m = WorkshopBuilder.Prop(root.transform, "pickaxe_" + t, "Pick_" + t);
+                bool drill = PickaxeMath.IsDrill(t);
+                const float S = 0.2f;   // 4 ブロックの大きさのモデル → 80cm
+                m.transform.localScale = Vector3.one * S;
+                m.transform.localRotation = drill ? Quaternion.Euler(90f, 0f, 0f) : Quaternion.Euler(0f, 90f, 0f);   // 頭（モデルの -X）を前へ／ドリルは先（+Y）を前へ
+                m.transform.localPosition = drill ? new Vector3(0f, 0f, -0.1f) : new Vector3(0f, -0.6f * S, 0f);
+                foreach (var c in m.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+                m.SetActive(false);
+                miner.pickModels[t] = m;
+            }
+            miner.swordModels = new GameObject[WeaponMath.TIERS];
+            for (int t = 1; t < WeaponMath.TIERS; t++)
+            {
+                var m = WorkshopBuilder.Prop(root.transform, WeaponMath.ModelName(t), "Sword_" + t);
+                const float S = 0.36f;
+                m.transform.localScale = Vector3.one * S;
+                m.transform.localPosition = new Vector3(0f, -0.22f * S, 0f);
+                foreach (var c in m.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+                m.SetActive(false);
+                miner.swordModels[t] = m;
+            }
+            root.SetActive(false);
         }
 
         static Transform uiParent;
