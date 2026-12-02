@@ -17,7 +17,7 @@ namespace BlockWorld.EditorTools
     public static class WorkshopBuilder
     {
         // 拠点のデータの座標（tools/lobby の拠点。工房の壁ぞい、作業台の両どなり）
-        public static readonly Vector3 RACK = new Vector3(7.0f, 4f, 12.0f);   // 拠点は 1 階建て（床 y = 4）
+        public static readonly Vector3 RACK = new Vector3(7.0f, 4f, 12.75f);   // 幅 3.1m：南の壁（z = 11）と仕切り（z = 14.4）の間に収まる所   // 拠点は 1 階建て（床 y = 4）
         static readonly Vector3 MOD_RACK = new Vector3(7.0f, 4f, 33.0f);
         static readonly Vector3 TABLE = new Vector3(9.8f, 4f, 33.0f);
 

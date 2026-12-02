@@ -12,7 +12,7 @@ COUNTERS = [('market_stall', 1.4, 1.1, 0.0, 'SELL'), ('warehouse_stall', 1.6, 1.
             ('workshop_bench', 1.6, 1.1, 0.0, 'BACKPACK')]
 SIZE = {'SELL': (1.6, 1.12), 'DEPOSIT': (1.6, 1.12), 'PICKAXE': (1.6, 1.12), 'WEAPON': (1.6, 1.12),
         'BACKPACK': (1.6, 1.12), 'RETURN': (1.6, 0.88), 'GADGETS': (1.2, 1.12)}
-RACK = (7.0, 4.0, 12.0)   # WorkshopBuilder.RACK
+RACK = (7.0, 4.0, 12.75)   # WorkshopBuilder.RACK
 
 
 def main():
@@ -33,7 +33,7 @@ def main():
         eye2 = [cx + fx * 5.0 + fz * 2.0, py + 2.2, cz + fz * 5.0 - fx * 2.0]
         locs.append({'name': 'shop_%s_far' % key, 'eye': eye2, 'look': [cx, py + 1.6, cz]})
     # 道具棚の上の黒板（部屋の中 +x を向く）
-    c = [RACK[0] - 0.05, RACK[1] + 2.85, RACK[2] - 0.4]
+    c = [RACK[0] - 0.05, RACK[1] + 3.25, RACK[2]]
     w, h = SIZE['GADGETS']
     panels.append({'img': 'shop_GADGETS.png', 'c': c, 'n': [1, 0, 0], 'w': w, 'h': h, 'tilt': 0})
     locs.append({'name': 'shop_GADGETS', 'eye': [RACK[0] + 3.2, RACK[1] + 1.6, RACK[2] - 0.4], 'look': [c[0], c[1] - 0.6, c[2]]})

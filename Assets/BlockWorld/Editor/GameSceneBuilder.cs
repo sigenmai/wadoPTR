@@ -239,7 +239,7 @@ namespace BlockWorld.EditorTools
                 ShopUIBuilder.Build(game.transform, "RETURN", ShopCounter.RETURN, cartW + Vector3.up * 1.9f,
                                     Quaternion.LookRotation(-toEntry.normalized) * Quaternion.Euler(10f, 0f, 0f), rc, state, run, train);
                 // 道具棚の上に黒板
-                ShopUIBuilder.Build(game.transform, "GADGETS", ShopUI.GADGETS, lobby.transform.TransformPoint(WorkshopBuilder.RACK + new Vector3(-0.05f, 2.85f, -0.4f)),
+                ShopUIBuilder.Build(game.transform, "GADGETS", ShopUI.GADGETS, lobby.transform.TransformPoint(WorkshopBuilder.RACK + new Vector3(-0.05f, 3.25f, 0f)),
                                     Quaternion.LookRotation(Vector3.left), null, state, run, train);
                 ShopUIBuilder.Finish();
             }
@@ -314,7 +314,7 @@ namespace BlockWorld.EditorTools
                 if (uiOn)
                 {
                     // 窓口の上（頭の少し上）に店の看板。手前へ向けて、上を少し奥へ倒す
-                    Vector3 fdir = lobbyRoot.TransformDirection(new Vector3(fx, 0f, fz)); fdir.y = 0f; fdir = fdir.normalized;
+                    Vector3 fdir = lobbyRoot.TransformVector(new Vector3(fx, 0f, fz)); fdir.y = 0f; fdir = fdir.normalized;   // TransformDirection は根の z の −1 倍を無視する（看板が裏を向いた）
                     Vector3 wp = go.transform.position + Vector3.up * (2.65f - height) - fdir * 0.1f;
                     string key = mode == ShopCounter.SELL ? "SELL" : mode == ShopCounter.DEPOSIT ? "DEPOSIT" : mode == ShopCounter.PICKAXE ? "PICKAXE"
                                : mode == ShopCounter.WEAPON ? "WEAPON" : "BACKPACK";

@@ -109,12 +109,45 @@ namespace BlockWorld
         public void BlockLastRow(bool on)
         {
             Ensure();
+            rowBlocked = on;
+            if (on && gridH > 1)
+            {
+                // 一番下の列にある物は、上の列の空きへ動かす（前は空きマスだけをふさいだので、物を出すと列が使えた）
+                for (int id = 0; id < MAX_ITEMS; id++)
+                {
+                    if (itemKind[id] < 0 || !InLastRow(id)) continue;
+                    int k = itemKind[id], w = BackpackMath.ItemW(k), h = BackpackMath.ItemH(k);
+                    BackpackMath.Remove(cells, id);
+                    int hh = gridH - 1;
+                    int spot = BackpackMath.FindSpot(cells, gridW, hh, w, h);
+                    if (spot < 0) { hh = gridH; spot = BackpackMath.FindSpot(cells, gridW, hh, w, h); }   // 上に入らない：元の所（下の列）に戻す
+                    if (spot < 0) continue;
+                    bool rot = BackpackMath.SpotRotated(spot, gridW, hh);
+                    int sx = BackpackMath.SpotX(spot, gridW, hh), sy = BackpackMath.SpotY(spot, gridW, hh);
+                    BackpackMath.Place(cells, gridW, sx, sy, rot ? h : w, rot ? w : h, id);
+                }
+            }
             for (int x = 0; x < gridW; x++)
             {
                 int i = (gridH - 1) * gridW + x;
                 if (on && cells[i] == BackpackMath.EMPTY) cells[i] = -2;
                 if (!on && cells[i] == -2) cells[i] = BackpackMath.EMPTY;
             }
+        }
+
+        [System.NonSerialized] public bool rowBlocked;
+
+        bool InLastRow(int id)
+        {
+            for (int x = 0; x < gridW; x++) if (cells[(gridH - 1) * gridW + x] == id) return true;
+            return false;
+        }
+
+        /// <summary>物を出したあと：縛りの間は、空いた一番下の列をまたふさぐ。</summary>
+        void Reblock()
+        {
+            if (!rowBlocked || cells == null) return;
+            for (int x = 0; x < gridW; x++) { int i = (gridH - 1) * gridW + x; if (cells[i] == BackpackMath.EMPTY) cells[i] = -2; }
         }
 
         void ResizeBackpack()
@@ -172,7 +205,7 @@ namespace BlockWorld
             {
                 if (itemKind[i] < 0 || !IsOreKind(itemKind[i]) || itemOre[i] != ore) continue;
                 itemCount[i]--;
-                if (itemCount[i] <= 0) { BackpackMath.Remove(cells, i); itemKind[i] = -1; itemOre[i] = 0; itemCount[i] = 0; }
+                if (itemCount[i] <= 0) { BackpackMath.Remove(cells, i); itemKind[i] = -1; itemOre[i] = 0; itemCount[i] = 0; Reblock(); }
                 return true;
             }
             return false;
@@ -188,7 +221,7 @@ namespace BlockWorld
             {
                 if (itemKind[i] != kind) continue;
                 itemCount[i]--;
-                if (itemCount[i] <= 0) { BackpackMath.Remove(cells, i); itemKind[i] = -1; itemOre[i] = 0; itemCount[i] = 0; }
+                if (itemCount[i] <= 0) { BackpackMath.Remove(cells, i); itemKind[i] = -1; itemOre[i] = 0; itemCount[i] = 0; Reblock(); }
                 return true;
             }
             return false;
@@ -205,6 +238,7 @@ namespace BlockWorld
         {
             for (int i = 0; i < MAX_ITEMS; i++)
                 if (itemKind[i] >= 0 && IsOreKind(itemKind[i])) { BackpackMath.Remove(cells, i); itemKind[i] = -1; itemOre[i] = 0; itemCount[i] = 0; }
+            Reblock();
         }
 
         // ---- バックパックを開いたとき（BackpackView）----
@@ -251,6 +285,7 @@ namespace BlockWorld
             if (!CanMoveTo(id, x, y, w, h)) return false;
             BackpackMath.Remove(cells, id);
             BackpackMath.Place(cells, gridW, x, y, w, h, id);
+            Reblock();
             return true;
         }
 
@@ -262,6 +297,7 @@ namespace BlockWorld
             out3[0] = k; out3[1] = itemOre[id]; out3[2] = itemCount[id];
             BackpackMath.Remove(cells, id);
             itemKind[id] = -1; itemOre[id] = 0; itemCount[id] = 0;
+            Reblock();
             return true;
         }
 

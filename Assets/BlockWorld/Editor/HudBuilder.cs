@@ -59,6 +59,9 @@ namespace BlockWorld.EditorTools
                     var r = go.AddComponent<MeshRenderer>();
                     r.sharedMaterial = it.name == "OrbLiquid" ? LiquidMat(tex, it.sprite) : spriteMat;
                     r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
+                    // 同じ並び（Overlay）の絵は距離だけで順が決まり、枠と中の絵がほぼ同じ距離だと枠が上に描かれることがある：子ほど後に描く
+                    int level = 0; for (string p = it.parent; p != ""; ) { level++; var pi = System.Array.Find(data.itemsU, x => x.name == p); p = pi != null ? pi.parent : ""; }
+                    r.sortingOrder = level * 10 + Mathf.RoundToInt(-it.z * 1000f);
                 }
                 nodes[it.name] = go.transform;
             }

@@ -174,6 +174,7 @@ namespace UnityEngine
         public Bounds bounds => default(Bounds);
         public Rendering.ShadowCastingMode shadowCastingMode { get; set; }
         public bool receiveShadows { get; set; }
+        public int sortingOrder { get; set; }
     }
 
 

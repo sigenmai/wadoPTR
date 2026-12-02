@@ -80,6 +80,7 @@ namespace BlockWorld
         public void Redraw()
         {
             if (counts == null) { counts = new int[MineGen.BLOCK_TYPES]; order = new int[MineGen.BLOCK_TYPES]; }
+            for (int i = 0; i < counts.Length; i++) counts[i] = 0;   // CountOres は足していくので毎回 0 から（前は書き直すたびに増えていた）
             if (mode == ShopCounter.SELL) DrawSell();
             else if (mode == ShopCounter.DEPOSIT) DrawDeposit();
             else if (mode == ShopCounter.PICKAXE) DrawPickaxe();
