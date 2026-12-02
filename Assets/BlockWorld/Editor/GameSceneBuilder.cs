@@ -146,8 +146,15 @@ namespace BlockWorld.EditorTools
             miner.world = world; miner.state = state; miner.run = run; miner.hud = hud; miner.highlight = hl.transform;
             miner.digSource = Audio(game.transform, null, false, 1f, 0.8f); miner.digSource.gameObject.name = "DigSound";
             miner.digClip = Clip("dig_hit"); miner.breakClip = Clip("block_break");
-            miner.whooshClip = Clip("whoosh"); miner.clankClip = Clip("clink");
+            miner.whooshClip = Clip("whoosh"); miner.clankClip = Clip("clink"); miner.oreCrackClip = Clip("ore_crack");
+            miner.chips = Burst(game.transform, "DigChips", new Color(0.55f, 0.5f, 0.45f, 1f), 0.035f, 0.07f, 2.4f, 1.6f, 0.7f, 200);
+            miner.sparks = Burst(game.transform, "OreSparks", new Color(1f, 0.85f, 0.35f, 1f), 0.02f, 0.045f, 3.2f, 0.6f, 0.9f, 150);
             HeldTool(game.transform, miner);
+            var stepsGo = new GameObject("Footsteps"); stepsGo.transform.SetParent(game.transform, false);
+            var steps = UdonSharpUndo.AddComponent<Footsteps>(stepsGo);
+            steps.run = run; steps.world = world; steps.source = Audio(stepsGo.transform, null, false, 0f, 1f);
+            steps.stone = Clip("step_stone"); steps.gravel = Clip("step_gravel"); steps.wood = Clip("step_wood"); steps.water = Clip("step_water");
+            UdonSharpEditorUtility.CopyProxyToUdon(steps); EditorUtility.SetDirty(steps);
             run.caveLoop = Audio(hudRoot.transform, "cave_loop", true, 0f, 0.35f);
             if (train != null)
             {
@@ -357,6 +364,22 @@ namespace BlockWorld.EditorTools
                 miner.swordModels[t] = m;
             }
             root.SetActive(false);
+        }
+
+        /// <summary>叩いた所で一度に出す粒（Emit で出す。止めておく）。</summary>
+        static ParticleSystem Burst(Transform parent, string name, Color col, float sizeMin, float sizeMax, float speed, float gravity, float life, int max)
+        {
+            var go = new GameObject(name); go.transform.SetParent(parent, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main; main.loop = false; main.playOnAwake = false; main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(life * 0.6f, life); main.startSpeed = new ParticleSystem.MinMaxCurve(speed * 0.4f, speed);
+            main.startSize = new ParticleSystem.MinMaxCurve(sizeMin, sizeMax); main.startColor = col; main.gravityModifier = gravity; main.maxParticles = max;
+            var em = ps.emission; em.rateOverTime = 0f;
+            var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Sphere; sh.radius = 0.08f;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            if (r != null) r.sharedMaterial = AssetDatabase.GetBuiltinExtraResource<Material>("Default-ParticleSystem.mat");
+            ps.Stop();
+            return ps;
         }
 
         static Transform uiParent;

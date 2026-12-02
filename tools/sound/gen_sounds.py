@@ -304,6 +304,31 @@ def music_drink():
     return _song(m, b, 0.3, 'pluck', 1)
 
 
+# ---- 足音（地面ごと）と、鉱石が割れる「キン」 ----
+def step_stone():
+    n = noise(0.09); x = lowpass(n, 0.5) * env(len(n), 0.001, 0.03, 6)
+    return x + tone(120, 0.09) * env(len(n), 0.001, 0.02, 8) * 0.4
+
+def step_gravel():
+    n = noise(0.16); x = np.zeros_like(n)
+    for k in range(6):
+        i = int(rng.integers(0, len(n) - 400)); x[i:i + 400] += lowpass(noise(400 / SR), 0.7) * env(400, 0.0005, 0.006, 5) * rng.uniform(0.4, 1)
+    return x + lowpass(n, 0.2) * env(len(n), 0.002, 0.06, 4) * 0.3
+
+def step_wood():
+    n = noise(0.12); x = lowpass(n, 0.25) * env(len(n), 0.001, 0.04, 5) * 0.6
+    return x + tone(210 * np.exp(-t(0.12) * 6), 0.12) * env(len(n), 0.001, 0.05, 5)
+
+def step_water():
+    n = noise(0.22); x = lowpass(n, 0.3) * env(len(n), 0.01, 0.12, 3)
+    return x + tone(600 + 900 * t(0.22), 0.22) * env(len(n), 0.005, 0.05, 6) * 0.25
+
+def ore_crack():
+    x = tone(1900, 0.35) * env(int(SR * 0.35), 0.001, 0.12, 4) + tone(2850, 0.35) * env(int(SR * 0.35), 0.001, 0.08, 5) * 0.5
+    n = noise(0.35); x += lowpass(n, 0.6) * env(len(n), 0.001, 0.03, 6) * 0.6
+    return x
+
+
 SOUNDS = {
     'dig_hit': dig_hit, 'block_break': block_break, 'ore_get': ore_get, 'coin': coin, 'chest_open': chest_open, 'bell': bell,
     'rumble_loop': rumble_loop, 'nushi_roar': nushi_roar, 'nushi_hum_loop': nushi_hum_loop, 'click': click, 'blast': blast,
@@ -312,6 +337,8 @@ SOUNDS = {
     # 酒場（あとに足す：前の音の乱数の並びを変えないように）
     'gulp': gulp, 'clink': clink, 'dart_thunk': dart_thunk, 'kick_barrel': kick_barrel,
     'music_jig_loop': music_jig, 'music_ballad_loop': music_ballad, 'music_drink_loop': music_drink,
+    # 足音と鉱石の割れる音（あとに足す）
+    'step_stone': step_stone, 'step_gravel': step_gravel, 'step_wood': step_wood, 'step_water': step_water, 'ore_crack': ore_crack,
 }
 
 

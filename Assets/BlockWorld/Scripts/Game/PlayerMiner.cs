@@ -27,7 +27,9 @@ namespace BlockWorld
         public GadgetController gadgets;
         public BackpackView bag;               // 開いている間は掘らない
         public AudioSource digSource;          // 掘っているブロックの所で鳴る
-        public AudioClip digClip, breakClip, whooshClip, clankClip;
+        public AudioClip digClip, breakClip, whooshClip, clankClip, oreCrackClip;
+        public ParticleSystem chips, sparks;   // 叩くと飛ぶかけら・鉱石の火花（自分の手元だけ）
+        public float jackpotChance = 0.04f;    // 鉱石を割ると、まれに大当たり（かたまりが 3 個多く出る）
         public float reach = 4.5f;
 
         [Header("手に持つ道具（自分の手元だけ）")]
@@ -296,12 +298,15 @@ namespace BlockWorld
             }
             if (Time.time < state.sharpUntil) power *= PropMath.SHARP_MUL;   // 金床で研いだ
             progress += power * swingSeconds / Mathf.Max(secs, 0.05f);
+            Vector3 face = FacePoint(x, y, z);
             if (digSource != null && digClip != null)
             {
-                digSource.transform.position = world.BlockCenter(x, y, z);
-                digSource.pitch = 0.85f + 0.3f * Mathf.Clamp01(progress);
-                digSource.PlayOneShot(digClip);
+                digSource.transform.position = face;
+                digSource.pitch = (PlayerState.IsOre(block) ? 1.15f : 0.85f) + 0.3f * Mathf.Clamp01(progress) + Random.Range(-0.05f, 0.05f);   // 鉱石は高い音・毎回少しずらす
+                digSource.PlayOneShot(digClip, 0.55f);   // 叩く音は控えめ（割れる音・大当たりを目立たせる）
             }
+            Burst(chips, face, 5 + Mathf.RoundToInt(power * 3f));
+            if (PlayerState.IsOre(block)) Burst(sparks, face, 4);
             if (progress < 1f) return;
             progress = 0f;
             BreakWithExtra(block, x, y, z);
@@ -350,12 +355,42 @@ namespace BlockWorld
             BreakWithExtra(block, tx, ty, tz);
         }
 
+        /// <summary>ブロックの、自分のほうを向いた面の真ん中（かけらと音を出す所）。</summary>
+        Vector3 FacePoint(int x, int y, int z)
+        {
+            Vector3 c = world.BlockCenter(x, y, z);
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp == null) return c;
+            Vector3 d = lp.GetTrackingData(VRCPlayerApi.TrackingDataType.Head).position - c;
+            return d.sqrMagnitude > 0.01f ? c + d.normalized * 0.52f : c;
+        }
+
+        void Burst(ParticleSystem ps, Vector3 at, int n)
+        {
+            if (ps == null) return;
+            ps.transform.position = at;
+            ps.Emit(n);
+        }
+
         void Mined(int block, int x, int y, int z)
         {
+            Vector3 face = FacePoint(x, y, z);
+            Burst(chips, face, 16);
             if (PlayerState.IsOre(block))
             {
+                Burst(sparks, face, 18);
+                if (digSource != null && oreCrackClip != null) digSource.PlayOneShot(oreCrackClip, 0.9f);   // 鉱石は「キン」（割れる音より上に）
                 // 鉱石は物理のかたまりになって転がる（持って Use でバックパックへ。OreChunk）
-                if (gadgets != null) gadgets.DropOre(block, world.BlockCenter(x, y, z));
+                if (gadgets != null)
+                {
+                    gadgets.DropOre(block, world.BlockCenter(x, y, z));
+                    if (Random.value < jackpotChance)   // 大当たり：まれに鉱脈の芯（かたまりが 3 個多く）
+                    {
+                        for (int k = 0; k < 3; k++) gadgets.DropOre(block, world.BlockCenter(x, y, z));
+                        Burst(sparks, face, 40);
+                        hud.Celebrate("大当たり！ " + PlayerState.OreName(block) + " ×4");
+                    }
+                }
                 else if (state.AddOre(block)) { hud.PopOre(block, "+1 " + PlayerState.OreName(block)); hud.SfxOre(); }
             }
             world.Dig(x, y, z);
