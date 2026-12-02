@@ -84,6 +84,15 @@ namespace VRC.SDKBase
 
 namespace VRC.SDK3.Components
 {
+    /// <summary>Mirrors VRC.SDK3.Components.VRCObjectSync (位置の同期・初めの場所へ戻す)。</summary>
+    public partial class VRCObjectSync : MonoBehaviour
+    {
+        public void Respawn() { }
+        public void SetKinematic(bool value) { }
+        public void SetGravity(bool value) { }
+        public void FlagDiscontinuity() { }
+    }
+
     public partial class VRCStation : VRC.SDKBase.VRCStation
     {
         public override void UseStation(VRC.SDKBase.VRCPlayerApi player) { }

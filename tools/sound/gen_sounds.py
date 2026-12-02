@@ -185,11 +185,133 @@ def whoosh():
     return y * np.sin(np.pi * tt / 0.6)
 
 
+# ---- 酒場 ----
+def gulp():
+    """ごくごく：低い泡の音が 3 回。"""
+    out = np.zeros(int(SR * 0.75))
+    for k in range(3):
+        st = int(SR * (0.05 + k * 0.22)); n = int(SR * 0.14)
+        f = np.linspace(260, 150, n)
+        x = tone(f, n / SR) * env(n, 0.01, 0.09, 5) + lowpass(noise(n / SR), 0.08) * 0.4 * env(n, 0.005, 0.06, 6)
+        out[st:st + n] += x[:len(out) - st]
+    return out
+
+
+def clink():
+    """乾杯：ジョッキがぶつかる明るい音（高い倍音が少しずれて鳴る）。"""
+    n = int(SR * 0.6); x = np.zeros(n)
+    for f, a in ((1840, 1.0), (2630, 0.6), (3920, 0.35), (5210, 0.2)):
+        x += a * tone(f, n / SR) * env(n, 0.001, 0.35, 4)
+    return x + noise(n / SR) * env(n, 0.001, 0.01, 8) * 0.3
+
+
+def dart_thunk():
+    """ダーツが板に刺さる：短い木の音。"""
+    n = int(SR * 0.25)
+    return lowpass(noise(n / SR), 0.25) * env(n, 0.001, 0.04, 6) + tone(180, n / SR) * env(n, 0.001, 0.06, 5) * 0.6
+
+
+def kick_barrel():
+    """樽を蹴る：鈍い木の胴鳴り。"""
+    n = int(SR * 0.5)
+    return tone(np.linspace(140, 90, n), n / SR) * env(n, 0.002, 0.25, 4) + lowpass(noise(n / SR), 0.12) * env(n, 0.001, 0.05, 6) * 0.6
+
+
+def _pluck(f, dur, damp=0.996):
+    """弦をはじく（カープラス・ストロング）。"""
+    n = int(SR * dur); p = max(2, int(SR / f))
+    buf = rng.uniform(-1, 1, p); out = np.zeros(n)
+    for i in range(n):
+        out[i] = buf[i % p]
+        buf[i % p] = damp * 0.5 * (buf[i % p] + buf[(i + 1) % p])
+    return out
+
+
+def _squeeze(f, dur):
+    """ふいご（アコーディオンのような柔らかい矩形波、少しゆれる）。"""
+    n = int(SR * dur); x = np.arange(n) / SR
+    ph = 2 * np.pi * np.cumsum(f * (1 + 0.004 * np.sin(2 * np.pi * 5.5 * x))) / SR
+    return (0.6 * np.sign(np.sin(ph)) + 0.4 * np.sin(2 * ph)) * env(n, 0.03, dur, 1.2) * 0.35
+
+
+def _drum(dur):
+    n = int(SR * dur)
+    return tone(np.linspace(110, 55, n), dur) * env(n, 0.002, 0.18, 5) + lowpass(noise(dur), 0.05) * env(n, 0.001, 0.05, 6) * 0.4
+
+
+NOTE = {'C': -9, 'D': -7, 'E': -5, 'F': -4, 'G': -2, 'A': 0, 'B': 2}
+
+
+def _hz(nm):
+    """'D4' 'F#5' のような音名 → 周波数。"""
+    k = NOTE[nm[0]] + (1 if '#' in nm else 0) + 12 * (int(nm[-1]) - 4)
+    return 440.0 * 2 ** (k / 12)
+
+
+def _song(melody, bass, beat, lead='pluck', drum_every=2):
+    """melody・bass：[(音名 or None, 拍)]。beat：1 拍の秒。ループの曲（始めと終わりがつながる）。"""
+    total = sum(d for _, d in melody) * beat
+    out = np.zeros(int(SR * total) + SR)
+    tpos = 0.0
+    for nm, d in melody:
+        if nm:
+            x = _pluck(_hz(nm), d * beat + 0.3) * 0.5 if lead == 'pluck' else _squeeze(_hz(nm), d * beat)
+            st = int(SR * tpos); out[st:st + len(x)] += x[:len(out) - st]
+        tpos += d * beat
+    tpos = 0.0
+    for nm, d in bass:
+        if nm:
+            x = _pluck(_hz(nm), d * beat + 0.2, 0.993) * 0.45
+            st = int(SR * tpos); out[st:st + len(x)] += x[:len(out) - st]
+        tpos += d * beat
+    nb = int(total / beat)
+    for b in range(nb):
+        if b % drum_every == 0:
+            x = _drum(0.3) * (0.6 if b % (drum_every * 2) == 0 else 0.35)
+            st = int(SR * b * beat); out[st:st + len(x)] += x[:len(out) - st]
+    n = int(SR * total)
+    tail = out[n:]; out = out[:n]; out[:len(tail)] += tail           # はみ出しを頭へ
+    f = int(SR * 0.03)                                                # つなぎ目で音が飛ばないよう、端を 30ms で 0 へ
+    out[:f] *= np.linspace(0, 1, f); out[-f:] *= np.linspace(1, 0, f)
+    return out
+
+
+def music_jig():
+    """はずむ 6/8 の踊りの曲（D の長調）。"""
+    m = [('D5', 1), ('F#5', .5), ('A5', .5), ('F#5', 1), ('E5', .5), ('D5', .5), ('E5', 1), ('A4', 1),
+         ('B4', .5), ('C#5', .5), ('D5', 1), ('F#5', 1), ('E5', .5), ('D5', .5), ('C#5', 1), ('A4', 1),
+         ('D5', 1), ('F#5', .5), ('A5', .5), ('B5', 1), ('A5', .5), ('F#5', .5), ('G5', 1), ('E5', 1),
+         ('F#5', .5), ('E5', .5), ('D5', 1), ('C#5', 1), ('E5', .5), ('C#5', .5), ('D5', 2)] * 2
+    b = [('D3', 2), ('A2', 2), ('G2', 2), ('A2', 2), ('D3', 2), ('B2', 2), ('G2', 2), ('A2', 2),
+         ('D3', 2), ('A2', 2), ('G2', 2), ('E3', 2), ('D3', 2), ('A2', 2), ('D3', 2), ('D3', 2)]
+    return _song(m, b, 0.24, 'pluck', 2)
+
+
+def music_ballad():
+    """ゆっくりの酒場の歌（A の短調、ふいごの音）。"""
+    m = [('A4', 2), ('C5', 1), ('E5', 1), ('D5', 2), ('C5', 1), ('B4', 1), ('C5', 2), ('A4', 2), ('G4', 2), ('B4', 2),
+         ('A4', 2), ('C5', 1), ('E5', 1), ('G5', 2), ('F5', 1), ('E5', 1), ('D5', 2), ('B4', 2), ('A4', 4)]
+    b = [('A2', 4), ('F2', 4), ('C3', 4), ('G2', 4), ('A2', 4), ('C3', 4), ('G2', 4), ('A2', 4)]
+    return _song(m, b, 0.42, 'squeeze', 4)
+
+
+def music_drink():
+    """みんなで歌う酒の歌（G の長調、2 拍子）。"""
+    m = [('G4', 1), ('G4', .5), ('B4', .5), ('D5', 1), ('B4', 1), ('C5', 1), ('A4', 1), ('B4', 1), ('G4', 1),
+         ('G4', 1), ('B4', .5), ('D5', .5), ('G5', 1), ('E5', 1), ('D5', 1), ('C5', 1), ('B4', 2),
+         ('C5', 1), ('E5', .5), ('C5', .5), ('B4', 1), ('D5', 1), ('A4', 1), ('B4', .5), ('A4', .5), ('G4', 2)] * 2
+    b = [('G2', 2), ('D3', 2), ('C3', 2), ('G2', 2), ('G2', 2), ('E3', 2), ('D3', 2), ('G2', 2), ('C3', 2), ('G2', 2), ('D3', 2), ('G2', 2)]
+    return _song(m, b, 0.3, 'pluck', 1)
+
+
 SOUNDS = {
     'dig_hit': dig_hit, 'block_break': block_break, 'ore_get': ore_get, 'coin': coin, 'chest_open': chest_open, 'bell': bell,
     'rumble_loop': rumble_loop, 'nushi_roar': nushi_roar, 'nushi_hum_loop': nushi_hum_loop, 'click': click, 'blast': blast,
     'hurt': hurt, 'pad_boing': pad_boing, 'hit_enemy': hit_enemy, 'enemy_die': enemy_die, 'cave_loop': cave_loop,
     'level_up': level_up, 'whoosh': whoosh,
+    # 酒場（あとに足す：前の音の乱数の並びを変えないように）
+    'gulp': gulp, 'clink': clink, 'dart_thunk': dart_thunk, 'kick_barrel': kick_barrel,
+    'music_jig_loop': music_jig, 'music_ballad_loop': music_ballad, 'music_drink_loop': music_drink,
 }
 
 

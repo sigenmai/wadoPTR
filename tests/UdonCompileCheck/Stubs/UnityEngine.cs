@@ -30,6 +30,7 @@ namespace UnityEngine
         public override bool Equals(object o) => o is Vector3 v && this == v;
         public override int GetHashCode() => x.GetHashCode() ^ y.GetHashCode() ^ z.GetHashCode();
         public static float Dot(Vector3 a, Vector3 b) => a.x * b.x + a.y * b.y + a.z * b.z;
+        public static Vector3 Project(Vector3 v, Vector3 n) { float m = Dot(n, n); return m < 1e-12f ? new Vector3(0f, 0f, 0f) : n * (Dot(v, n) / m); }
         public static Vector3 Cross(Vector3 a, Vector3 b) => new Vector3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
         public static float Distance(Vector3 a, Vector3 b) => (a - b).magnitude;
         public static Vector3 Lerp(Vector3 a, Vector3 b, float t) { t = Mathf.Clamp01(t); return a + (b - a) * t; }
@@ -188,10 +189,26 @@ namespace UnityEngine
         public Rigidbody attachedRigidbody => null;
     }
 
+    public enum ForceMode { Force = 0, Impulse = 1, VelocityChange = 2, Acceleration = 5 }
+    public enum CollisionDetectionMode { Discrete = 0, Continuous = 1, ContinuousDynamic = 2, ContinuousSpeculative = 3 }
+
     public partial class Rigidbody : Component
     {
         public bool isKinematic { get; set; }
         public Vector3 velocity { get; set; }
+        public Vector3 angularVelocity { get; set; }
+        public float mass { get; set; }
+        public CollisionDetectionMode collisionDetectionMode { get; set; }
+        public void AddForce(Vector3 force, ForceMode mode) { }
+        public void AddTorque(Vector3 torque, ForceMode mode) { }
+    }
+
+    public partial class Collision
+    {
+        public Collider collider => null;
+        public GameObject gameObject => null;
+        public Transform transform => null;
+        public Vector3 relativeVelocity => default(Vector3);
     }
 
     public partial struct RaycastHit

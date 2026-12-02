@@ -165,6 +165,10 @@ namespace BlockWorld.EditorTools
             {
                 var t = Text(p, n, Vector3.zero, size); t.transform.position = wp; return t;
             });
+            TavernBuilder.Build(lobby.transform, game.transform, hud, Clip, (p, n, wp, size) =>
+            {
+                var t = Text(p, n, Vector3.zero, size); t.transform.position = wp; return t;
+            });
             foreach (var lc in chests)
             {
                 lc.world = world; lc.state = state; lc.hud = hud; lc.train = train;

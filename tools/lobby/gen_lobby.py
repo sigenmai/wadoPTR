@@ -609,6 +609,9 @@ def bar(w, wall):
     w.prop('bar_table', 60.6, F0, 52.6); w.prop('stool', 61.8, F0, 51.4)
     w.prop('barrel', 74.6, F0, 51.5); w.prop('barrel', 74.6, F0, 53.0); w.prop('plant', 74.8, F0, 45.0)
     hang_lantern(w, 63, 55, F0 + 3); hang_lantern(w, 69, 55, F0 + 3); hang_lantern(w, 66, 48, F0 + 3); hang_lantern(w, 60, 50, F0 + 3)
+    # 遊べる物（Unity の TavernBuilder が、同じ場所に当たり判定と仕組みを足す。座標を変えたら TavernBuilder も）
+    w.prop('jukebox', 58.6, F0, 58.2, 3, light=[(0.4, 1.4, 0, WARM, 4, 0.7)])          # 西の壁ぎわ
+    w.prop('dartboard', 76.5, F0 + 1.7, 48.0, 1, light=[(-0.6, 0.5, 0, WARM, 4, 0.5)])   # 東の壁
 
 
 # 出動トロッコ（データの座標。トロッコは 1 本目のレール x = 39 の上、前 = -Z の坑道へ）

@@ -1251,6 +1251,62 @@ MODELS.update({'wall_sign_' + ic: (lambda ic=ic: wall_sign(ic)) for ic in ('pick
 MODELS['bunting'] = bunting
 
 
+def toy_mug():
+    """手で持つジョッキ（原点は底の真ん中）。泡は Unity 側で別の物にする（飲むと消える）。"""
+    return mug('m', 0, 0, 0, foam=False)
+
+
+def toy_dart():
+    """ダーツの矢（先 = -Z、原点は重心）。"""
+    return [P('tip', (-0.4, -0.4, -6), (0.4, 0.4, -3), IRON), P('barrel', (-0.8, -0.8, -3), (0.8, 0.8, 1), metal('#c8a040', rivets=False)),
+            P('shaft', (-0.4, -0.4, 1), (0.4, 0.4, 4), solid('#2a2a30')),
+            P('flightA', (-2.5, -0.2, 3), (2.5, 0.2, 6), solid('#c8343a'), outline=False),
+            P('flightB', (-0.2, -2.5, 3), (0.2, 2.5, 6), solid('#c8343a'), outline=False)]
+
+
+def dartboard_paint():
+    import numpy as np
+    def f(w, h, rng, face):
+        img = np.zeros((h, w, 4)); img[..., 3] = 255
+        cx, cy = (w - 1) / 2, (h - 1) / 2
+        for y in range(h):
+            for x in range(w):
+                r = np.hypot(x - cx, y - cy) / (w / 2)
+                a = int((np.degrees(np.arctan2(y - cy, x - cx)) + 360 + 9) // 18) % 2
+                if r < 0.1: c = '#c8343a'
+                elif r < 0.2: c = '#3f9a48'
+                elif r > 0.95: c = '#1e1a18'
+                elif 0.55 < r < 0.62 or 0.88 < r < 0.95: c = ('#c8343a', '#3f9a48')[a]
+                else: c = ('#1e1a18', '#e8dcc0')[a]
+                img[y, x, :3] = hx(c)
+        return img, None
+    return f
+
+
+def dartboard():
+    """ダーツの的（壁 = +Z、面は -Z を向く）。直径 1 ブロック。中心は原点の高さ 0。"""
+    return [P('back', (-9, -9, 6), (9, 9, 8), DARK),
+            P('board', (-8, -8, 4), (8, 8, 6), {'*': solid('#1e1a18'), 'north': dartboard_paint()}),
+            P('wire', (-8.5, -8.5, 3.8), (8.5, -8, 6), metal('#c8a040', rivets=False))]
+
+
+def jukebox():
+    """ジュークボックス（壁 = +Z、前 = -Z）：木の箱に光る丸窓、レコードの山、真鍮のつまみと格子。"""
+    glowf = glow('#ffb04a', '#fff2c0', core_size=0.5)
+    parts = [P('body', (-9, 0, -6), (9, 26, 6), {'*': wood('#5a3420', along='v'), 'north': compose(wood('#5a3420', along='v'), panel_paint('#6a4028'))}, ao={'bottom': 2}),
+             P('arch', (-8, 26, -5), (8, 32, 5), {'*': wood('#5a3420')}),
+             P('window', (-6, 16, -6.5), (6, 28, -6), glowf, outline=False),
+             P('grille', (-6, 4, -6.5), (6, 12, -6), metal('#c8a040')),
+             P('knobL', (-5, 13, -7), (-3, 15, -6), metal('#c8a040', rivets=False)), P('knobR', (3, 13, -7), (5, 15, -6), metal('#c8a040', rivets=False)),
+             P('trimL', (-9.5, 0, -6.5), (-8, 30, 6.5), metal('#c8a040', rivets=False)), P('trimR', (8, 0, -6.5), (9.5, 30, 6.5), metal('#c8a040', rivets=False))]
+    for i in range(4):
+        parts.append(P('rec%d' % i, (-4, 18 + i * 2.2, -5.5), (4, 18.6 + i * 2.2, 2), solid('#1a1a1e')))
+    return parts
+
+
+MODELS.update({'toy_mug': toy_mug, 'toy_dart': toy_dart, 'dartboard': dartboard, 'jukebox': jukebox})
+
+
 def gate_arm():
     """ホームの入口の遮断の棒（赤白の縞）。蝶番が原点、+X へ伸びる。動かすので別のモデル。"""
     return [P('arm', (0, -1, -1), (40, 1, 1), stripes('#c8343a', width=6)), P('arm_tip', (38, -2, -2), (42, 2, 2), metal('#e8e0d0', rivets=False)),

@@ -39,7 +39,7 @@ def main():
     mine_models = re.findall(r'case \d+: return "([a-z_0-9]+)";', body)
     assert mine_models, 'MineDeco.ModelName が読めない'
     # 道具・モジュール・背中のバックパック（WorkshopBuilder が使う）
-    extra = [m for m in pdata if m.startswith(('module_', 'marker_', 'sword_'))] + ['worn_backpack', 'gadget_rack', 'module_table', 'ore_nugget', 'hook_gun', 'jump_pad',
+    extra = [m for m in pdata if m.startswith(('module_', 'marker_', 'sword_', 'toy_'))] + ['worn_backpack', 'gadget_rack', 'module_table', 'ore_nugget', 'hook_gun', 'jump_pad',
              'zip_post', 'ladder', 'torch_stick', 'bomb', 'smoke_ball', 'whistle', 'bento', 'fuel_can', 'support_timber']
     used = sorted(set(used) | set(mine_models) | set(extra))
     models = []
