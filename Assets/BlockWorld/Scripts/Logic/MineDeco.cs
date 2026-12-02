@@ -81,7 +81,8 @@ namespace BlockWorld
         public static int Cost(int st) { int z = SizeOf(st); return z == SIZE_HUGE ? 8 : z == SIZE_LARGE ? 4 : z == SIZE_MEDIUM ? 2 : 1; }
         public static int MaxEach(int st) { int z = SizeOf(st); return z == SIZE_HUGE ? 1 : z == SIZE_LARGE ? 1 + MineGen.AREA : z == SIZE_MEDIUM ? 3 * MineGen.AREA : 6 * MineGen.AREA; }
         public const int MAX_SMALL = 25 * MineGen.AREA, MAX_MEDIUM = 10 * MineGen.AREA, MAX_LARGE = 3 * MineGen.AREA, MAX_HUGE = 2;
-        public static int Budget(int rank) { return (30 + 5 * (rank - 1)) * MineGen.AREA; }
+        public static int Budget(int rank) { return 44 + 6 * (rank - 1); }   // 枠（小 1・中 2・大 4・特大 8）。合わせて 30 個ほど
+        public const int KINDS_PER_RUN = 8;   // その回に出る種類の数（全 22 種から）
         /// <summary>特大が出る確率（%）。★1 で 25%、ランクごとに +15%。</summary>
         public static int HugeChance(int rank) { return 25 + 15 * (rank - 1); }
 
@@ -420,25 +421,54 @@ namespace BlockWorld
             int[] each = new int[STRUCTURES];
             int[] p3 = new int[3];
             for (int i = 0; i < STRUCTURES; i++) outPlaced[i] = 0;
+            // その回に出る種類を選ぶ（毎回全部は入れない）：KINDS_PER_RUN 種だけ。ランクが高いほどレアが選ばれやすい
+            int[] allowed = new int[STRUCTURES];
+            int kinds = 0;
+            for (int guard = 0; guard < 200 && kinds < KINDS_PER_RUN; guard++)
+            {
+                int st = guard % 4 == 0 ? ST_EMPIRE + MineGen.Range(rng, ST_SUNKEN - ST_EMPIRE + 1)   // 特大は 5 種から同じ割合で（伝説級も出る。出るかは HugeChance）
+                       : PickWeighted(rng, rank, guard % 4 == 1 ? SIZE_LARGE : guard % 4 == 2 ? SIZE_MEDIUM : SIZE_SMALL);
+                if (allowed[st] == 0) { allowed[st] = 1; kinds++; }
+            }
+            st3[0] = Budget(rank);
             // 特大 → 大 → 中と小 の順に、空いている所にだけ置く
             // 特大：広い鉱山なので 2 回まで（2 つ目は半分の確率、同じ種類は出ない）
             for (int h = 0; h < MAX_HUGE; h++)
             {
                 if (MineGen.Range(rng, 100) >= HugeChance(rank) / (h + 1)) continue;
-                int st = PickWeighted(rng, rank, SIZE_HUGE);
+                int st = PickAllowed(rng, rank, SIZE_HUGE, allowed);
+                if (st < 0) break;
                 for (int t = 0; t < 14; t++) if (TryPlace(st, b, rng, rank, props, count, outPlaced, centers, each, st3, p3)) break;
             }
-            int large = (1 + MineGen.Range(rng, 2) + (rank >= 3 ? 1 : 0)) * MineGen.AREA, largePlaced = 0;
+            int large = 2 + MineGen.Range(rng, 2) + (rank >= 3 ? 1 : 0), largePlaced = 0;   // 大は 2〜4 個
             for (int k = 0; k < large * 3 && largePlaced < large && largePlaced < MAX_LARGE; k++)
             {
-                int st = PickWeighted(rng, rank, SIZE_LARGE);
+                int st = PickAllowed(rng, rank, SIZE_LARGE, allowed);
+                if (st < 0) break;
                 for (int t = 0; t < 8; t++) if (TryPlace(st, b, rng, rank, props, count, outPlaced, centers, each, st3, p3)) { largePlaced++; break; }
             }
             for (int guard = 0; guard < 90 * MineGen.AREA && st3[0] > 0; guard++)
             {
                 int st = MineGen.Range(rng, ST_SPRING + 1);
+                if (allowed[st] == 0) continue;
                 TryPlace(st, b, rng, rank, props, count, outPlaced, centers, each, st3, p3);
             }
+        }
+
+        /// <summary>その回に選んだ種類（allowed）の中から、大きさ size の物を重みで 1 つ（無ければ -1）。</summary>
+        static int PickAllowed(int[] rng, int rank, int size, int[] allowed)
+        {
+            int total = 0;
+            for (int st = 0; st < RANDOM_STRUCTURES; st++) if (allowed[st] != 0 && SizeOf(st) == size) total += RunRules.RarityWeight(Rarity(st), rank);
+            if (total <= 0) return -1;
+            int r = MineGen.Range(rng, total);
+            for (int st = 0; st < RANDOM_STRUCTURES; st++)
+            {
+                if (allowed[st] == 0 || SizeOf(st) != size) continue;
+                r -= RunRules.RarityWeight(Rarity(st), rank);
+                if (r < 0) return st;
+            }
+            return -1;
         }
 
         /// <summary>大きさ size の生成物を、レア度の重み（ランクが高いほどレアが出やすい）で 1 つ選ぶ。</summary>

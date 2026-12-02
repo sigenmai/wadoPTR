@@ -19,7 +19,7 @@ namespace BlockWorld
     public class MineGen : UdonSharp.UdonSharpBehaviour
     {
         // ---- 大きさ ----
-        public const int SX = 128, SY = 128, SZ = 128;  // 横は 128 × 128（迷うくらい広い）、深さ 128
+        public const int SX = 192, SY = 128, SZ = 192;  // 横は 192 × 192（大きな空洞が入る広さ）、深さ 128
         public const int CS = 16;                       // 区画の 1 辺
         public const int CX = SX / CS, CY = SY / CS, CZ = SZ / CS;   // 8 x 8 x 8 = 512 区画
         public const int AREA = (SX * SZ) / (64 * 64);  // 64×64 のときを 1 とした広さ（洞窟・部屋・鉱脈・生成物・小物の数に掛ける）
@@ -68,7 +68,8 @@ namespace BlockWorld
         // ---- 量（試作の目安。あとで遊んで調整）----
         public const int WORMS = 36 * AREA;     // 穴を掘る虫の数（1 本目は入口から下へ降りる本道）
         public const int WORM_STEPS = 70;
-        public const int ROOMS = 10 * AREA;
+        public const int ROOMS = 5 * AREA;      // 空洞（前より大きく、数は控えめ）
+        public const int GIANT_ROOMS = 3;       // 大空洞（半径 13〜20 の、見上げるほどの空間）
         public const int VEINS = 260 * AREA;
 
         public static int Index(int x, int y, int z) { return x + z * SX + y * LAYER; }
@@ -319,11 +320,26 @@ namespace BlockWorld
             return n;
         }
 
+        /// <summary>大空洞：見上げるほど大きい空間（つぶれた大きな球を 5 つ、少しずつずらして重ねる。床は平らぎみ）。</summary>
+        public static int CarveGiantRoom(byte[] b, int[] rng)
+        {
+            float r = 13f + Value(rng) * 7f;
+            float cx = r + 6 + Range(rng, (int)(SX - 2 * r - 12)), cz = r + 6 + Range(rng, (int)(SZ - 2 * r - 12));
+            float cy = 20 + Range(rng, SY - 52);
+            int n = 0;
+            for (int k = 0; k < 5; k++)
+            {
+                float a = k * 1.2566f;
+                n += CarveSphere(b, cx + Mathf.Cos(a) * r * 0.55f, cy + (Value(rng) - 0.3f) * r * 0.3f, cz + Mathf.Sin(a) * r * 0.55f, r * (0.7f + Value(rng) * 0.25f));
+            }
+            return n;
+        }
+
         /// <summary>大きな空洞（つぶれた球）を 1 つ。</summary>
         public static int CarveRoom(byte[] b, int[] rng)
         {
             float cx = 10 + Range(rng, SX - 20), cy = 8 + Range(rng, SY - 24), cz = 10 + Range(rng, SZ - 20);
-            float r = 4f + Value(rng) * 3.5f;
+            float r = 6f + Value(rng) * 6f;   // 半径 6〜12（前は 4〜7.5）
             int n = 0;
             // 横長に見せるため、少しずつずらした球を 3 つ重ねる
             for (int k = 0; k < 3; k++)
@@ -429,6 +445,7 @@ namespace BlockWorld
             CarveEntry(b);
             for (int i = 0; i < WORMS; i++) CarveWorm(b, rng, i);
             for (int i = 0; i < ROOMS; i++) CarveRoom(b, rng);
+            for (int i = 0; i < GIANT_ROOMS; i++) CarveGiantRoom(b, rng);
             count[0] = 0;
             if (centers == null) centers = new int[MineDeco.CENTERS_LEN];
             MineDeco.PlaceStructures(b, rng, rank, props, count, placed, centers);

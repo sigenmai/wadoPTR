@@ -138,7 +138,7 @@ namespace BlockWorld
         {
             if (phase == PH_LAYERS) { MineGen.FillLayers(blocks); MineGen.CarveEntry(blocks); phase = PH_WORMS; step = 0; return; }
             if (phase == PH_WORMS) { MineGen.CarveWorm(blocks, rng, step++); if (step >= MineGen.WORMS) { phase = PH_ROOMS; step = 0; } return; }
-            if (phase == PH_ROOMS) { MineGen.CarveRoom(blocks, rng); if (++step >= MineGen.ROOMS) { phase = PH_STRUCTURES; step = 0; } return; }
+            if (phase == PH_ROOMS) { if (step < MineGen.ROOMS) MineGen.CarveRoom(blocks, rng); else MineGen.CarveGiantRoom(blocks, rng); if (++step >= MineGen.ROOMS + MineGen.GIANT_ROOMS) { phase = PH_STRUCTURES; step = 0; } return; }
             // 生成物と層の雰囲気（MineGen.GenerateAll と同じ順）
             if (phase == PH_STRUCTURES) { propCount[0] = 0; for (int i = 0; i < centers.Length; i++) centers[i] = 0; MineDeco.PlaceStructures(blocks, rng, rank, props, propCount, placed, centers); phase = PH_ATMOSPHERE; return; }
             if (phase == PH_ATMOSPHERE) { MineDeco.PlaceAtmosphere(blocks, rng, props, propCount, centers); phase = PH_GRAVEL; step = 0; return; }
