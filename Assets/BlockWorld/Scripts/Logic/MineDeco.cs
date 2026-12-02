@@ -215,9 +215,9 @@ namespace BlockWorld
                 int r = Radius(st) + 4;
                 for (int k = 0; k < 160; k++)
                 {
-                    uint h = (uint)(cx * 73856093) ^ (uint)(cz * 19349663) ^ (uint)(fy * 83492791) ^ (uint)(k * 2654435761u) ^ (uint)(st * 40503);
+                    int h = ((cx * 73856093) ^ (cz * 19349663) ^ (fy * 83492791) ^ (k * -1640531535) ^ (st * 40503)) & 0x7FFFFFFF;   // Udon は uint の計算が使えない
                     h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
-                    int x = cx - r + (int)(h % (uint)(r * 2 + 1)), z = cz - r + (int)((h >> 8) % (uint)(r * 2 + 1)), y = fy - 2 + (int)((h >> 16) % 9u);
+                    int x = cx - r + h % (r * 2 + 1), z = cz - r + (h >> 8) % (r * 2 + 1), y = fy - 2 + (h >> 16) % 9;
                     if (!MineGen.Inside(x, y, z) || MineGen.IsBorder(x, y, z)) continue;
                     int bl = b[MineGen.Index(x, y, z)];
                     if (bl != MineGen.STONE && bl != MineGen.HARDSTONE && bl != MineGen.BLACKROCK && bl != MineGen.DIRT) continue;
@@ -237,7 +237,7 @@ namespace BlockWorld
         static bool Air(byte[] b, int x, int y, int z) { return MineGen.Inside(x, y, z) && b[MineGen.Index(x, y, z)] == MineGen.AIR; }
 
         /// <summary>危ない所の鉱脈：その深さで一番いい鉱石の組（浅い所は鉄と銀、中ほどは金と青緑、深い所は赤い結晶とダイヤ）。</summary>
-        public static int RichOre(int y, uint r)
+        public static int RichOre(int y, int r)
         {
             float depth = 1f - y / (float)MineGen.SY;
             if (depth < 0.3f) return r < 128 ? MineGen.IRON : MineGen.SILVER;

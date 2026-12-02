@@ -67,8 +67,8 @@ namespace BlockWorld
         /// <summary>場所と種で決まる 0〜1。</summary>
         public static float Hash01(int seed, int x, int y, int z, int salt)
         {
-            uint h = (uint)(seed * 73856093) ^ (uint)(x * 19349663) ^ (uint)(y * 83492791) ^ (uint)(z * 2654435761u) ^ (uint)(salt * 40503);
-            h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
+            int h = (seed * 73856093) ^ (x * 19349663) ^ (y * 83492791) ^ (z * -1640531535) ^ (salt * 40503);   // Udon は uint の計算が使えない
+            h ^= (h >> 13) & 0x7FFFF; h *= 0x5bd1e995; h ^= (h >> 15) & 0x1FFFF;
             return (h & 0xFFFFFF) / 16777216f;
         }
 

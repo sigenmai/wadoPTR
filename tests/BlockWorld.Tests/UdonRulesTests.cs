@@ -44,5 +44,19 @@ namespace BlockWorld.Tests
             foreach (var f in System.IO.Directory.GetFiles(dir, "*.cs", System.IO.SearchOption.AllDirectories))
                 StringAssert.DoesNotContain("static class", System.IO.File.ReadAllText(f), System.IO.Path.GetFileName(f));
         }
+    
+        [Test]
+        public void NoUnsignedMath()
+        {
+            // Udon は uint の % やシフトなどが使えない（実機で「Method is not exposed to Udon」）
+            string dir = System.IO.Path.Combine(TestContext.CurrentContext.TestDirectory, "../../../../../Assets/BlockWorld/Scripts");
+            var rx = new System.Text.RegularExpressions.Regex(@"\buint\b|\b\d+u\b|\bulong\b");
+            foreach (var f in System.IO.Directory.GetFiles(dir, "*.cs", System.IO.SearchOption.AllDirectories))
+                foreach (var line in System.IO.File.ReadAllLines(f))
+                {
+                    string code = line.Split(new[] { "//" }, System.StringSplitOptions.None)[0];
+                    Assert.IsFalse(rx.IsMatch(code), System.IO.Path.GetFileName(f) + ": " + line.Trim());
+                }
+        }
     }
 }

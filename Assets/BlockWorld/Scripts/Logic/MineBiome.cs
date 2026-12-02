@@ -16,7 +16,7 @@ namespace BlockWorld
         public static int Of(int seed, int rank)
         {
             if (rank < 6) return NONE;
-            return 1 + (int)(((uint)seed >> 4) % 3u);
+            return 1 + ((seed >> 4) & 0x0FFFFFFF) % 3;   // Udon は uint の % が使えない
         }
 
         public static string Name(int biome)
