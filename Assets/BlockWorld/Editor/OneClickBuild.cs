@@ -17,7 +17,15 @@ namespace BlockWorld.EditorTools
     public static class OneClickBuild
     {
         const string STEP = "BlockWorld.OneClick.Step";     // SessionState：Unity の読み直しをまたいで続きを覚える
-        const string ASKED = "BlockWorld.OneClick.Asked.";   // EditorPrefs：このプロジェクトで最初の確認をしたか
+        const string ASKED = "BlockWorld.OneClick.Asked.";   // EditorPrefs：版の印が無いとき、このプロジェクトで自動で作ったか
+        const string TRIED = "BlockWorld.OneClick.Version."; // EditorPrefs：このプロジェクトで最後に自動で作り始めた版
+
+        /// <summary>入れた BlockWorld の版の印（Assets/BlockWorld/version.txt。無ければ ""）。</summary>
+        static string Version()
+        {
+            string f = Path.Combine(Application.dataPath, "BlockWorld/version.txt");
+            try { return File.Exists(f) ? File.ReadAllText(f).Trim() : ""; } catch (System.Exception) { return ""; }
+        }
         const string SCENE = "Assets/Scenes/BlockWorld_Game.unity";
         static int waitFrames, notReadyTries, compileRounds;
 
@@ -112,11 +120,14 @@ namespace BlockWorld.EditorTools
                 notReadyTries = 0;
             }
             if (SessionState.GetInt(STEP, 0) > 0) { Schedule(); return; }   // 途中だった：続きから
-            // Assets に入れたら、聞かずに自動で作る（このプロジェクトで 1 回だけ。シーンがもうあれば作らない）
-            string key = ASKED + Application.dataPath;
-            if (EditorPrefs.GetBool(key, false) || File.Exists(SCENE)) return;
-            EditorPrefs.SetBool(key, true);
-            Log("BlockWorld を見つけたので、自動でシーンを作ります");
+            // Assets に入れたら、聞かずに自動で作る：version.txt（zip に入っている版の印）が、前に自動で作った版と違えば作り直す。
+            // 同じ版では 1 回だけ（止まっても読み込みのたびにやり直さない。やり直しはメニューから）
+            string ver = Version();
+            string key = TRIED + Application.dataPath;
+            if (ver.Length == 0) { if (EditorPrefs.GetBool(ASKED + Application.dataPath, false) || File.Exists(SCENE)) return; EditorPrefs.SetBool(ASKED + Application.dataPath, true); }
+            else { if (EditorPrefs.GetString(key, "") == ver) return; EditorPrefs.SetString(key, ver); }
+            compileRounds = 0;
+            Log("BlockWorld（版 " + (ver.Length > 0 ? ver : "?") + "）を見つけたので、自動でシーンを作ります");
             SessionState.SetInt(STEP, 1);
             Schedule();
         }

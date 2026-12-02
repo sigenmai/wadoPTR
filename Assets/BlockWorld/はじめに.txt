@@ -4,9 +4,10 @@
 ■ 入れ方（Assets に入れるだけ）
 1. VRChat Creator Companion（VCC）で「Worlds」のプロジェクトを作って Unity で開く
    （VRChat SDK - Worlds が入っていれば UdonSharp も入っています）
-2. BlockWorld_Assets.zip の中の「Assets」フォルダを、Unity プロジェクトのフォルダ
-   （Assets・Packages・ProjectSettings が並んでいる所）に展開して上書き → Assets/BlockWorld ができる
+2. BlockWorld_Assets.zip の中の「BlockWorld」フォルダ（と BlockWorld.meta）を、プロジェクトの Assets フォルダに入れる
+   （Unity の Project ウィンドウの Assets へドラッグ、またはエクスプローラーで Assets フォルダへコピー。上書きで OK）
 3. Unity に戻ると、読み込みのあと自動で作り始めます（聞かれません。5〜15 分）
+   - 新しい版を入れるたびに、自動で作り直します（同じ版では 1 回だけ）
    - UdonSharp のコンパイル → 拠点・鉱山・敵・道具・酒場の配置 → 光の焼き込み
    - 途中で Unity が何回か読み込み直しますが、そのまま待ってください
    - 「できました！」と出たら完成。Assets/Scenes/BlockWorld_Game.unity

@@ -83,16 +83,27 @@ def main():
             zf.writestr(inzip + '.meta', meta_text(p, isdir))
             if not isdir: zf.write(os.path.join(ROOT, p), inzip)
     # Assets へそのまま展開する zip（unitypackage を使わない。プロジェクトのフォルダに展開すると Assets/BlockWorld ができる）
+    # 今ある Assets フォルダへそのまま入れる zip：中は BlockWorld フォルダと BlockWorld.meta だけ。
+    # 版の印（BlockWorld/version.txt）を入れる。OneClickBuild は前に作った版と違えば、聞かずに作り直す
+    import subprocess
+    try: ver = subprocess.check_output(['git', 'rev-parse', '--short', 'HEAD'], cwd=ROOT).decode().strip()
+    except Exception: ver = 'dev'
+    ver = ver + '-' + time.strftime('%Y%m%d%H%M%S', time.gmtime(NOW))
     za = os.path.join(out, 'BlockWorld_Assets.zip')
     with zipfile.ZipFile(za, 'w', zipfile.ZIP_DEFLATED) as zf:
         for p, isdir in paths:
-            zf.writestr(p + '.meta', meta_text(p, isdir))
-            if not isdir: zf.write(os.path.join(ROOT, p), p)
+            rel = p[len('Assets/'):]
+            zf.writestr(rel + '.meta', meta_text(p, isdir))
+            if not isdir: zf.write(os.path.join(ROOT, p), rel)
+        vp = SRC + '/version.txt'
+        zf.writestr('BlockWorld/version.txt', ver + '\n')
+        zf.writestr('BlockWorld/version.txt.meta', meta_text(vp, False))
         zf.writestr('はじめに（入れ方）.txt', (
-            "このzipの中の「Assets」フォルダを、Unity プロジェクトのフォルダ（Assets・Packages・ProjectSettings が並んでいる所）に\n"
-            "そのまま展開（上書き）してください。→ Assets/BlockWorld ができます（Assets/Assets にならないように）。\n\n"
-            "Unity に戻ると読み込みが始まり、終わると「鉱山ワールドのシーンを今すぐ全部作りますか？」と出ます →「作る」。\n"
-            "出ないときは上のメニュー「BlockWorld/★ ワンボタンで全部作る」。\n").encode('utf-8'))
+            "このzipの中の「BlockWorld」フォルダ（と BlockWorld.meta）を、Unity の Project ウィンドウの Assets、\n"
+            "またはエクスプローラーでプロジェクトの Assets フォルダに入れてください（上書きで OK）。→ Assets/BlockWorld\n\n"
+            "Unity に戻ると、読み込みのあと自動で作り始めます（聞かれません。新しい版を入れるたびに作り直します）。\n"
+            "止まったら、プロジェクトのフォルダの BlockWorld_build_log.txt を送ってください。\n"
+            "手で作るとき：上のメニュー「BlockWorld/★ ワンボタンで全部作る」。\n").encode('utf-8'))
     print(len(paths), 'entries ->', pkg, os.path.getsize(pkg) // 1024, 'KB;', z, os.path.getsize(z) // 1024, 'KB;', za, os.path.getsize(za) // 1024, 'KB')
 
 
