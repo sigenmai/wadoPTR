@@ -214,6 +214,27 @@ def face_paint(kind):
                     if y == 7 and 4 <= x <= 5: continue
                     img[y, x, :3] = bc[min(2, (y - 6) // 2) if x % 3 else 0]
             img[7, 3:7, :3] = bc[2]                                          # 口ひげ
+        if kind in ('dwarf', 'sage', 'ginger', 'brute'):                     # 大きなひげ（口のまわりから下まで）
+            bc = [hx(c) for c in {'dwarf': ('#bcb6aa', '#dcd6ca', '#f4f0e8'), 'sage': ('#c8c2b6', '#e4e0d8', '#fbf8f2'),
+                                  'ginger': ('#a84a14', '#d06a24', '#f0923c'), 'brute': ('#2a221c', '#4a3a2c', '#6a5440')}[kind]]
+            for y in range(6, h):
+                for x in range(w):
+                    if y == 7 and 4 <= x <= 5: img[y, x, :3] = hx('#6a2a24'); continue
+                    img[y, x, :3] = bc[(x + y) % 3 if y > 7 else 2]
+            img[6, 2:8, :3] = bc[2]
+        if kind == 'noble':                                                  # 大きな口ひげ（左右に跳ねる）と片めがね
+            for x in range(0, w): img[7, x, :3] = hx('#6a3a1e')
+            img[6, 0, :3] = hx('#6a3a1e'); img[6, w - 1, :3] = hx('#6a3a1e')
+            img[ey - 1:ey + 3, 5:9, :3] = hx('#d9a42a'); img[ey:ey + 2, 6:8, :3] = hx('#9ae8e0')
+        if kind == 'sage':                                                   # 丸めがね（金のふち）
+            img[ey - 1:ey + 3, 1:4, :3] = hx('#d9a42a'); img[ey - 1:ey + 3, 6:9, :3] = hx('#d9a42a')
+            img[ey:ey + 2, 2, :3] = hx('#bff0ff'); img[ey:ey + 2, 7, :3] = hx('#bff0ff'); img[ey:ey + 2, 4:6, :3] = hx('#d9a42a')
+        if kind == 'wizard':                                                 # 顔は帽子の影、目だけ光る
+            img[:, :, :3] = hx('#2a2236'); img[ey:ey + 2, 2:4, :3] = hx('#7fffe0'); img[ey:ey + 2, 6:8, :3] = hx('#7fffe0')
+            for y in range(6, h):
+                for x in range(w): img[y, x, :3] = hx('#c8c4d0') if (x + y) % 2 else hx('#a8a4b4')   # 白いひげ
+        if kind == 'cook':                                                   # 赤いほお
+            img[6, 1:3, :3] = hx('#f07a7a'); img[6, 7:9, :3] = hx('#f07a7a')
         if kind == 'engineer':                                               # ゴーグル
             img[ey - 1:ey + 3, 1:9, :3] = hx('#3a3f48')
             img[ey:ey + 2, 2:4, :3] = hx('#7fd8ff'); img[ey:ey + 2, 6:8, :3] = hx('#7fd8ff')
@@ -223,7 +244,8 @@ def face_paint(kind):
 
 
 HAIR = {'smith': '#3a2414', 'trader': '#5c3b22', 'engineer': '#2a2a2a', 'nurse': '#7a4a26', 'clerk': '#4a2a18', 'guide': '#9a9a9a', 'bartender': '#1e1a18',
-        'miner': '#2a1e14', 'woman': '#8a4a1e', 'elder': '#d8d8d8', 'merchant': '#3a2a1a', 'kid': '#c8862a'}
+        'miner': '#2a1e14', 'woman': '#8a4a1e', 'elder': '#d8d8d8', 'merchant': '#3a2a1a', 'kid': '#c8862a',
+        'wizard': '#3a2a5a', 'adventurer': '#6a3a1e', 'cook': '#7a3a1e', 'dwarf': '#e8e4dc', 'sage': '#ece8e0', 'noble': '#5a3418', 'brute': '#2a2420', 'ginger': '#d06a24'}
 
 
 def npc(kind, x=0, z=0, y=0, pose='stand'):
@@ -285,38 +307,94 @@ def npc(kind, x=0, z=0, y=0, pose='stand'):
 
 def folk(kind):
     """町の人（歩く）：腰から上（腰 = 原点）。脚は folk_leg を左右に付けて振る（TownNpc）。
-    miner 坑夫（兜とランプ・背中のツルハシ）／woman 町の女の人（スカート・かご）／elder 長老（白いひげ・杖）／
-    merchant 行商人（大きな背負い袋・帽子）／kid 子ども（帽子。小さく置く）"""
-    shirt = {'miner': '#6a5a48', 'woman': '#a8486a', 'elder': '#5a6a4a', 'merchant': '#7a3a2a', 'kid': '#3a8ac8'}[kind]
-    hair = HAIR[kind]; H = solid(hair); skin = solid('#e3a978'); y = -10
+    一人ずつ形（シルエット）で見分けがつくように、帽子・服の丈・持ち物・体つきを大きく変える：
+      wizard 魔法使い（とんがり帽子・宝石・紫のローブ・光る目）／adventurer 冒険者（羽根の帽子・ランタンの杖・背負い袋）
+      cook 料理人（高い白い帽子・前掛け・おたま）／dwarf ドワーフ（ずんぐり・白ひげ・ゴーグルの帽子・木箱）
+      sage 賢者（白い髪とひげ・丸めがね・青いローブ・本）／noble 商人の旦那（はげ頭・口ひげ・片めがね・赤い長い上着）
+      brute 石割り（太い腕の大きな籠手・とさか頭・黒ひげ）／ginger 赤ひげの坑夫（はげ頭・編んだ赤ひげ・革の胴着）／kid 子ども"""
+    y = -10
+    skin = solid('#e3a978'); hair = HAIR.get(kind, '#3a2a1a'); H = solid(hair)
+    C = {'wizard': '#5a3a8a', 'adventurer': '#3f7a48', 'cook': '#8a5a3a', 'dwarf': '#4a5a5a', 'sage': '#3a5a9a', 'noble': '#a8402a',
+         'brute': '#5a5a64', 'ginger': '#b8b4ac', 'kid': '#3a8ac8', 'miner': '#6a5a48', 'woman': '#a8486a', 'elder': '#5a6a4a', 'merchant': '#7a3a2a'}
+    shirt = C.get(kind, '#6a5a48')
+    trim = {'wizard': '#e8b040', 'sage': '#e8b040', 'noble': '#e8b040'}.get(kind)
+    wide = kind in ('dwarf', 'brute', 'ginger')
+    bw = 6 if wide else 5                                  # 胴の半分の幅（ドワーフは太い）
     torso = {'*': cloth(shirt), 'north': compose(cloth(shirt), belt_paint())}
     parts = [
-        P('body', (-5, y + 10, -3), (5, y + 22, 3), torso),
-        P('collar', (-3, y + 21, -3), (3, y + 22, -2), cloth(shirt)),
-        P('armL', (-8, y + 12, -2), (-5, y + 22, 2), {'*': cloth(shirt), 'down': skin}),
-        P('armR', (5, y + 12, -2), (8, y + 22, 2), {'*': cloth(shirt), 'down': skin}),
-        P('handL', (-8, y + 9, -2), (-5, y + 12, 2), skin), P('handR', (5, y + 9, -2), (8, y + 12, 2), skin),
+        P('body', (-bw, y + 10, -3.5 if wide else -3), (bw, y + 22, 3.5 if wide else 3), torso),
+        P('armL', (-bw - 3, y + 12, -2), (-bw, y + 22, 2), {'*': cloth(shirt), 'down': skin}),
+        P('armR', (bw, y + 12, -2), (bw + 3, y + 22, 2), {'*': cloth(shirt), 'down': skin}),
+        P('handL', (-bw - 3, y + 9, -2), (-bw, y + 12, 2), skin), P('handR', (bw, y + 9, -2), (bw + 3, y + 12, 2), skin),
         P('head', (-5, y + 22, -5), (5, y + 32, 5), {'*': skin, 'north': face_paint(kind)}),
         P('earL', (-6, y + 25, -1), (-5, y + 27, 1), skin), P('earR', (5, y + 25, -1), (6, y + 27, 1), skin),
-        P('hairtop', (-6, y + 30, -6), (6, y + 33, 6), H), P('bangs', (-5, y + 29, -6), (3, y + 30, -5), H),
-        P('sideL', (-6, y + 26, -5), (-5, y + 30, 5), H), P('sideR', (5, y + 26, -5), (6, y + 30, 5), H),
-        P('back', (-5, y + 23, 5), (5, y + 31, 6), {'*': H, 'south': hair_strands(hair)}),
     ]
-    if kind == 'miner':
-        parts += [P('helmet', (-6, y + 32, -6), (6, y + 36, 6), metal('#c8a040')), P('helmrim', (-7, y + 32, -7), (7, y + 33, 7), metal('#a88830')),
-                  P('helmlamp', (-2, y + 33, -8), (2, y + 36, -7), glow('#fff2b0', '#ffffff'), outline=False),
-                  P('pick_h', (-1, y + 8, 6), (1, y + 30, 8), solid('#6b4426'), rot=('z', 22.5, (0, y + 19, 7))), P('pick_hd', (-6, y + 26, 6), (4, y + 29, 8), IRON, rot=('z', 22.5, (0, y + 19, 7)))]
-    if kind == 'woman':
-        parts += [P('skirt', (-5.5, y + 4, -3.5), (5.5, y + 12, 3.5), cloth('#6a2a48')), P('scarf', (-6, y + 31, -6), (6, y + 34, 6), cloth('#e0b040')),
-                  P('basket', (6, y + 4, -3), (11, y + 9, 2), wood('#c8a46a')), P('bread', (7, y + 8, -2), (10, y + 10, 1), solid('#d89a4a'))]
-    if kind == 'elder':
-        parts += [P('cane', (6, y - 0.5, -3), (7, y + 10, -2), solid('#6b4426')), P('canetop', (5, y + 10, -3.5), (8, y + 11, -1.5), solid('#8a5a34')),
-                  P('robe', (-5.5, y + 4, -3.5), (5.5, y + 11, 3.5), cloth('#4a5a3a'))]
-    if kind == 'merchant':
-        parts += [P('pack', (-6, y + 8, 3), (6, y + 26, 9), cloth('#8a6a3a')), P('pack_roll', (-7, y + 26, 3), (7, y + 29, 8), cloth('#5a7a3a')),
-                  P('hat', (-6, y + 32, -6), (6, y + 34, 6), cloth('#4a3a2a')), P('hatbrim', (-8, y + 32, -8), (8, y + 33, 8), cloth('#3a2a1a'))]
+    bald = kind in ('noble', 'ginger', 'brute')
+    if not bald and kind not in ('wizard',):
+        parts += [P('hairtop', (-6, y + 30, -6), (6, y + 33, 6), H), P('sideL', (-6, y + 26, -5), (-5, y + 30, 5), H),
+                  P('sideR', (5, y + 26, -5), (6, y + 30, 5), H), P('back', (-5, y + 23, 5), (5, y + 31, 6), {'*': H, 'south': hair_strands(hair)})]
+    if trim:
+        parts += [P('trimL', (-1.5, y + 10, -3.6), (-0.5, y + 22, -3.4), GOLD), P('trimR', (0.5, y + 10, -3.6), (1.5, y + 22, -3.4), GOLD)]
+    if kind == 'wizard':
+        parts += [P('robe', (-5.5, y - 8, -3.5), (5.5, y + 11, 3.5), {'*': cloth('#4a2e78'), 'north': compose(cloth('#4a2e78'), belt_paint())}),
+                  P('robehem', (-6, y - 9, -4), (6, y - 7, 4), GOLD),
+                  P('hatbrim', (-9, y + 31, -9), (9, y + 33, 9), cloth('#4a2e78')), P('hatband', (-6, y + 33, -6), (6, y + 35, 6), GOLD),
+                  P('hat1', (-6, y + 33, -6), (6, y + 38, 6), cloth('#5a3a8a')), P('hat2', (-4, y + 38, -3), (4, y + 43, 5), cloth('#5a3a8a')),
+                  P('hat3', (-2, y + 43, 0), (2, y + 47, 5), cloth('#6a4a9a')), P('hat4', (-1, y + 46, 4), (1, y + 48, 8), cloth('#6a4a9a')),
+                  P('gem', (-1.5, y + 33, -6.6), (1.5, y + 36, -6), glow('#5ae8d0', '#ffffff'), outline=False)]
+    if kind == 'adventurer':
+        parts += [P('brim', (-9, y + 31, -9), (9, y + 32.5, 9), cloth('#6a3a1e')), P('crown', (-6, y + 32, -6), (6, y + 37, 6), cloth('#7a4a28')),
+                  P('band', (-6.2, y + 32, -6.2), (6.2, y + 33.5, 6.2), cloth('#2f6a3a')),
+                  P('feather', (5, y + 33, -2), (6, y + 41, 1), cloth('#c8343a'), rot=('z', -25, (5.5, y + 33, 0))),
+                  P('scarf', (-4, y + 21, -4), (4, y + 23, -3), cloth('#b83a2a')),
+                  P('pack', (-6, y + 10, 3), (6, y + 26, 9), cloth('#2f5a3a')), P('roll', (-7, y + 26, 4), (7, y + 29, 8), cloth('#c8b48a')),
+                  P('staff', (-bw - 2.5, y - 10, -4), (-bw - 1, y + 34, -2.5), solid('#7a4a28')),
+                  P('staffhook', (-bw - 6, y + 32, -4), (-bw - 1, y + 34, -2.5), solid('#7a4a28'))]
+        parts += lantern('lamp', -bw - 5.5, y + 25, -3.2, 5)
+    if kind == 'cook':
+        parts += [P('dress', (-5.5, y - 2, -3.5), (5.5, y + 11, 3.5), cloth('#7a4a2e')),
+                  P('apron', (-4, y - 1, -3.8), (4, y + 20, -3.5), WHITE),
+                  P('cap1', (-6, y + 31, -6), (6, y + 35, 6), WHITE), P('cap2', (-7, y + 35, -7), (7, y + 41, 7), cloth('#f4f0e8')),
+                  P('ladle', (bw + 1, y + 2, -4), (bw + 2, y + 12, -3), IRON), P('ladlecup', (bw, y, -5), (bw + 3, y + 2, -2), IRON)]
+    if kind == 'dwarf':
+        parts += [P('beard', (-5, y + 13, -6), (5, y + 24, -5), cloth('#ece8e0')), P('beardtip', (-3, y + 10, -6), (3, y + 13, -5), cloth('#dcd6ca')),
+                  P('cap', (-6, y + 30, -6), (6, y + 36, 6), cloth('#3a4a4a')), P('goggle', (-6, y + 31, -7), (6, y + 34, -6), solid('#5a5040')),
+                  P('lensL', (-5, y + 31.5, -7.4), (-1, y + 33.5, -7), glow('#7fd8d0', '#ffffff')), P('lensR', (1, y + 31.5, -7.4), (5, y + 33.5, -7), glow('#7fd8d0', '#ffffff')),
+                  P('crate', (-5, y + 0, -9), (5, y + 9, -5), wood('#a8a8a0'))]
+    if kind == 'sage':
+        parts += [P('robe', (-5.5, y - 8, -3.5), (5.5, y + 11, 3.5), cloth('#2f4a8a')), P('robehem', (-6, y - 9, -4), (6, y - 7, 4), GOLD),
+                  P('collar', (-6, y + 20, -4), (6, y + 23, 4), cloth('#e8b040')),
+                  P('beard', (-4, y + 8, -6), (4, y + 24, -5), cloth('#f4f0e8')),
+                  P('tuftL', (-7, y + 31, -2), (-5, y + 36, 2), cloth('#ece8e0')), P('tuftR', (5, y + 31, -2), (7, y + 36, 2), cloth('#ece8e0')),
+                  P('book', (-bw - 3.5, y + 6, -5), (-bw + 0.5, y + 14, -1), {'*': cloth('#8a3a2a'), 'west': paper(False)})]
+    if kind == 'noble':
+        parts += [P('coat', (-6, y - 6, -4), (6, y + 21, 4), {'*': cloth('#a8402a'), 'north': compose(cloth('#a8402a'), belt_paint())}),
+                  P('coattrimL', (-1.5, y - 6, -4.3), (-0.5, y + 21, -4), GOLD), P('coattrimR', (0.5, y - 6, -4.3), (1.5, y + 21, -4), GOLD),
+                  P('vest', (-3, y + 12, -4.4), (3, y + 20, -4.2), cloth('#2f6a5a')),
+                  P('stacheL', (-8, y + 24, -5.5), (-4, y + 26, -5), cloth('#6a3a1e')), P('stacheR', (4, y + 24, -5.5), (8, y + 26, -5), cloth('#6a3a1e')),
+                  P('pouch', (bw, y + 4, -3), (bw + 4, y + 9, 1), LEATHER)]
+    if kind == 'brute':
+        parts += [P('mohawk', (-1, y + 32, -4), (1, y + 38, 5), solid('#1e1a18')),
+                  P('beard', (-5, y + 12, -6), (5, y + 25, -5), cloth('#3a2c22')),
+                  P('gauntL', (-bw - 5, y + 4, -4), (-bw + 1, y + 14, 4), metal('#6a7080')), P('gauntR', (bw - 1, y + 4, -4), (bw + 5, y + 14, 4), metal('#6a7080')),
+                  P('apronB', (-5, y - 4, -4), (5, y + 12, -3.5), LEATHER_D)]
+    if kind == 'ginger':
+        parts += [P('vest', (-6.3, y + 11, -3.8), (6.3, y + 21, 3.8), {'*': LEATHER_D, 'north': compose(cloth('#4a3a2e'), belt_paint())}),
+                  P('beard', (-5, y + 15, -6), (5, y + 24, -5), cloth('#d06a24')),
+                  P('braidL', (-4, y + 10, -6), (-2, y + 15, -5), cloth('#a84a14')), P('braidR', (2, y + 10, -6), (4, y + 15, -5), cloth('#a84a14')),
+                  P('beadL', (-4, y + 10, -6.3), (-2, y + 11, -5), GOLD), P('beadR', (2, y + 10, -6.3), (4, y + 11, -5), GOLD),
+                  P('brows', (-5, y + 28, -5.3), (5, y + 29, -5), cloth('#d06a24'))]
     if kind == 'kid':
         parts += [P('cap', (-6, y + 32, -6), (6, y + 34, 6), cloth('#c8343a')), P('capbrim', (-5, y + 32, -9), (5, y + 33, -6), cloth('#c8343a'))]
+    # 前の版の種類（まだ使っている所のため）
+    if kind == 'miner':
+        parts += [P('helmet', (-6, y + 32, -6), (6, y + 36, 6), metal('#c8a040')), P('helmlamp', (-2, y + 33, -8), (2, y + 36, -7), glow('#fff2b0', '#ffffff'), outline=False)]
+    if kind == 'woman':
+        parts += [P('skirt', (-5.5, y + 4, -3.5), (5.5, y + 12, 3.5), cloth('#6a2a48'))]
+    if kind == 'elder':
+        parts += [P('robe', (-5.5, y + 4, -3.5), (5.5, y + 11, 3.5), cloth('#4a5a3a'))]
+    if kind == 'merchant':
+        parts += [P('pack', (-6, y + 8, 3), (6, y + 26, 9), cloth('#8a6a3a'))]
     return parts
 
 
@@ -2139,6 +2217,9 @@ MODELS.update({
     'ore_nugget': ore_nugget, 'gadget_rack': gadget_rack,
     'folk_miner': lambda: folk('miner'), 'folk_woman': lambda: folk('woman'), 'folk_elder': lambda: folk('elder'),
     'folk_merchant': lambda: folk('merchant'), 'folk_kid': lambda: folk('kid'), 'folk_leg': folk_leg,
+    'folk_wizard': lambda: folk('wizard'), 'folk_adventurer': lambda: folk('adventurer'), 'folk_cook': lambda: folk('cook'),
+    'folk_dwarf': lambda: folk('dwarf'), 'folk_sage': lambda: folk('sage'), 'folk_noble': lambda: folk('noble'),
+    'folk_brute': lambda: folk('brute'), 'folk_ginger': lambda: folk('ginger'),
     'gold_bat': gold_bat,
     'part_wood': part_wood, 'part_powder': part_powder, 'part_spring': part_spring, 'part_rope': part_rope, 'part_relic': part_relic,
 })

@@ -9,7 +9,11 @@ from collections import deque
 import numpy as np
 
 F0 = 4
-WALKERS = ['miner', 'woman', 'elder', 'merchant', 'kid', 'miner', 'woman', 'merchant', 'kid']
+WALKERS = ['adventurer', 'cook', 'sage', 'noble', 'kid', 'dwarf', 'wizard', 'ginger', 'brute', 'kid']
+SHORT = ('dwarf', 'ginger', 'brute')   # ずんぐりしたドワーフ（少し小さく置く）
+
+
+def scale_of(kind): return 0.72 if kind == 'kid' else 0.86 if kind in SHORT else 1.0
 POI_MODELS = ['market_stall', 'warehouse_stall', 'smith_stall', 'workshop_bench', 'quest_board', 'price_board', 'bar_counter',
               'jukebox', 'first_aid_table', 'gate_sign', 'ranking_podium', 'backpack_stand', 'tool_rack']
 FLAT = ('rug_red', 'rug_blue', 'rug_green', 'bunting')
@@ -125,7 +129,7 @@ def compute(lob, pdata, seed=7):
             for j, c in enumerate(sp[:-1]):
                 pts.append([c[0] + 0.5, F0, c[1] + 0.5]); waits.append(float(rng.uniform(2.5, 7.0)) if j == 0 else 0.0)
         if not ok or len(pts) < 2: continue
-        npcs.append({'kind': kind, 'mode': 0, 'scale': 0.72 if kind == 'kid' else 1.0, 'speed': 0.9 if kind == 'elder' else 1.25 if kind == 'kid' else 1.1,
+        npcs.append({'kind': kind, 'mode': 0, 'scale': scale_of(kind), 'speed': 0.85 if kind in ('sage', 'dwarf') else 1.25 if kind == 'kid' else 1.1,
                      'phase': float(rng.uniform(0, 200)), 'pts': [v for p in pts for v in p], 'waits': waits, 'dir': [0.0, 0.0]})
     # 酒場の客：机やカウンターのそばのいす
     tables = [(p[1], p[3]) for p in lob['props'] if p[0] in ('bar_table', 'bar_counter', 'tavern_table')]
@@ -137,15 +141,16 @@ def compute(lob, pdata, seed=7):
         t = min(near, key=lambda t: (t[0] - px) ** 2 + (t[1] - pz) ** 2)
         d = np.array([t[0] - px, t[1] - pz]); d = d / (np.linalg.norm(d) + 1e-6)
         top = max(p[1] for q in pdata['stool']['quads'] for p in q['p'])
-        kind = ['miner', 'merchant', 'woman', 'miner'][seated]
-        npcs.append({'kind': kind, 'mode': 1, 'scale': 1.0, 'speed': 0.0, 'phase': float(seated * 1.7), 'pts': [px, py + top, pz], 'waits': [0.0], 'dir': [float(d[0]), float(d[1])]})
+        kind = ['ginger', 'noble', 'adventurer', 'dwarf'][seated]
+        npcs.append({'kind': kind, 'mode': 1, 'scale': scale_of(kind), 'speed': 0.0, 'phase': float(seated * 1.7), 'pts': [px, py + top, pz], 'waits': [0.0], 'dir': [float(d[0]), float(d[1])]})
         seated += 1
     # 広場の立ち話（2 人ずつ向き合う）
     for k, (ox, oz) in enumerate(((-4.0, 3.0), (5.0, -3.0))):
         c = nearest(lob['spawn'][0] + ox, lob['spawn'][2] + oz)
         if not c: continue
         for s in (-1, 1):
-            npcs.append({'kind': ['elder', 'woman', 'merchant', 'kid'][k * 2 + (s > 0)], 'mode': 2, 'scale': 0.72 if (k == 1 and s > 0) else 1.0, 'speed': 0.0,
+            kd = ['sage', 'wizard', 'cook', 'kid'][k * 2 + (s > 0)]
+            npcs.append({'kind': kd, 'mode': 2, 'scale': scale_of(kd), 'speed': 0.0,
                          'phase': float(k * 2 + s), 'pts': [c[0] + 0.5 + s * 0.55, F0, c[1] + 0.5], 'waits': [0.0], 'dir': [-float(s), 0.0]})
     return npcs, walk, pois
 

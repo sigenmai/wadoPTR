@@ -44,7 +44,12 @@ namespace BlockWorld.EditorTools
 
         static string FolkName(string k)
         {
-            switch (k) { case "miner": return "坑夫"; case "woman": return "町の人"; case "elder": return "長老"; case "merchant": return "行商人"; case "kid": return "子ども"; }
+            switch (k)
+            {
+                case "miner": return "坑夫"; case "woman": return "町の人"; case "elder": return "長老"; case "merchant": return "行商人"; case "kid": return "子ども";
+                case "wizard": return "魔法使い"; case "adventurer": return "冒険者"; case "cook": return "料理人"; case "dwarf": return "ドワーフ";
+                case "sage": return "賢者"; case "noble": return "旦那"; case "brute": return "石割り"; case "ginger": return "赤ひげ";
+            }
             return "町の人";
         }
 
