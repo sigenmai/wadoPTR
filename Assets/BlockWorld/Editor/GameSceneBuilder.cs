@@ -213,9 +213,9 @@ namespace BlockWorld.EditorTools
             }
 
             // ---- 拠点の窓口（専用モデルの前に、Use で話しかける見えない箱）と、店ごとの看板 ----
-            uiParent = game.transform; uiTrain = train; uiOn = shopUI;
+            uiParent = game.transform; uiTrain = train; uiOn = shopUI; uiBag = bag;
             Counter(lobby.transform, d, "market_stall", 1.4f, 1.1f, ShopCounter.SELL, "鉱石を売る（今日の相場）", state, run, hud, new Vector3(4f, 1.4f, 0.8f));
-            Counter(lobby.transform, d, "warehouse_stall", 1.6f, 1.1f, ShopCounter.DEPOSIT, "倉庫に預ける（強化の材料）", state, run, hud, new Vector3(3f, 1.4f, 0.8f));
+            Counter(lobby.transform, d, "warehouse_stall", 1.6f, 1.1f, ShopCounter.DEPOSIT, "倉庫を開く（預ける・出す）", state, run, hud, new Vector3(3f, 1.4f, 0.8f));
             Counter(lobby.transform, d, "smith_stall", 1.6f, 1.1f, ShopCounter.PICKAXE, "ツルハシを強化する", state, run, hud, new Vector3(1.7f, 1.4f, 0.8f), -0.9f);
             Counter(lobby.transform, d, "smith_stall", 1.6f, 1.1f, ShopCounter.WEAPON, "剣を強化する（敵を倒す）", state, run, hud, new Vector3(1.7f, 1.4f, 0.8f), 0.9f);
             Counter(lobby.transform, d, "workshop_bench", 1.6f, 1.1f, ShopCounter.BACKPACK, "バックパックを強化する", state, run, hud, new Vector3(3f, 1.4f, 0.8f));
@@ -294,7 +294,7 @@ namespace BlockWorld.EditorTools
                 go.transform.localRotation = Quaternion.Euler(0f, 90f * pi.rot, 0f);
                 go.AddComponent<BoxCollider>().size = size;
                 var c = UdonSharpUndo.AddComponent<ShopCounter>(go);
-                c.mode = mode; c.state = state; c.run = run; c.hud = hud;
+                c.mode = mode; c.state = state; c.run = run; c.hud = hud; c.bag = mode == ShopCounter.DEPOSIT ? uiBag : null;
                 if (mode == ShopCounter.WEAPON && !uiOn)   // 看板があれば次の剣は看板に描く
                 {
                     // 窓口の上に、次に買える剣を立てて飾る（くるくる回る）
@@ -361,6 +361,7 @@ namespace BlockWorld.EditorTools
 
         static Transform uiParent;
         static DepartureTrain uiTrain;
+        static BackpackView uiBag;
         static bool uiOn;
 
         static void Interact(UdonSharpBehaviour b, string text)

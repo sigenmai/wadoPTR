@@ -12,6 +12,7 @@ namespace BlockWorld
         public PlayerState state;
         public RunController run;
         public Hud hud;
+        public BackpackView bag;          // 倉庫：チェストのように開く
         public GameObject[] displays;   // 剣の窓口：次に買える剣を飾る（段階ごと）
         float refresh;
 
@@ -35,6 +36,7 @@ namespace BlockWorld
                 hud.Message(g > 0 ? "売上 +" + g + " G（今日の相場）" : "売る鉱石がありません", 3f);
                 if (g > 0) { hud.PopCoin("+" + g + " G"); hud.SfxCoin(); }
             }
+            else if (mode == DEPOSIT && bag != null) { bag.OpenStorage(); }
             else if (mode == DEPOSIT)
             {
                 int n = state.DepositAll();

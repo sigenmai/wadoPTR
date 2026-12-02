@@ -166,6 +166,35 @@ namespace BlockWorld.EditorTools
             view.helpText.transform.SetParent(root, false); view.helpText.transform.localPosition = new Vector3(0f, -4 * CELL - 0.05f, -0.004f); view.helpText.transform.localRotation = Quaternion.identity;
             view.helpText.rectTransform.sizeDelta = new Vector2(0.9f, 0.05f);
             if (textMat != null) { view.titleText.fontSharedMaterial = textMat; view.helpText.fontSharedMaterial = textMat; }
+            // 倉庫（チェストのように：倉庫の窓口で開くと板の右に出る。鉱石 10 種の棚と「全部預ける」）
+            const float SS = 0.1f;
+            var st = new GameObject("Storage").transform; st.SetParent(root, false); view.storageRoot = st; view.storageCell = SS;
+            var sbg = Quad(st, "Back", "plate_board", 0.006f);
+            float sbs = (5 * SS + 0.06f) / (64 * data.px); sbg.localScale = new Vector3(sbs, sbs * (2 * SS + 0.2f) / (5 * SS + 0.06f), 1f);
+            sbg.localPosition = new Vector3(2.5f * SS, -SS - 0.02f, 0.006f);
+            view.storageSlots = new Transform[10]; view.storageIcons = new MeshFilter[10]; view.storageCounts = new TMPro.TextMeshPro[10];
+            for (int i = 0; i < 10; i++)
+            {
+                var sl = Quad(st, "Slot" + i, "slot", 0.002f); sl.localScale = Vector3.one * (SS * 0.94f / (28 * data.px));
+                sl.localPosition = new Vector3((i % 5 + 0.5f) * SS, -(i / 5 + 0.5f) * SS, 0.002f);
+                var ic = Quad(sl, "Icon", "ore_11", -0.001f); ic.localScale = Vector3.one * (SS * 0.62f / (16 * data.px)) / sl.localScale.x;
+                var cnt = text(st, "Count" + i, Vector3.zero, 0.32f);
+                cnt.transform.SetParent(st, false); cnt.transform.localPosition = new Vector3((i % 5 + 0.5f) * SS + SS * 0.18f, -(i / 5 + 0.5f) * SS - SS * 0.3f, -0.004f); cnt.transform.localRotation = Quaternion.identity;
+                cnt.rectTransform.sizeDelta = new Vector2(SS, 0.04f); cnt.alignment = TMPro.TextAlignmentOptions.Right; cnt.fontStyle = TMPro.FontStyles.Bold;
+                if (textMat != null) cnt.fontSharedMaterial = textMat;
+                view.storageSlots[i] = sl; view.storageIcons[i] = ic.GetComponent<MeshFilter>(); view.storageCounts[i] = cnt;
+            }
+            view.storageTitle = text(st, "Title", Vector3.zero, 0.36f);
+            view.storageTitle.transform.SetParent(st, false); view.storageTitle.transform.localPosition = new Vector3(2.5f * SS, 0.045f, -0.004f); view.storageTitle.transform.localRotation = Quaternion.identity;
+            view.storageTitle.rectTransform.sizeDelta = new Vector2(0.6f, 0.05f); view.storageTitle.fontStyle = TMPro.FontStyles.Bold;
+            if (textMat != null) view.storageTitle.fontSharedMaterial = textMat;
+            var btn = Quad(st, "DepositAll", "plate_money", 0.002f); btn.localScale = Vector3.one * 1.1f; btn.localPosition = new Vector3(2.5f * SS, -2 * SS - 0.06f, 0.002f);
+            view.depositButton = btn;
+            var bt = text(st, "DepositAllText", Vector3.zero, 0.3f);
+            bt.transform.SetParent(st, false); bt.transform.localPosition = new Vector3(2.5f * SS, -2 * SS - 0.06f, -0.004f); bt.transform.localRotation = Quaternion.identity;
+            bt.rectTransform.sizeDelta = new Vector2(0.3f, 0.04f); bt.text = "鉱石を全部預ける";
+            if (textMat != null) bt.fontSharedMaterial = textMat;
+            st.gameObject.SetActive(false);
             // VR の右手の光線
             var laser = GameObject.CreatePrimitive(PrimitiveType.Cube);
             laser.name = "BagLaser"; Object.DestroyImmediate(laser.GetComponent<BoxCollider>());

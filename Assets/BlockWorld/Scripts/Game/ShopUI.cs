@@ -144,7 +144,7 @@ namespace BlockWorld
             state.CountOres(counts);
             int n = 0;
             for (int o = 0; o < MineGen.BLOCK_TYPES; o++) n += counts[o];
-            if (tInfo != null) tInfo.text = n > 0 ? "バックパックの鉱石 " + n + " 個を預ける" : "預ける鉱石がない";
+            if (tInfo != null) tInfo.text = n > 0 ? "バックパックの鉱石 " + n + " 個" : "バックパックに鉱石はない";
             if (shelfIcons != null)
                 for (int i = 0; i < shelfIcons.Length; i++)
                 {
@@ -152,7 +152,8 @@ namespace BlockWorld
                     int have = state.storage != null ? state.storage[o] : 0;
                     if (shelfTexts[i] != null) shelfTexts[i].text = have > 0 ? "×" + have : "<color=#8a7a6a>×0</color>";
                 }
-            SetButton(n > 0);
+            if (tStatus != null) tStatus.text = "開くと 1 つずつ出し入れできる";
+            SetButton(true);
         }
 
         /// <summary>倉庫の棚に並べる鉱石（石炭〜虹色、星の鉄）。</summary>

@@ -197,6 +197,32 @@ namespace BlockWorld
         }
 
         /// <summary>道具を 1 つ使う（減らす。無くなればマスを空ける）。使えたら true。</summary>
+        /// <summary>倉庫：バックパックの物 id（鉱石）を丸ごと倉庫へ。鉱石でなければ false。</summary>
+        public bool StoreItem(int id)
+        {
+            Ensure();
+            if (id < 0 || id >= MAX_ITEMS || itemKind[id] < 0 || !IsOreKind(itemKind[id])) return false;
+            storage[itemOre[id]] += itemCount[id];
+            BackpackMath.Remove(cells, id);
+            itemKind[id] = -1; itemOre[id] = 0; itemCount[id] = 0;
+            Reblock();
+            Save();
+            return true;
+        }
+
+        /// <summary>倉庫：鉱石を 1 かたまり（重ねられる数まで）バックパックへ。出した数を返す。</summary>
+        public int Withdraw(int ore)
+        {
+            Ensure();
+            int kind = BackpackMath.OreItemKind(ore);
+            int n = Mathf.Min(storage[ore], BackpackMath.StackMax(kind, ore, HasModule(BackpackMath.MOD_COMPRESS)));
+            if (n <= 0) return 0;
+            int left = PutBack(kind, ore, n);
+            storage[ore] -= n - left;
+            if (n - left > 0) Save();
+            return n - left;
+        }
+
         /// <summary>鉱石を 1 個取り出す（祭壇に捧げる）。</summary>
         public bool TakeOre(int ore)
         {

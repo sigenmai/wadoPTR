@@ -40,6 +40,16 @@ namespace BlockWorld
         public AudioSource sfx;
         public AudioClip pickClip, placeClip, dropClip, openClip;
         public float cell = 0.07f;          // 1 マスの大きさ（m）
+        [Header("倉庫（チェストのように開く）")]
+        public Transform storageRoot;       // 板の右に出す倉庫の棚
+        public Transform[] storageSlots;    // 10 種の鉱石
+        public MeshFilter[] storageIcons;
+        public TMPro.TextMeshPro[] storageCounts;
+        public TMPro.TextMeshPro storageTitle;
+        public Transform depositButton;     // 「鉱石を全部預ける」
+        public float storageCell = 0.1f;
+        bool storageMode;
+        int hoverStorage = -1;              // 0〜9 棚・10 全部預ける
         public Vector3 iconBase = Vector3.one, backBase = Vector3.one;   // 1 マスのときのアイコンと下地の大きさ
 
         bool open;
@@ -82,11 +92,27 @@ namespace BlockWorld
             Click();
         }
 
+        /// <summary>倉庫の窓口で開く：バックパックと倉庫の棚を並べて出す（マイクラのチェストのように）。</summary>
+        public void OpenStorage()
+        {
+            if (state == null) return;
+            if (!open) Toggle();
+            storageMode = true;
+            if (storageRoot != null) storageRoot.gameObject.SetActive(true);
+            refresh = 0f;
+        }
+
+        public bool StorageOpen() { return open && storageMode; }
+
+        /// <summary>倉庫の棚の i 番目の鉱石（ShopUI.ShelfOre と同じ並び）。</summary>
+        int SlotOre(int i) { return i < 9 ? MineGen.COAL + i : MineGen.STAR; }
+
         public void Toggle()
         {
             if (state == null) return;
             open = !open;
             heldId = -1;
+            if (!open) { storageMode = false; if (storageRoot != null) storageRoot.gameObject.SetActive(false); }
             root.gameObject.SetActive(open);
             if (open)
             {
@@ -111,6 +137,7 @@ namespace BlockWorld
 
         void Click()
         {
+            if (storageMode && StorageClick()) return;
             if (heldId < 0)
             {
                 if (!onBoard) return;
@@ -146,6 +173,41 @@ namespace BlockWorld
             heldId = -1; refresh = 0f;
         }
 
+        /// <summary>倉庫を開いているときのクリック。扱ったら true。
+        ///   バックパックの鉱石をクリック：そのかたまりを倉庫へ（持っている鉱石を棚に置いても同じ）
+        ///   棚をクリック：その鉱石を 1 かたまり（重ねられる数まで）バックパックへ
+        ///   「全部預ける」：鉱石を全部倉庫へ</summary>
+        bool StorageClick()
+        {
+            if (hoverStorage == 10)
+            {
+                int n = state.DepositAll();
+                if (hud != null) hud.Message(n > 0 ? "倉庫に " + n + " 個預けた" : "預ける鉱石がない", 1.5f);
+                if (n > 0 && sfx != null && placeClip != null) sfx.PlayOneShot(placeClip);
+                heldId = -1; refresh = 0f; return true;
+            }
+            if (hoverStorage >= 0)
+            {
+                if (heldId >= 0)
+                {
+                    if (state.StoreItem(heldId)) { heldId = -1; if (sfx != null && placeClip != null) sfx.PlayOneShot(placeClip); }
+                    else if (hud != null) hud.Message("倉庫に入れられるのは鉱石だけ", 1.5f);
+                    refresh = 0f; return true;
+                }
+                int ore = SlotOre(hoverStorage);
+                int got = state.Withdraw(ore);
+                if (hud != null) hud.Message(got > 0 ? PlayerState.OreName(ore) + " を " + got + " 個出した" : state.storage[ore] <= 0 ? "倉庫に " + PlayerState.OreName(ore) + " がない" : "バックパックに入らない", 1.5f);
+                if (got > 0 && sfx != null && pickClip != null) sfx.PlayOneShot(pickClip);
+                refresh = 0f; return true;
+            }
+            if (heldId < 0 && onBoard)
+            {
+                int id = state.cells[hoverY * state.gridW + hoverX];
+                if (id >= 0 && state.StoreItem(id)) { if (sfx != null && placeClip != null) sfx.PlayOneShot(placeClip); refresh = 0f; return true; }
+            }
+            return false;
+        }
+
         // 持っている物の幅と高さ（回していれば入れ替え）
         int HeldW() { int k = state.ItemKindOf(heldId); return heldRot ? BackpackMath.ItemH(k) : BackpackMath.ItemW(k); }
         int HeldH() { int k = state.ItemKindOf(heldId); return heldRot ? BackpackMath.ItemW(k) : BackpackMath.ItemH(k); }
@@ -176,6 +238,14 @@ namespace BlockWorld
                     Vector3 l = board.InverseTransformPoint(hit);
                     int cx = Mathf.FloorToInt(l.x / cell), cy = Mathf.FloorToInt(-l.y / cell);
                     if (cx >= 0 && cy >= 0 && cx < state.gridW && cy < state.gridH) { onBoard = true; hoverX = cx; hoverY = cy; }
+                    hoverStorage = -1;
+                    if (storageMode && storageRoot != null)
+                    {
+                        Vector3 sl = storageRoot.InverseTransformPoint(hit);
+                        int sx = Mathf.FloorToInt(sl.x / storageCell), sy = Mathf.FloorToInt(-sl.y / storageCell);
+                        if (sx >= 0 && sx < 5 && sy >= 0 && sy < 2) hoverStorage = sy * 5 + sx;
+                        else if (depositButton != null && Mathf.Abs(sl.x - depositButton.localPosition.x) < 0.16f && Mathf.Abs(sl.y - depositButton.localPosition.y) < 0.04f) hoverStorage = 10;
+                    }
                 }
             }
             if (laser != null)
@@ -215,7 +285,9 @@ namespace BlockWorld
                     held.rotation = board.rotation * Quaternion.Euler(0f, 0f, heldRot ? 90f : 0f);
                 }
             }
-            if (helpText != null)
+            if (helpText != null && storageMode)
+                helpText.text = vr ? "引き金：鉱石を倉庫へ／棚から出す　左手を肩の後ろでグリップ：閉じる" : "クリック：鉱石を倉庫へ／棚から出す　Tab：閉じる";
+            else if (helpText != null)
                 helpText.text = heldId >= 0
                     ? (vr ? "引き金：置く　右グリップ：回す　板の外で引き金：捨てる" : "クリック：置く　R：回す　板の外でクリック：捨てる")
                     : (vr ? "引き金：つかむ　左手を肩の後ろでグリップ：閉じる" : "クリック：つかむ　Tab：閉じる");
@@ -256,6 +328,18 @@ namespace BlockWorld
             }
             for (int i = used; i < tiles.Length; i++) tiles[i].gameObject.SetActive(false);
             board.localPosition = new Vector3(-W * cell * 0.5f, H * cell * 0.5f, 0f);
+            if (storageMode && storageRoot != null)
+            {
+                storageRoot.localPosition = new Vector3(W * cell * 0.5f + 0.1f, H * cell * 0.5f - 0.02f, 0f);
+                for (int i = 0; i < 10 && storageIcons != null && i < storageIcons.Length; i++)
+                {
+                    int o = SlotOre(i), have = state.storage != null ? state.storage[o] : 0;
+                    storageIcons[i].sharedMesh = hud != null && hud.oreIcons != null && o < hud.oreIcons.Length ? hud.oreIcons[o] : null;
+                    storageCounts[i].text = have > 0 ? "" + have : "<color=#8a7a6a>0</color>";
+                    storageSlots[i].localScale = storageSlots[0].localScale.x * Vector3.one;
+                }
+                if (storageTitle != null) storageTitle.text = "倉庫" + (hoverStorage >= 0 && hoverStorage < 10 ? "：" + PlayerState.OreName(SlotOre(hoverStorage)) : "");
+            }
             if (titleText != null)
             {
                 int pct = Mathf.RoundToInt((1f - BackpackMath.SpeedFactor(state.UsedCells(), state.TotalCells(), state.HasModule(BackpackMath.MOD_LIGHT_FRAME))) * 100f);
