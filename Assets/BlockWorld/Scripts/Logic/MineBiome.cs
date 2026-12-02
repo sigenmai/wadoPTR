@@ -26,7 +26,7 @@ namespace BlockWorld
         }
 
         /// <summary>壊せないブロック（迷宮の壁）。</summary>
-        public static bool Unbreakable(int biome, int block) { return biome == MAZE && block == MineGen.DARK_BRICK; }
+        public static bool Unbreakable(int biome, int block) { return biome == MAZE && (block == MineGen.DARK_BRICK || block == MineGen.PLANKS); }   // 迷宮：壁と、上の階へ上がる段（壊すと上がれなくなる）
 
         static bool Rock(int v) { return v == MineGen.STONE || v == MineGen.DIRT || v == MineGen.HARDSTONE || v == MineGen.BLACKROCK || v == MineGen.GRAVEL; }
 

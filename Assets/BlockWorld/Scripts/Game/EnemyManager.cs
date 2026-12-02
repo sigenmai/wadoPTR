@@ -616,8 +616,8 @@ namespace BlockWorld
                 bool chasing = false;
                 VRCPlayerApi tp = target[i] >= 0 ? VRCPlayerApi.GetPlayerById(target[i]) : null;
                 if (t == EnemyMath.NUSHI && Time.time < staggerUntil) { info[i] = Pack(t, st, 0); continue; }   // ひるんで動けない
+                if (t == EnemyMath.GRABBER) { ThinkGrabber(i, p, st, hp, dt); continue; }   // のけぞりの時計は「また狙うまで」に使う（止まらず天井へ戻る）
                 if (Time.time < stunUntil[i] || Time.time < noticeUntil[i]) continue;                         // のけぞり・吼えている間は動かない
-                if (t == EnemyMath.GRABBER) { ThinkGrabber(i, p, st, hp, dt); continue; }
                 if (Time.time < blindUntil[i]) { tp = null; target[i] = -1; st = EnemyMath.S_WANDER; }
                 else if (t == EnemyMath.NUSHI)
                 {
@@ -749,7 +749,8 @@ namespace BlockWorld
                 Vector3 goal = world.mineRoot.InverseTransformPoint(tp.GetPosition()) + Vector3.up * 1.0f;
                 if (st == EnemyMath.S_CHASE)
                 {
-                    Vector3 np = Vector3.MoveTowards(p, goal, EnemyMath.ChaseSpeed(EnemyMath.GRABBER) * dt);
+                    Vector3 step = Mathf.Abs(p.y - goal.y) > 0.3f ? new Vector3(p.x, goal.y, p.z) : goal;   // まっすぐ下へ落ちてから寄る（斜めに壁へ当たらない）
+                    Vector3 np = Vector3.MoveTowards(p, step, EnemyMath.ChaseSpeed(EnemyMath.GRABBER) * dt);
                     // 岩の中へは入らない・3 秒で届かなければあきらめて天井へ戻る
                     if (!EnemyMath.Free(world.Blocks(), Mathf.FloorToInt(np.x), Mathf.FloorToInt(np.y), Mathf.FloorToInt(np.z), 1) || Time.time > nextBreak[i])
                     { st = EnemyMath.S_WANDER; target[i] = -1; stunUntil[i] = Time.time + 4f; }

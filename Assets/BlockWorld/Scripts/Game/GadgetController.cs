@@ -360,7 +360,7 @@ namespace BlockWorld
 
         /// <summary>火虫が松明を食べた（全員の手元で消す）。</summary>
         [NetworkCallable(10)]
-        public void NetTorchOut(int k, Vector3 at) { if (torches != null && k >= 0 && k < torches.Length && torches[k] != null && Vector3.Distance(torches[k].position, at) < 0.6f) torches[k].gameObject.SetActive(false); }   // 同じ所の松明だけ（置き直された物は消さない）
+        public void NetTorchOut(int k, Vector3 at) { if (torches == null) return; for (int j = 0; j < torches.Length; j++) if (torches[j] != null && torches[j].gameObject.activeSelf && Vector3.Distance(torches[j].position, at) < 0.6f) torches[j].gameObject.SetActive(false); }   // 番号ではなく場所で（人によって番号がちがう）
 
         [NetworkCallable(10)]
         public void NetTorch(Vector3 at) { Transform t = Next(torches, nTorch); if (t == null) return; t.position = at; t.rotation = Quaternion.identity; nTorch++; }

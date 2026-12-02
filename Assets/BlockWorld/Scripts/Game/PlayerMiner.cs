@@ -225,8 +225,10 @@ namespace BlockWorld
             if (vr)
             {
                 Vector3 hand = lp.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).position;
-                float speed = leftValid ? (hand - lastLeft).magnitude / Mathf.Max(Time.deltaTime, 0.001f) : 0f;
-                lastLeft = hand; leftValid = true;
+                Vector3 rel = hand - lp.GetPosition();   // 体に対する手の速さ（トロッコ・ジップライン・落下・瞬間移動では鳴らない）
+                float speed = leftValid ? (rel - lastLeft).magnitude / Mathf.Max(Time.deltaTime, 0.001f) : 0f;
+                if (speed > 12f) speed = 0f;   // 一瞬で大きく動いた（体の向きを変えた・瞬間移動）は数えない
+                lastLeft = rel; leftValid = true;
                 if (knockCooldown > 0f || speed < 1.8f) return;
                 world.ToBlock(hand, b3);
                 int b = world.BlockAt(b3[0], b3[1], b3[2]);

@@ -233,7 +233,7 @@ namespace BlockWorld
                 if (timerPlate != null) timerBase = timerPlate.localScale;
                 if (ribbonRoot != null) ribbonBase = ribbonRoot.localScale;
                 if (bannerRoot != null) bannerBase = bannerRoot.localPosition;
-                if (bannerIcon != null) { iconBase = bannerIcon.transform.localPosition; iconScale = bannerIcon.transform.localScale; bannerIcon.gameObject.SetActive(false); }
+                if (bannerIcon != null) { iconBase = bannerIcon.transform.localPosition; iconScale = bannerIcon.transform.localScale; if (Time.time > titleUntil) bannerIcon.gameObject.SetActive(false); }
                 if (feedRoots != null) { feedBase = new Vector3[feedRoots.Length]; for (int i = 0; i < feedRoots.Length; i++) feedBase[i] = feedRoots[i].localPosition; }
             }
 

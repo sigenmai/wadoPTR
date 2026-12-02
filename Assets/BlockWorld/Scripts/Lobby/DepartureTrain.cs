@@ -139,6 +139,9 @@ namespace BlockWorld
             else SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.Owner, nameof(NetSelectBet), b);
         }
 
+        /// <summary>今の回のノルマ（トロッコを呼んだ回は上がった分）。</summary>
+        public int CurrentQuota() { int q = RunQuota(); return cartSeed == seed && seed != 0 ? Mathf.CeilToInt(q * RunRules.CALL_QUOTA_MUL) : q; }
+
         /// <summary>帰りのトロッコを呼ぶ（持ち主が決める：1 回の潜りに 1 回・ノルマ前だけ。2 人が同時に呼んでも先の 1 人だけ）。</summary>
         [NetworkCallable(5)]
         public void NetRequestCart(Vector3 at, int playerId, int runSeed)
@@ -374,7 +377,7 @@ namespace BlockWorld
             if (st == TrainMath.STATE_BOARDING)
             {
                 int busy = MinersInMine();
-                if (busy > 0) { board.text = stars + "\n<color=#ff8a7a>IN MINE  " + busy + "</color>\n" + Haul() + " / " + RunQuota(); return; }
+                if (busy > 0) { board.text = stars + "\n<color=#ff8a7a>IN MINE  " + busy + "</color>\n" + Haul() + " / " + CurrentQuota(); return; }
                 string seats = ""; for (int i = 0; i < TrainMath.SEATS; i++) seats += i < n ? "●" : "○";   // 乗っている人を点で
                 string bio = rank >= 6 && nextSeed != 0 ? "  <color=#d070ff>" + MineBiome.Name(MineBiome.Of(nextSeed, rank)) + "</color>" : "";
                 board.text = stars + bio + (bet > 0 ? "  <color=#ffb04a>×" + (bet == 1 ? "1.5" : bet == 2 ? "2" : "3") + "</color>" : "") + "\n" + seats;
