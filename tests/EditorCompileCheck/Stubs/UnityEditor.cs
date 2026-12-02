@@ -6,6 +6,8 @@ using Object = UnityEngine.Object;
 
 namespace UnityEditor
 {
+    [Flags] public enum ImportAssetOptions { Default = 0, ForceUpdate = 1, ForceSynchronousImport = 8, ImportRecursive = 256 }
+
     [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
     public sealed class MenuItem : Attribute
     {
@@ -26,6 +28,7 @@ namespace UnityEditor
         public static string CreateFolder(string parentFolder, string newFolderName) => "";
         public static void SaveAssets() { }
         public static void Refresh() { }
+        public static void Refresh(ImportAssetOptions options) { }
         public static void ImportAsset(string path) { }
         public static void ImportPackage(string packagePath, bool interactive) { }
         public static string[] FindAssets(string filter) => new string[0];

@@ -222,9 +222,9 @@ namespace BlockWorld.EditorTools
                 Log("1/4 TextMeshPro の準備");
                 EditorUtility.DisplayProgressBar("BlockWorld", "1/4 TextMeshPro の準備", 0.05f);
                 SessionState.SetInt(STEP, 2);
-                if (Resources.Load<TMPro.TMP_Settings>("TMP Settings") == null)
+                if (!BWFont.EnsureTmp())   // 必須ファイル（シェーダーと設定）だけ、窓を出さずに入れる
                 {
-                    TMPro.TMP_PackageResourceImporter.ImportResources(true, false, false);   // 必須ファイルだけ、窓を出さずに
+                    if (++compileRounds > 6) { Fail("TextMeshPro の必須ファイルが入りません（Window > TextMeshPro > Import TMP Essential Resources を押してください）"); return; }
                     EditorUtility.ClearProgressBar();
                     Schedule();
                     return;
@@ -279,6 +279,7 @@ namespace BlockWorld.EditorTools
         {
             Listen(true);
             Log("手で 1：UdonSharp");
+            if (!BWFont.EnsureTmp()) Log("TextMeshPro の必須ファイルを入れています（読み込みが止まってから次へ）");
             PerfTestBuilder.LastError = "";
             bool ok = PerfTestBuilder.EnsurePrograms();
             Log(ok ? "UdonSharp の準備ができました（次は 2）" : "UdonSharp：コンパイル中かエラー。右下の読み込みが止まってからもう一度 1（赤い行があれば記録に書きました）");
@@ -290,6 +291,12 @@ namespace BlockWorld.EditorTools
         {
             Listen(true);
             Log("手で 2：シーンを作る");
+            if (!BWFont.EnsureTmp())
+            {
+                Log("TextMeshPro の必須ファイルを入れました。読み込みが止まってからもう一度 2");
+                EditorUtility.DisplayDialog("BlockWorld", "TextMeshPro の必須ファイル（TMP Essentials）を入れました。\n右下の読み込みが止まってから、もう一度「2 シーンを作る」を押してください。", "OK");
+                return;
+            }
             try { GameSceneBuilder.Build(); AddToBuildSettings(); Log(File.Exists(SCENE) ? "シーンができました（次は 3）" : "シーンができませんでした"); }
             catch (System.Exception e) { Debug.LogException(e); try { File.AppendAllText(LogPath(), e.ToString() + "\n"); } catch (System.Exception) { } Fail("シーンを作る途中で止まりました：" + e.Message); return; }
             EditorUtility.DisplayDialog("BlockWorld", File.Exists(SCENE) ? "シーンができました。次は「3 光を焼く」。" : "シーンができませんでした。記録：" + LogPath(), "OK");
