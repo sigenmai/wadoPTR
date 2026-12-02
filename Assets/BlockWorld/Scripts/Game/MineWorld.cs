@@ -85,7 +85,7 @@ namespace BlockWorld
         public void BeginGenerate(int seed, int runRank, int runDay)
         {
             Init();
-            if (seed == currentSeed && phase != PH_IDLE) return;
+            if (seed == currentSeed && runRank == rank && runDay == genDay && phase != PH_IDLE) return;   // 同じ鉱山を作り始めている・できている
             currentSeed = seed; rank = runRank < 1 ? 1 : runRank; genDay = runDay;
             blastN = 0;
             if (safetyFloor != null) safetyFloor.SetActive(true);

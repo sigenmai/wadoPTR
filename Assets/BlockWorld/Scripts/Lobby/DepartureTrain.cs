@@ -52,6 +52,7 @@ namespace BlockWorld
         [UdonSynced] public int rank = 1;
         [UdonSynced] public int bet;            // 賭け（悪魔の釜）：0 なし・1 ノルマ ×1.5・2 ノルマ ×2。払いも同じ倍率
         [UdonSynced] public int seed;
+        [UdonSynced] public int nextSeed;       // 次の鉱山の種（先に決めておき、拠点にいる間に各自が作っておく）
         [UdonSynced] public int riderMask;      // 出発のときに乗っていた席（ビット）
         [UdonSynced] public int day;            // 出発のときの隊長の日付（相場の良い鉱石。全員同じ鉱山を作るため）
 
@@ -223,7 +224,7 @@ namespace BlockWorld
             Networking.SetOwner(Networking.LocalPlayer, gameObject);
             state = TrainMath.STATE_COUNTDOWN;
             departMs = Networking.GetServerTimeInMilliseconds();
-            seed = departMs ^ 0x5bd1e995;
+            seed = nextSeed != 0 ? nextSeed : departMs ^ 0x5bd1e995;   // 先に作り始めた鉱山をそのまま使う
             day = PlayerState.Today();
             int mask = 0;
             for (int i = 0; i < riders.Length; i++) if (riders[i] >= 0) mask |= 1 << i;
@@ -239,6 +240,12 @@ namespace BlockWorld
 
         void Update()
         {
+            // 持ち主：乗り場にいる間、次の種が無い（または今の回で使った）なら新しく決める
+            if (state == TrainMath.STATE_BOARDING && Networking.IsOwner(gameObject) && (nextSeed == 0 || nextSeed == seed))
+            {
+                nextSeed = (Networking.GetServerTimeInMilliseconds() ^ 0x2545F491) | 1;
+                RequestSerialization();
+            }
             float since = state == TrainMath.STATE_BOARDING ? 0f : Since();
             int st = state;
             if (riderMask != 0 && st != TrainMath.STATE_BOARDING) { runMask = riderMask; runRank = rank; runBet = bet; }   // 乗り場で次の ★ を選んでも変わらない

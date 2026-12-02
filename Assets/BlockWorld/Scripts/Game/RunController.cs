@@ -261,6 +261,9 @@ namespace BlockWorld
 
             VRCPlayerApi lp = Networking.LocalPlayer;
             if (lp == null) return;
+            // 拠点にいる間に、次の鉱山を先に作っておく（乗り場で ★ を変えたら作り直す。出発のときにできていればすぐ遊べる）
+            if (!inMine && train != null && world != null && train.state == TrainMath.STATE_BOARDING && train.nextSeed != 0)
+                world.BeginGenerate(train.nextSeed, train.rank, PlayerState.Today());
             if (headLamp != null)
             {
                 headLamp.gameObject.SetActive(inMine);
@@ -328,7 +331,7 @@ namespace BlockWorld
             if (!inMine)
             {
                 hud.SetRun(false, 1f, 0f);
-                hud.lobbyTimer = world != null && world.phase != MineWorld.PH_IDLE && !world.IsReady() ? "<color=#aaaaaa>▼</color> " + (int)(world.Progress() * 100f) + "%" : "";
+                hud.lobbyTimer = world != null && world.phase != MineWorld.PH_IDLE && !world.IsReady() && train != null && train.state != TrainMath.STATE_BOARDING ? "<color=#aaaaaa>▼</color> " + (int)(world.Progress() * 100f) + "%" : "";
                 return;
             }
             // ノルマ：隊の合計が届いた瞬間に、積んだ分を払う
