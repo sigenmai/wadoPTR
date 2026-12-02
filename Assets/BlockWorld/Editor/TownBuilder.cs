@@ -35,6 +35,21 @@ namespace BlockWorld.EditorTools
             "『坑夫の手引き』結晶は欠ける。紫の結晶はそのまま売れる",
         };
 
+        static readonly string[] FOLK = {
+            "今日も鉱山へ行くのかい？ 気をつけてな",
+            "深い所ほど高い鉱石があるらしいよ。そのぶん危ないけど",
+            "木箱の上に部品が落ちてることがあるんだって",
+            "ハンターの足音が聞こえたら、すぐ逃げるんだよ",
+            "酒場のダーツ、なかなか真ん中に当たらないんだ",
+            "帰りのトロッコはノルマを積まないと動かないからね",
+        };
+
+        static string FolkName(string k)
+        {
+            switch (k) { case "miner": return "坑夫"; case "woman": return "町の人"; case "elder": return "長老"; case "merchant": return "行商人"; case "kid": return "子ども"; }
+            return "町の人";
+        }
+
         public static void Build(Transform lobbyRoot, Transform game, LobbyBuilder.LData d, PlayerState state, Hud hud)
         {
             if (d == null || d.propInstances == null) return;
@@ -86,7 +101,36 @@ namespace BlockWorld.EditorTools
                 SetText(tt, label);
                 talks++;
             }
-            Debug.Log("[BlockWorld] 拠点の働き：座れる所 " + seats + "・話しかける所 " + talks);
+            // 町の人（tools/lobby/npc_routes.py の道）
+            int folks = 0;
+            if (d.npcs != null)
+                foreach (var n in d.npcs)
+                {
+                    var go = new GameObject("Folk_" + n.kind + "_" + folks);
+                    go.transform.SetParent(root.transform, false);
+                    go.transform.localScale = Vector3.one * n.scale;
+                    const float HIP = 10f / 16f;
+                    var body = WorkshopBuilder.Prop(go.transform, "folk_" + n.kind, "Body");
+                    body.transform.localPosition = new Vector3(0f, HIP, 0f);
+                    var lL = WorkshopBuilder.Prop(go.transform, "folk_leg", "LegL"); lL.transform.localPosition = new Vector3(-2f / 16f, HIP, 0f);
+                    var lR = WorkshopBuilder.Prop(go.transform, "folk_leg", "LegR"); lR.transform.localPosition = new Vector3(2f / 16f, HIP, 0f);
+                    if (n.mode == 1) { lL.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f); lR.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f); body.transform.localPosition = Vector3.zero; lL.transform.localPosition = new Vector3(-2f / 16f, 0f, 0f); lR.transform.localPosition = new Vector3(2f / 16f, 0f, 0f); }
+                    var npc = UdonSharpUndo.AddComponent<TownNpc>(go);
+                    npc.lobbyRoot = lobbyRoot; npc.body = body.transform; npc.legL = lL.transform; npc.legR = lR.transform;
+                    npc.mode = n.mode; npc.speed = n.speed; npc.phase = n.phase;
+                    int np = n.pts.Length / 3; npc.pts = new Vector3[np];
+                    for (int i = 0; i < np; i++) npc.pts[i] = new Vector3(n.pts[i * 3], n.pts[i * 3 + 1], n.pts[i * 3 + 2]);
+                    npc.waits = n.waits; npc.faceDir = new Vector3(n.dir[0], 0f, n.dir[1]);
+                    go.transform.position = lobbyRoot.TransformPoint(npc.pts[0]);
+                    // 話しかける（町の人のひとこと）
+                    var bc = go.AddComponent<CapsuleCollider>(); bc.isTrigger = true; bc.center = new Vector3(0f, 0.8f, 0f); bc.height = 1.7f; bc.radius = 0.35f;
+                    var tt = UdonSharpUndo.AddComponent<TalkTips>(go);
+                    tt.lines = FOLK; tt.speaker = FolkName(n.kind); tt.hud = hud; tt.state = state;
+                    UdonSharpEditorUtility.CopyProxyToUdon(npc); EditorUtility.SetDirty(npc);
+                    SetText(tt, "話しかける");
+                    folks++;
+                }
+            Debug.Log("[BlockWorld] 拠点の働き：座れる所 " + seats + "・話しかける所 " + talks + "・町の人 " + folks);
         }
 
         /// <summary>モデルの一番上の高さ（ブロック単位）。</summary>

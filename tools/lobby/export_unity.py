@@ -39,7 +39,7 @@ def main():
     mine_models = re.findall(r'case \d+: return "([a-z_0-9]+)";', body)
     assert mine_models, 'MineDeco.ModelName が読めない'
     # 道具・モジュール・背中のバックパック（WorkshopBuilder が使う）
-    extra = [m for m in pdata if m.startswith(('module_', 'marker_', 'sword_', 'toy_', 'pickaxe_', 'part_'))] + ['worn_backpack', 'gadget_rack', 'module_table', 'ore_nugget', 'hook_gun', 'jump_pad',
+    extra = [m for m in pdata if m.startswith(('module_', 'marker_', 'sword_', 'toy_', 'pickaxe_', 'part_', 'folk_'))] + ['worn_backpack', 'gadget_rack', 'module_table', 'ore_nugget', 'hook_gun', 'jump_pad',
              'zip_post', 'ladder', 'torch_stick', 'bomb', 'smoke_ball', 'whistle', 'bento', 'fuel_can', 'support_timber']
     used = sorted(set(used) | set(mine_models) | set(extra))
     models = []
@@ -61,7 +61,11 @@ def main():
     train = None if not tr else {'pos': tr['pos'], 'path': [c for p in tr['path'] for c in p], 'seats': [c for p in tr['seats'] for c in p],
                                  'lever': tr['lever'], 'crystal': tr['crystal'], 'gate': tr['gate'], 'lamps': [c for p in tr['lamps'] for c in p],
                                  'selector': tr['selector'], 'board': tr['board']}
-    out = {'propModels': models, 'propInstances': instances, 'train': train,
+    # 町の人（歩く道・座る・立ち話。tools/lobby/npc_routes.py）
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import npc_routes
+    npcs, _, _ = npc_routes.compute(lob, pdata)
+    out = {'npcs': npcs, 'propModels': models, 'propInstances': instances, 'train': train,
            'sizeX': lob['size'][0], 'sizeY': lob['size'][1], 'sizeZ': lob['size'][2], 'atlasCols': cols,
            'blocks': blocks, 'boxes': boxes, 'rle': lob['rle'],
            'lights': [{'pos': l[0:3], 'color': l[3:6], 'range': l[6], 'intensity': l[7]} for l in lob['lights']],

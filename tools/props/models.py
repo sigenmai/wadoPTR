@@ -206,7 +206,7 @@ def face_paint(kind):
         img[6, 4:6, :3] = hx('#c98e62')                                     # 鼻の陰
         img[8, 3:7, :3] = hx('#8a3a32'); img[8, 4:6, :3] = hx('#b85a4a')    # 口
         img[6, 1, :3] = hx('#f0907a'); img[6, 8, :3] = hx('#f0907a')        # ほお
-        if kind in ('smith', 'guide'):                                       # ひげ（3 段の色）
+        if kind in ('smith', 'guide', 'elder'):                              # ひげ（3 段の色）
             bc = [hx(c) for c in (('#a84a14', '#d06a24', '#f0923c') if kind == 'smith' else ('#8a8a8a', '#b8b8b8', '#e0e0e0'))]
             for y in range(6, h):
                 for x in range(w):
@@ -222,7 +222,8 @@ def face_paint(kind):
     return f
 
 
-HAIR = {'smith': '#3a2414', 'trader': '#5c3b22', 'engineer': '#2a2a2a', 'nurse': '#7a4a26', 'clerk': '#4a2a18', 'guide': '#9a9a9a', 'bartender': '#1e1a18'}
+HAIR = {'smith': '#3a2414', 'trader': '#5c3b22', 'engineer': '#2a2a2a', 'nurse': '#7a4a26', 'clerk': '#4a2a18', 'guide': '#9a9a9a', 'bartender': '#1e1a18',
+        'miner': '#2a1e14', 'woman': '#8a4a1e', 'elder': '#d8d8d8', 'merchant': '#3a2a1a', 'kid': '#c8862a'}
 
 
 def npc(kind, x=0, z=0, y=0, pose='stand'):
@@ -280,6 +281,48 @@ def npc(kind, x=0, z=0, y=0, pose='stand'):
     if kind == 'clerk':       # 帳簿
         parts += [P('clerk_book', (x + 5, y + 6, z - 4), (x + 7, y + 13, z + 1), {'*': cloth('#7a3ab8'), 'up': paper(False)})]
     return parts
+
+
+def folk(kind):
+    """町の人（歩く）：腰から上（腰 = 原点）。脚は folk_leg を左右に付けて振る（TownNpc）。
+    miner 坑夫（兜とランプ・背中のツルハシ）／woman 町の女の人（スカート・かご）／elder 長老（白いひげ・杖）／
+    merchant 行商人（大きな背負い袋・帽子）／kid 子ども（帽子。小さく置く）"""
+    shirt = {'miner': '#6a5a48', 'woman': '#a8486a', 'elder': '#5a6a4a', 'merchant': '#7a3a2a', 'kid': '#3a8ac8'}[kind]
+    hair = HAIR[kind]; H = solid(hair); skin = solid('#e3a978'); y = -10
+    torso = {'*': cloth(shirt), 'north': compose(cloth(shirt), belt_paint())}
+    parts = [
+        P('body', (-5, y + 10, -3), (5, y + 22, 3), torso),
+        P('collar', (-3, y + 21, -3), (3, y + 22, -2), cloth(shirt)),
+        P('armL', (-8, y + 12, -2), (-5, y + 22, 2), {'*': cloth(shirt), 'down': skin}),
+        P('armR', (5, y + 12, -2), (8, y + 22, 2), {'*': cloth(shirt), 'down': skin}),
+        P('handL', (-8, y + 9, -2), (-5, y + 12, 2), skin), P('handR', (5, y + 9, -2), (8, y + 12, 2), skin),
+        P('head', (-5, y + 22, -5), (5, y + 32, 5), {'*': skin, 'north': face_paint(kind)}),
+        P('earL', (-6, y + 25, -1), (-5, y + 27, 1), skin), P('earR', (5, y + 25, -1), (6, y + 27, 1), skin),
+        P('hairtop', (-6, y + 30, -6), (6, y + 33, 6), H), P('bangs', (-5, y + 29, -6), (3, y + 30, -5), H),
+        P('sideL', (-6, y + 26, -5), (-5, y + 30, 5), H), P('sideR', (5, y + 26, -5), (6, y + 30, 5), H),
+        P('back', (-5, y + 23, 5), (5, y + 31, 6), {'*': H, 'south': hair_strands(hair)}),
+    ]
+    if kind == 'miner':
+        parts += [P('helmet', (-6, y + 32, -6), (6, y + 36, 6), metal('#c8a040')), P('helmrim', (-7, y + 32, -7), (7, y + 33, 7), metal('#a88830')),
+                  P('helmlamp', (-2, y + 33, -8), (2, y + 36, -7), glow('#fff2b0', '#ffffff'), outline=False),
+                  P('pick_h', (-1, y + 8, 6), (1, y + 30, 8), solid('#6b4426'), rot=('z', 22.5, (0, y + 19, 7))), P('pick_hd', (-6, y + 26, 6), (4, y + 29, 8), IRON, rot=('z', 22.5, (0, y + 19, 7)))]
+    if kind == 'woman':
+        parts += [P('skirt', (-5.5, y + 4, -3.5), (5.5, y + 12, 3.5), cloth('#6a2a48')), P('scarf', (-6, y + 31, -6), (6, y + 34, 6), cloth('#e0b040')),
+                  P('basket', (6, y + 4, -3), (11, y + 9, 2), wood('#c8a46a')), P('bread', (7, y + 8, -2), (10, y + 10, 1), solid('#d89a4a'))]
+    if kind == 'elder':
+        parts += [P('cane', (6, y - 0.5, -3), (7, y + 10, -2), solid('#6b4426')), P('canetop', (5, y + 10, -3.5), (8, y + 11, -1.5), solid('#8a5a34')),
+                  P('robe', (-5.5, y + 4, -3.5), (5.5, y + 11, 3.5), cloth('#4a5a3a'))]
+    if kind == 'merchant':
+        parts += [P('pack', (-6, y + 8, 3), (6, y + 26, 9), cloth('#8a6a3a')), P('pack_roll', (-7, y + 26, 3), (7, y + 29, 8), cloth('#5a7a3a')),
+                  P('hat', (-6, y + 32, -6), (6, y + 34, 6), cloth('#4a3a2a')), P('hatbrim', (-8, y + 32, -8), (8, y + 33, 8), cloth('#3a2a1a'))]
+    if kind == 'kid':
+        parts += [P('cap', (-6, y + 32, -6), (6, y + 34, 6), cloth('#c8343a')), P('capbrim', (-5, y + 32, -9), (5, y + 33, -6), cloth('#c8343a'))]
+    return parts
+
+
+def folk_leg():
+    """町の人の脚（腰 = 原点、下へ 10px）。左右とも同じ物を使う。"""
+    return [P('leg', (-2, -10, -2), (2, 0, 2), cloth('#3a3a48')), P('boot', (-2, -10, -3), (2, -7, 2), LEATHER_D)]
 
 
 def hair_strands(col):
@@ -2083,6 +2126,8 @@ MODELS.update({
     'hook_gun': hook_gun, 'jump_pad': jump_pad, 'zip_post': zip_post, 'ladder': ladder, 'torch_stick': torch_stick, 'bomb': bomb,
     'smoke_ball': smoke_ball, 'whistle': whistle, 'bento': bento, 'fuel_can': fuel_can, 'support_timber': support_timber,
     'ore_nugget': ore_nugget, 'gadget_rack': gadget_rack,
+    'folk_miner': lambda: folk('miner'), 'folk_woman': lambda: folk('woman'), 'folk_elder': lambda: folk('elder'),
+    'folk_merchant': lambda: folk('merchant'), 'folk_kid': lambda: folk('kid'), 'folk_leg': folk_leg,
     'part_wood': part_wood, 'part_powder': part_powder, 'part_spring': part_spring, 'part_rope': part_rope, 'part_relic': part_relic,
 })
 

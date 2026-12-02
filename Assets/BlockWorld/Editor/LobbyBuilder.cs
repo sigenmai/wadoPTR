@@ -39,12 +39,13 @@ namespace BlockWorld.EditorTools
         [Serializable] public class LSpot { public float[] pos; public float[] target; public float[] color; public float intensity, angle, range; }
         [Serializable] public class LPropModel { public string name, texture, emission; public float[] v, n, uv; public int[] t; }
         [Serializable] public class LPropInstance { public string model; public float[] pos; public int rot; }
+        [Serializable] public class LNpc { public string kind; public int mode; public float scale, speed, phase; public float[] pts, waits, dir; }
         [Serializable] public class LTrain { public float[] pos, path, seats, lever, crystal, gate, lamps, selector, board; }
         [Serializable]
         public class LData
         {
             public LTrain train;
-            public LPropModel[] propModels; public LPropInstance[] propInstances;
+            public LPropModel[] propModels; public LPropInstance[] propInstances; public LNpc[] npcs;
             public int sizeX, sizeY, sizeZ, atlasCols;
             public LBlock[] blocks; public LBox[] boxes; public int[] rle; public LLight[] lights; public LSpot[] spots; public float[] spawn;
             public float skyX, skyZ;
