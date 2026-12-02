@@ -21,6 +21,8 @@ namespace BlockWorld
         public PlayerState state;
         public Hud hud;
         public Transform lobbySpawn;
+        public Transform returnCart;        // 帰りのトロッコ（ノルマ達成後に距離を出す）
+        public AudioSource escapeSting;     // 達成の瞬間に鳴る音（鉱山が目を覚ます）
         public Transform headLamp;          // 鉱山で頭につけるランプ
         public EnemyManager enemies;
         public GadgetController gadgets;
@@ -122,6 +124,7 @@ namespace BlockWorld
         // ノルマ（その回。着いたときに決まる）
         int quota, pendingPay;
         bool quotaDone;
+        float caveBase = -1f;
 
         public bool QuotaDone() { return quotaDone || (train != null && train.Haul() >= quota); }
 
@@ -147,6 +150,11 @@ namespace BlockWorld
             if (quotaDone) return;
             quotaDone = true;
             hud.Celebrate("ノルマ達成！");
+            // ぎゅっとして……：鉱山が目を覚ます。ハンターが気づき、坑道がうなり始める。帰りのトロッコまで走る
+            VRCPlayerApi me = Networking.LocalPlayer;
+            if (me != null && enemies != null) enemies.Noise(me.GetPosition(), EnemyMath.NOISE_BLAST);
+            if (escapeSting != null) escapeSting.Play();
+            if (caveLoop != null) { caveLoop.pitch = 0.75f; caveLoop.volume = Mathf.Min(1f, caveLoop.volume * 1.8f); }
             hud.Message("ノルマ達成！ 帰りのトロッコで帰れる" + (pendingPay > 0 ? "\n積んだ分 +" + pendingPay + " G" : ""), 4f);
             if (pendingPay > 0) { state.Pay(pendingPay); hud.PopCoin("+" + pendingPay + " G"); hud.SfxCoin(); pendingPay = 0; }
         }
@@ -175,7 +183,9 @@ namespace BlockWorld
             Teleport(lobbySpawn);
             state.BlockLastRow(false); state.oneModule = false;
             LeftMine();
+            if (caveLoop != null) { caveLoop.pitch = 1f; caveLoop.volume = caveBase; }
             string art = state.EndRun(true, world.Rank(), evMask);
+            hud.Celebrate("生還！");   // ……パッと解消
             hud.Message("生還！ 鉱石 " + n + " 個。買い取り所で売るか、倉庫に預けよう" + art, 5f);
         }
 
@@ -207,6 +217,7 @@ namespace BlockWorld
             inMine = false;
             state.BlockLastRow(false); state.oneModule = false;
             state.LoseBackpack();
+            if (caveLoop != null && caveBase >= 0f) { caveLoop.pitch = 1f; caveLoop.volume = caveBase; }
             state.EndRun(false, world.Rank(), evMask);
             LeftMine();
             Teleport(lobbySpawn);
@@ -321,7 +332,13 @@ namespace BlockWorld
             // ノルマ：隊の合計が届いた瞬間に、積んだ分を払う
             int got = train != null ? train.Haul() : 0;
             if (!quotaDone && got >= quota) PayQuota();
-            hud.quotaLine = quotaDone ? "<color=#7dff8a>ノルマ達成</color>" : "ノルマ " + got + " / " + quota;
+            if (caveBase < 0f && caveLoop != null) caveBase = caveLoop.volume;
+            if (quotaDone && returnCart != null)
+            {
+                int dist = Mathf.RoundToInt(Vector3.Distance(lp.GetPosition(), returnCart.position));
+                hud.quotaLine = "<color=#7dff8a>ノルマ達成！</color> <color=#ffd24a>帰りのトロッコまで " + dist + "m</color>";
+            }
+            else hud.quotaLine = quotaDone ? "<color=#7dff8a>ノルマ達成</color>" : "ノルマ " + got + " / " + quota;
             float remaining = total - (Networking.GetServerTimeInMilliseconds() - arriveMs) / 1000f;
             int ph = RunRules.PhaseAt(remaining);
             hud.SetRun(true, hp / SurvivalMath.MAX_HP, remaining);

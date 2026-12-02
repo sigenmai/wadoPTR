@@ -237,6 +237,8 @@ namespace BlockWorld.EditorTools
             var rc = UdonSharpUndo.AddComponent<ShopCounter>(back);
             rc.mode = ShopCounter.RETURN; rc.state = state; rc.run = run; rc.hud = hud;
             Interact(rc, "帰りのトロッコ（鉱石を積む・ノルマ達成なら帰る）");
+            run.returnCart = back.transform;
+            run.escapeSting = Audio(hudRoot.transform, "nushi_roar", false, 0f, 0.7f);
             if (shopUI)
             {
                 // 帰りのトロッコの上に看板（鉱山の入口のほうへ向ける）
