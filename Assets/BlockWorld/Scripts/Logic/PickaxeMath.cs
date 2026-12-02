@@ -105,7 +105,7 @@ namespace BlockWorld
         {
             switch (tier)
             {
-                case 1: return 80; case 2: return 300; case 3: return 1500; case 4: return 4000; case 5: return 6000;
+                case 1: return 80; case 2: return 300; case 3: return 1500; case 4: return 2500; case 5: return 4500;
                 case 6: return 9000; case 7: return 14000; case 8: return 22000; case 9: return 35000; case 10: return 55000; case 11: return 90000;
             }
             return 0;

@@ -68,7 +68,8 @@ namespace BlockWorld
             if (kind == ITEM_MARKER) return 5;
             if (kind == ITEM_TORCH) return 4;
             if (IsPart(kind)) return 3;
-            if (kind == ITEM_ORE && compress && (ore == MineGen.COAL || ore == MineGen.COPPER || ore == MineGen.IRON)) return 2;
+            if (kind == ITEM_ORE && (ore == MineGen.COAL || ore == MineGen.COPPER)) return compress ? 4 : 2;   // 安い鉱石は重なる（序盤が軽く）
+            if (kind == ITEM_ORE && compress && ore == MineGen.IRON) return 2;
             return 1;
         }
 
@@ -90,7 +91,7 @@ namespace BlockWorld
         public static int GridH(int level, bool pouch)
         {
             int h;
-            switch (level) { case 1: h = 3; break; case 2: h = 4; break; case 3: h = 4; break; case 4: h = 5; break; case 5: h = 6; break; case 6: h = 7; break; default: h = 3; break; }
+            switch (level) { case 1: h = 4; break; case 2: h = 4; break; case 3: h = 4; break; case 4: h = 5; break; case 5: h = 6; break; case 6: h = 7; break; default: h = 3; break; }
             return pouch ? h + 1 : h;   // 外付けポーチ：1 列増える
         }
 

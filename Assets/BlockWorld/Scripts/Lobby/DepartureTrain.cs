@@ -130,7 +130,7 @@ namespace BlockWorld
         /// <summary>賭けの台を触ったとき（乗り込み中ならだれでも）。</summary>
         public void SelectBet(int b)
         {
-            if (state != TrainMath.STATE_BOARDING || b < 0 || b > 2) return;
+            if (state != TrainMath.STATE_BOARDING || b < 0 || b > 3) return;
             if (Networking.IsOwner(gameObject)) NetSelectBet(b);
             else SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.Owner, nameof(NetSelectBet), b);
         }
@@ -138,13 +138,13 @@ namespace BlockWorld
         [NetworkCallable(10)]
         public void NetSelectBet(int b)
         {
-            if (!Networking.IsOwner(gameObject) || state != TrainMath.STATE_BOARDING || b < 0 || b > 2) return;
-            bet = b;
+            if (!Networking.IsOwner(gameObject) || state != TrainMath.STATE_BOARDING || b < 0 || b > 3) return;
+            bet = b == 3 && rank < 4 ? 2 : b;   // ×3 は ★4 から
             RequestSerialization();
         }
 
         /// <summary>今の回の賭けの倍率（ノルマと払い）。</summary>
-        public float BetMul() { return 1f + 0.5f * runBet; }
+        public float BetMul() { return runBet == 3 ? 3f : 1f + 0.5f * runBet; }
         public static string BetText(int b) { return b == 0 ? "" : b == 1 ? "賭け ×1.5" : "賭け ×2"; }
 
         [NetworkCallable(10)]
@@ -345,7 +345,7 @@ namespace BlockWorld
                 int busy = MinersInMine();
                 if (busy > 0) { board.text = stars + "\n<color=#ff8a7a>IN MINE  " + busy + "</color>\n" + Haul() + " / " + RunQuota(); return; }
                 string seats = ""; for (int i = 0; i < TrainMath.SEATS; i++) seats += i < n ? "●" : "○";   // 乗っている人を点で
-                board.text = stars + (bet > 0 ? "  <color=#ffb04a>×" + (bet == 1 ? "1.5" : "2") + "</color>" : "") + "\n" + seats;
+                board.text = stars + (bet > 0 ? "  <color=#ffb04a>×" + (bet == 1 ? "1.5" : bet == 2 ? "2" : "3") + "</color>" : "") + "\n" + seats;
                 return;
             }
             // 出発したら、その回のイベントと縛り（種とランクで全員同じ）

@@ -78,7 +78,7 @@ namespace BlockWorld.Tests
         [Test]
         public void SizesMatchSpec()
         {
-            int[] w = { 4, 5, 6, 6, 7, 8 }, h = { 3, 4, 4, 5, 6, 7 };
+            int[] w = { 4, 5, 6, 6, 7, 8 }, h = { 4, 4, 4, 5, 6, 7 };
             for (int lv = 1; lv <= 6; lv++)
             {
                 Assert.AreEqual(w[lv - 1], BackpackMath.GridW(lv));
@@ -127,7 +127,8 @@ namespace BlockWorld.Tests
         public void StacksAndSpeed()
         {
             Assert.AreEqual(5, BackpackMath.StackMax(BackpackMath.ITEM_MARKER, 0, false));
-            Assert.AreEqual(2, BackpackMath.StackMax(BackpackMath.ITEM_ORE, MineGen.COAL, true));
+            Assert.AreEqual(4, BackpackMath.StackMax(BackpackMath.ITEM_ORE, MineGen.COAL, true));
+            Assert.AreEqual(2, BackpackMath.StackMax(BackpackMath.ITEM_ORE, MineGen.COAL, false));
             Assert.AreEqual(1, BackpackMath.StackMax(BackpackMath.ITEM_ORE, MineGen.GOLD, true));
             Assert.AreEqual(BackpackMath.ITEM_BIG_CRYSTAL, BackpackMath.OreItemKind(MineGen.RAINBOW));
             Assert.AreEqual(1f, BackpackMath.SpeedFactor(0, 12, false), 1e-6);
@@ -214,7 +215,7 @@ namespace BlockWorld.Tests
         public void RanksUnlockByBaseLevel()
         {
             Assert.AreEqual(1, RunRules.MaxRank(0)); Assert.AreEqual(2, RunRules.MaxRank(5)); Assert.AreEqual(3, RunRules.MaxRank(19));
-            Assert.AreEqual(4, RunRules.MaxRank(30)); Assert.AreEqual(5, RunRules.MaxRank(36));
+            Assert.AreEqual(4, RunRules.MaxRank(20)); Assert.AreEqual(5, RunRules.MaxRank(28)); Assert.AreEqual(6, RunRules.MaxRank(34));
             Assert.AreEqual(0, RunRules.BaseLevel(new[] { 1, 1, 1, 1, 1, 1 }));
             Assert.AreEqual(5, RunRules.BaseLevel(new[] { 3, 2, 1, 1, 2, 2 }));
             Assert.AreEqual(300, RunRules.Payout(100, 5));

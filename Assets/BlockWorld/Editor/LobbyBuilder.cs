@@ -420,7 +420,7 @@ namespace BlockWorld.EditorTools
             var lub = UdonSharpEditorUtility.GetBackingUdonBehaviour(tl); if (lub != null) lub.interactText = "出発";
             dep.rankCrystal = null;
             // ランクの台の結晶（台は rot 2 で置いているので、ローカルの x は反対向き）
-            for (int r = 1; r <= 5; r++)
+            for (int r = 1; r <= RunRules.RANKS; r++)
             {
                 var g = new GameObject("Rank_" + r);
                 g.transform.SetParent(holder.transform, false);
@@ -430,13 +430,19 @@ namespace BlockWorld.EditorTools
                 var rl = UdonSharpUndo.AddComponent<TrainLever>(g); rl.train = dep; rl.rankValue = r;
                 UdonSharpEditorUtility.CopyProxyToUdon(rl);
                 var rub = UdonSharpEditorUtility.GetBackingUdonBehaviour(rl); if (rub != null) rub.interactText = "出動ランク ★" + r;
+                if (r == 6)   // ★6 は台の外に、紫の大きな結晶（鉱山全体が変わる）
+                {
+                    g.transform.localPosition += new Vector3(-0.25f, -0.3f, 0f);
+                    var cr = MeshObj("crystal_purple_big", "Rank6Crystal", g.transform, Vector3.zero, Quaternion.identity);
+                    cr.transform.localScale = Vector3.one * 0.5f; cr.transform.localPosition = new Vector3(0f, -0.2f, 0f);
+                }
             }
             // 賭けの台（ランクの台の手前に 3 つの金貨の山：賭けない・×1.5・×2）
-            string[] betLabel = { "×1", "×1.5", "×2" };
-            for (int b = 0; b < 3; b++)
+            string[] betLabel = { "×1", "×1.5", "×2", "×3" };
+            for (int b = 0; b < 4; b++)
             {
-                var g = MeshObj(b == 0 ? "marker_blue" : b == 1 ? "marker_yellow" : "marker_red", "Bet_" + b, holder.transform,
-                                new Vector3(t.selector[0] - (-0.6f + b * 0.6f), t.selector[1] + 0.9f, t.selector[2] - 0.9f), Quaternion.identity);
+                var g = MeshObj(b == 0 ? "marker_blue" : b == 1 ? "marker_yellow" : b == 2 ? "marker_red" : "marker_green", "Bet_" + b, holder.transform,
+                                new Vector3(t.selector[0] - (-0.9f + b * 0.6f), t.selector[1] + 0.9f, t.selector[2] - 0.9f), Quaternion.identity);
                 g.transform.localScale = Vector3.one * 0.8f;
                 g.AddComponent<BoxCollider>().size = new Vector3(0.5f, 0.8f, 0.5f);
                 var bl = UdonSharpUndo.AddComponent<TrainLever>(g); bl.train = dep; bl.betValue = b;

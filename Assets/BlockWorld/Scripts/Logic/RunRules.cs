@@ -16,8 +16,8 @@ namespace BlockWorld
         /// <summary>★ ごとの 1 人分（鉱石の基本の値段の合計）。U# は static の配列が使えないので switch。</summary>
         public static int QuotaPer(int rank)
         {
-            switch (rank) { case 1: return 60; case 2: return 110; case 3: return 180; case 4: return 280; }
-            return 420;
+            switch (rank) { case 1: return 60; case 2: return 110; case 3: return 180; case 4: return 280; case 5: return 420; }
+            return 600;
         }
 
         /// <summary>その回のノルマ（種・ランク・潜った人数。人数が多いほど 1 人分は少し軽い）。10 の倍数に切り上げ。</summary>
@@ -63,16 +63,16 @@ namespace BlockWorld
         }
 
         // ---- 出動ランク（★1〜★5）----
-        public const int RANKS = 5;
+        public const int RANKS = 6;   // ★6：鉱山全体が変わる（侵食・火山・迷宮）
         public static int RequiredBaseLevel(int rank)
         {
-            switch (rank) { case 1: return 0; case 2: return 5; case 3: return 12; case 4: return 22; case 5: return 36; }
+            switch (rank) { case 1: return 0; case 2: return 5; case 3: return 12; case 4: return 20; case 5: return 28; case 6: return 34; }
             return 999;
         }
 
         public static float RewardMul(int rank)
         {
-            switch (rank) { case 1: return 1.0f; case 2: return 1.3f; case 3: return 1.7f; case 4: return 2.3f; case 5: return 3.0f; }
+            switch (rank) { case 1: return 1.0f; case 2: return 1.3f; case 3: return 1.7f; case 4: return 2.3f; case 5: return 3.0f; case 6: return 4.0f; }
             return 1f;
         }
 

@@ -130,12 +130,12 @@ namespace BlockWorld
         /// </summary>
         public static int RankReqA(int rank)
         {
-            switch (rank) { case 3: return LAKE_PEARL; case 4: return LAVA_HEART; case 5: return ABYSS_EYE; }
+            switch (rank) { case 3: return LAKE_PEARL; case 4: return LAVA_HEART; case 5: return ABYSS_EYE; case 6: return ABYSS_EYE; }
             return NONE;
         }
-        public static int RankReqACount(int rank) { return RankReqA(rank) == NONE ? 0 : 3; }
-        public static int RankReqB(int rank) { return rank == 4 ? GEAR_CROWN : rank == 5 ? EMPIRE_SEAL : NONE; }
-        public static int RankReqBCount(int rank) { return RankReqB(rank) == NONE ? 0 : rank == 5 ? 2 : 1; }
+        public static int RankReqACount(int rank) { return RankReqA(rank) == NONE ? 0 : rank == 6 ? 5 : 3; }
+        public static int RankReqB(int rank) { return rank == 4 ? GEAR_CROWN : rank >= 5 ? EMPIRE_SEAL : NONE; }
+        public static int RankReqBCount(int rank) { return RankReqB(rank) == NONE ? 0 : rank == 6 ? 4 : rank == 5 ? 2 : 1; }
 
         /// <summary>持っている数 have[a] で、A と B の要るものがそろっているか。</summary>
         public static bool Has(int[] have, int a, int aCount, int b, int bCount)
