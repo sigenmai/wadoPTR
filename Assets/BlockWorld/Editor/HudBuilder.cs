@@ -97,7 +97,7 @@ namespace BlockWorld.EditorTools
             hud.timerText = texts["TimerText"]; hud.messageText = texts["MessageText"]; hud.labelText = texts["LabelText"]; hud.titleText = texts["TitleText"];
             hud.titleText.color = new Color(1f, 0.85f, 0.3f);
             hud.bagText = texts["BagText"]; hud.moneyText = texts["MoneyText"]; hud.keyHint = texts["KeyHint"];
-            hud.keyHint.text = "";
+            hud.keyHint.text = "Q 選ぶ / F 使う";
             hud.countTexts = new[] { texts["Count0"], texts["Count1"], texts["Count2"] };
             nodes["Ribbon"].gameObject.SetActive(false); nodes["Banner"].gameObject.SetActive(false);
             // アイコン

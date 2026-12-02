@@ -285,7 +285,10 @@ namespace BlockWorld
                     held.rotation = board.rotation * Quaternion.Euler(0f, 0f, heldRot ? 90f : 0f);
                 }
             }
-            if (helpText != null) helpText.text = "";   // 操作の説明は出さない（カーソルの色と動きで分かる）
+            if (helpText != null)   // 操作だけ
+                helpText.text = heldId >= 0
+                    ? (vr ? "引き金 置く　右グリップ 回す" : "クリック 置く　R 回す")
+                    : (vr ? "引き金 つかむ　肩の後ろでグリップ 閉じる" : "クリック つかむ　Tab 閉じる");
         }
 
         /// <summary>マスと物を並べ直す。</summary>

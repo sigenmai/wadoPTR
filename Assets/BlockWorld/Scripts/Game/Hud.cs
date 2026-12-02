@@ -214,7 +214,7 @@ namespace BlockWorld
             if (!based)
             {
                 based = true;
-                if (keyHint != null) keyHint.text = "";   // 操作の説明は出さない
+                if (keyHint != null) keyHint.text = lp.IsUserInVR() ? "左グリップ 選ぶ / 左トリガー 使う" : "Q 選ぶ / F 使う";   // 操作だけ（何ができるかは書かない）
                 if (orbRoot != null) orbBase = orbRoot.localPosition;
                 if (timerPlate != null) timerBase = timerPlate.localScale;
                 if (ribbonRoot != null) ribbonBase = ribbonRoot.localScale;

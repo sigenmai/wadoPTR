@@ -58,7 +58,7 @@ namespace BlockWorld
         bool swordOut;
         public const int TOOL_NONE = 0, TOOL_PICK = 1, TOOL_SWORD = 2;
         int drawn = TOOL_NONE;
-        bool hintShown;
+        bool hintShown;   // 初めて鉱山に入った時、道具を出す操作だけ見せる
         public float hipReach = 0.28f;          // VR：腰のこの距離の中で引き金を引くと出す・しまう
         int shownPick = -1, shownSword = -1;
 
@@ -156,6 +156,7 @@ namespace BlockWorld
                 if (Input.GetKeyDown(KeyCode.Alpha2)) Draw(TOOL_SWORD);
             }
             if (drawn == TOOL_SWORD && state.weaponTier <= 0) drawn = TOOL_NONE;
+            if (!hintShown) { hintShown = true; hud.Message(vr ? "腰の右で引き金 ツルハシ / 腰の左で引き金 剣" : "1 ツルハシ / 2 剣", 4f); }
             bool wantSword = drawn == TOOL_SWORD;
             if (wantSword != swordOut) { swordOut = wantSword; tipValid = false; }
             ShowTool(drawn != TOOL_NONE, swordOut);
