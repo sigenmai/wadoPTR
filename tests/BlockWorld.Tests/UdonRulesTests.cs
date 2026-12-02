@@ -35,5 +35,14 @@ namespace BlockWorld.Tests
             }
             Assert.IsEmpty(bad, bad);
         }
+
+        [Test]
+        public void NoPlainStaticClassesInUdonScripts()
+        {
+            // UdonSharp からは UdonSharpBehaviour の静的メソッドしか呼べない（ただの static class は実機でエラー）
+            string dir = System.IO.Path.Combine(TestContext.CurrentContext.TestDirectory, "../../../../../Assets/BlockWorld/Scripts");
+            foreach (var f in System.IO.Directory.GetFiles(dir, "*.cs", System.IO.SearchOption.AllDirectories))
+                StringAssert.DoesNotContain("static class", System.IO.File.ReadAllText(f), System.IO.Path.GetFileName(f));
+        }
     }
 }

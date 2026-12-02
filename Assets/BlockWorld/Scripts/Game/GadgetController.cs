@@ -371,7 +371,7 @@ namespace BlockWorld
                     {
                         int x = q3[0] + dx, y = q3[1] + dy, z = q3[2] + dz;
                         int b = world.BlockAt(x, y, z);
-                        if (b == MineGen.AIR || PickaxeMath.BlockHardness(b) <= 0 || PickaxeMath.BlockHardness(b) >= 5) continue;
+                        if (b == MineGen.AIR || PickaxeMath.BlockHardness(b) <= 0 || PickaxeMath.BlockHardness(b) >= 5 || world.Unbreakable(b)) continue;
                         if (mine && PlayerState.IsOre(b)) DropOre(b, world.BlockCenter(x, y, z));   // かたまりになって飛び散る
                         world.DigLocal(x, y, z);
                     }

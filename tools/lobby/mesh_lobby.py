@@ -39,6 +39,7 @@ def main():
     lob = json.load(open(sys.argv[1])); atl = json.load(open(sys.argv[2])); out = sys.argv[3]
     os.makedirs(out, exist_ok=True)
     X, Y, Z = lob['size']; names = lob['names']; blocks = lob['blocks']; cols = atl['cols']
+    tint = lob.get('tint', {})
     flat = np.zeros(X * Y * Z, np.uint8); pos = 0
     rle = lob['rle']
     for k in range(0, len(rle), 2):
@@ -86,7 +87,8 @@ def main():
                 ao = 0 if (s1 and s2) else 3 - (int(s1) + int(s2) + int(cr))
                 aos.append(ao)
             sh = SHADE[d]
-            colsv = [[sh * (0.42, 0.62, 0.8, 1.0)[o]] * 3 for o in aos]
+            tn = tint.get(names[a[x, y, z]], (1, 1, 1))
+            colsv = [[sh * (0.42, 0.62, 0.8, 1.0)[o] * tn[k] for k in range(3)] for o in aos]
             uvs = [[u0, v0], [u0, v1], [u1, v1], [u1, v0]]
             opq.quad(pts, [dx, dy, dz], uvs, colsv, flip=(aos[0] + aos[2] < aos[1] + aos[3]))
 

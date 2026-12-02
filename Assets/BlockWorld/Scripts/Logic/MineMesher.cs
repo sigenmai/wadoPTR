@@ -117,6 +117,14 @@ namespace BlockWorld
             float[] u0, float[] v0, float[] u1, float[] v1,
             Vector3[] verts, Vector2[] uvs, Color[] cols, int[] tris)
         {
+            return BuildChunk(b, cx, cy, cz, u0, v0, u1, v1, verts, uvs, cols, tris, null);
+        }
+
+        /// <summary>tint：ブロックごとの色（★6 の鉱山の姿。null なら白）。</summary>
+        public static int BuildChunk(byte[] b, int cx, int cy, int cz,
+            float[] u0, float[] v0, float[] u1, float[] v1,
+            Vector3[] verts, Vector2[] uvs, Color[] cols, int[] tris, Color[] tint)
+        {
             int ox = cx * MineGen.CS, oy = cy * MineGen.CS, oz = cz * MineGen.CS;
             int q = 0;
             int ax0 = ox - 1, ax1 = ox + MineGen.CS;    // 1 マス外まで
@@ -144,7 +152,7 @@ namespace BlockWorld
                             if (q >= MAX_QUADS) return -1;
                             // 隣のブロックの、こちら（空気）を向いた面 = 方向 d の逆
                             int f = d ^ 1;
-                            q = EmitQuad(q, f, nx - ox, ny - oy, nz - oz, nb, u0, v0, u1, v1, verts, uvs, cols, tris);
+                            q = EmitQuad(q, f, nx - ox, ny - oy, nz - oz, nb, u0, v0, u1, v1, verts, uvs, cols, tris, tint);
                         }
                     }
                 }
@@ -154,7 +162,7 @@ namespace BlockWorld
 
         static int EmitQuad(int q, int f, int lx, int ly, int lz, byte block,
             float[] u0, float[] v0, float[] u1, float[] v1,
-            Vector3[] verts, Vector2[] uvs, Color[] cols, int[] tris)
+            Vector3[] verts, Vector2[] uvs, Color[] cols, int[] tris, Color[] tint)
         {
             int vi = q * 4;
             int bits = CornerBits(f);
@@ -170,6 +178,7 @@ namespace BlockWorld
             uvs[vi + 3] = new Vector2(a1, b0);
             float s = Shade(f);
             Color col = new Color(s, s, s, 1f);
+            if (tint != null && block < tint.Length) { Color k = tint[block]; col = new Color(s * k.r, s * k.g, s * k.b, 1f); }
             cols[vi] = col; cols[vi + 1] = col; cols[vi + 2] = col; cols[vi + 3] = col;
             int ti = q * 6;
             tris[ti] = vi; tris[ti + 1] = vi + 1; tris[ti + 2] = vi + 2;

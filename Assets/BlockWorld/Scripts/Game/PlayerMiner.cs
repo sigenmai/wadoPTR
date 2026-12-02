@@ -195,7 +195,7 @@ namespace BlockWorld
                     float s = 1.02f + 0.06f * progress;
                     highlight.localScale = new Vector3(s, s, s);
                 }
-                if (PickaxeMath.MineSeconds(state.tier, block, 1f, true) < 0f)
+                if (world.Unbreakable(block) || PickaxeMath.MineSeconds(state.tier, block, 1f, true) < 0f)
                     hud.progressLine = "<color=#ff6a5a>✕</color>";
                 else hud.progressLine = PlayerState.IsOre(block) ? PlayerState.OreName(block) : "";
                 hud.digProgress = progress > 0f ? progress : -1f;
@@ -291,7 +291,7 @@ namespace BlockWorld
         void Strike(int x, int y, int z, float power)
         {
             int block = world.BlockAt(x, y, z);
-            float secs = PickaxeMath.MineSeconds(state.tier, block, 1f, true);
+            float secs = world.Unbreakable(block) ? -1f : PickaxeMath.MineSeconds(state.tier, block, 1f, true);   // 迷宮の壁は壊せない
             if (secs < 0f)
             {
                 hud.Deny();
@@ -327,7 +327,7 @@ namespace BlockWorld
                 int dx = 0, dy = 0, dz = 0;
                 if (ax >= ay && ax >= az) dx = n.x > 0f ? 1 : -1; else if (ay >= az) dy = n.y > 0f ? 1 : -1; else dz = n.z > 0f ? 1 : -1;
                 int b2 = world.BlockAt(x + dx, y + dy, z + dz);
-                if (b2 != MineGen.AIR && !MineGen.IsBorder(x + dx, y + dy, z + dz) && PickaxeMath.CanMine(state.tier, b2)) Mined(b2, x + dx, y + dy, z + dz);
+                if (b2 != MineGen.AIR && !MineGen.IsBorder(x + dx, y + dy, z + dz) && !world.Unbreakable(b2) && PickaxeMath.CanMine(state.tier, b2)) Mined(b2, x + dx, y + dy, z + dz);
             }
             tx = -1;
         }
@@ -340,7 +340,7 @@ namespace BlockWorld
             if (state.fuelSeconds <= 0f && state.TakeItem(BackpackMath.ITEM_FUEL)) { state.fuelSeconds = GadgetMath.FUEL_SECONDS; hud.SfxClick(); }
             bool fuel = state.fuelSeconds > 0f;
             if (fuel) state.fuelSeconds -= Time.deltaTime;
-            float secs = PickaxeMath.MineSeconds(state.tier, block, 1f, fuel);
+            float secs = world.Unbreakable(block) ? -1f : PickaxeMath.MineSeconds(state.tier, block, 1f, fuel);
             if (secs < 0f) return;
             progress += Time.deltaTime / Mathf.Max(secs, 0.05f);
             digTick -= Time.deltaTime;

@@ -135,22 +135,22 @@ namespace BlockWorld
         // ---- ハンター（設計書「坑道のハンター」と「4. ハンターの強さ」）----
         public static float NushiChaseSpeed(int rank, bool fast)
         {
-            float v = 3.2f + 0.15f * (rank - 1);    // ★1 3.2 … ★5 3.8（走り 4 より少し遅い）
+            float v = rank >= 6 ? 4.3f : 3.2f + 0.15f * (rank - 1);    // ★1 3.2 … ★5 3.8（走り 4 より少し遅い）／★6 の上位ハンターは走りより速い（煙玉・ひるみで逃げる）
             if (fast) v += 0.5f;                    // 縛り「ハンターが速い」：満杯のバックパックだと離せない
             return v;
         }
         public static float NushiWanderSpeed() { return 1.0f; }
         /// <summary>見失ってから追うのをやめるまでの秒（★1〜2 は早く諦める、★3 からは長い）。</summary>
-        public static float NushiForgetSeconds(int rank) { return rank <= 2 ? 14f : 30f; }
+        public static float NushiForgetSeconds(int rank) { return rank <= 2 ? 14f : rank >= 6 ? 50f : 30f; }
         /// <summary>道をふさぐブロックを壊す間隔（★4 から速い）。</summary>
-        public static float NushiBreakSeconds(int rank) { return rank >= 4 ? 0.6f : 1.2f; }
+        public static float NushiBreakSeconds(int rank) { return rank >= 6 ? 0.3f : rank >= 4 ? 0.6f : 1.2f; }
 
         public const int NOISE_WALK = 0, NOISE_RUN = 1, NOISE_DIG = 2, NOISE_BLAST = 3;
         /// <summary>音が届く距離（ブロック）。★5 は 1.4 倍敏感。</summary>
         public static float NoiseRadius(int kind, int rank)
         {
             float r = kind == NOISE_BLAST ? 30f : kind == NOISE_DIG ? 12f : kind == NOISE_RUN ? 7f : 2.5f;
-            if (rank >= 5) r *= 1.4f;
+            if (rank >= 6) r *= 1.8f; else if (rank >= 5) r *= 1.4f;
             return r;
         }
 

@@ -14,7 +14,7 @@ namespace BlockWorld
     ///   かがり火：火をつけると辺りが明るい
     ///   繭：閉じこめられた坑夫の荷物（道具）、ときどき噛まれる
     /// </summary>
-    public static class PropMath
+    public class PropMath : UdonSharp.UdonSharpBehaviour
     {
         public const int NONE = 0, LOOT = 1, CART = 2, REST = 3, EAT = 4, CRYSTAL = 5, SHARPEN = 6, ALTAR = 7, COFFIN = 8, PRAY = 9, LIGHT = 10, COCOON = 11;
         public const float SHARP_SECONDS = 90f, SHARP_MUL = 1.35f;

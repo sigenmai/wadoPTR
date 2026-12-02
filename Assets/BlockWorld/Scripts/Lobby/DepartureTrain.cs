@@ -345,7 +345,8 @@ namespace BlockWorld
                 int busy = MinersInMine();
                 if (busy > 0) { board.text = stars + "\n<color=#ff8a7a>IN MINE  " + busy + "</color>\n" + Haul() + " / " + RunQuota(); return; }
                 string seats = ""; for (int i = 0; i < TrainMath.SEATS; i++) seats += i < n ? "●" : "○";   // 乗っている人を点で
-                board.text = stars + (bet > 0 ? "  <color=#ffb04a>×" + (bet == 1 ? "1.5" : bet == 2 ? "2" : "3") + "</color>" : "") + "\n" + seats;
+                string bio = rank >= 6 && nextSeed != 0 ? "  <color=#d070ff>" + MineBiome.Name(MineBiome.Of(nextSeed, rank)) + "</color>" : "";
+                board.text = stars + bio + (bet > 0 ? "  <color=#ffb04a>×" + (bet == 1 ? "1.5" : bet == 2 ? "2" : "3") + "</color>" : "") + "\n" + seats;
                 return;
             }
             // 出発したら、その回のイベントと縛り（種とランクで全員同じ）

@@ -129,6 +129,12 @@ def main():
         locs.append({'name': '%02d_%s' % (len(locs), c['name']), 'title': c['title'], 'eye': c['eye'], 'look': c['look'], 'lamp': True})
     out = {'size': raw['size'], 'names': raw['names'], 'blocks': {n: BLOCKS[n] for n in raw['names'] if n != 'air'}, 'rle': raw['rle'],
            'lights': lights, 'props': [[m, x, y, z, rot] for (m, x, y, z, rot) in raw['props']], 'spots': [], 'locations': locs, 'env': 'mine'}
+    bio = int(os.environ.get('BW_BIOME', '0'))   # MineBiome.Tint と同じ色
+    rock = ('stone', 'dirt', 'hardstone', 'blackrock', 'gravel')
+    T = {1: dict({n: (0.62, 0.46, 0.82) for n in rock}, moss=(1, 0.45, 1), silk=(0.85, 0.7, 1)),
+         2: dict({n: (0.82, 0.5, 0.42) for n in rock}, gravel=(0.55, 0.5, 0.5)),
+         3: dict({n: (0.6, 0.66, 0.8) for n in rock}, dark_brick=(0.7, 0.78, 0.95))}
+    if bio in T: out['tint'] = {n: c for n, c in T[bio].items() if n in raw['names']}
     json.dump(out, open(sys.argv[2], 'w'), ensure_ascii=False)
     print('lights', len(lights), 'locations', [l['title'] for l in locs])
 

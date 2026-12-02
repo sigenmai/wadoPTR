@@ -31,7 +31,7 @@ namespace BlockWorld
         System.Diagnostics.Stopwatch sw;
 
         public const int PH_IDLE = 0, PH_LAYERS = 1, PH_WORMS = 2, PH_ROOMS = 3, PH_GRAVEL = 4, PH_VEINS = 5, PH_MESH = 6, PH_READY = 7,
-                         PH_STRUCTURES = 8, PH_ATMOSPHERE = 9, PH_PROPS = 10, PH_EVENTS = 11;
+                         PH_STRUCTURES = 8, PH_ATMOSPHERE = 9, PH_PROPS = 10, PH_EVENTS = 11, PH_BIOME = 12;
         int[] props, propCount, placed, centers;
         bool[] dirty;                    // 作り直しを待っている区画（1 フレームに少しずつ）
         int[] pending; int pendingN;     // 作っている途中に届いた「掘った」知らせ（できあがってから当てる）
@@ -87,6 +87,8 @@ namespace BlockWorld
             Init();
             if (seed == currentSeed && runRank == rank && runDay == genDay && phase != PH_IDLE) return;   // 同じ鉱山を作り始めている・できている
             currentSeed = seed; rank = runRank < 1 ? 1 : runRank; genDay = runDay;
+            biome = MineBiome.Of(seed, rank);
+            for (int k = 0; k < MineGen.BLOCK_TYPES; k++) tint[k] = MineBiome.Tint(biome, k);
             blastN = 0;
             if (safetyFloor != null) safetyFloor.SetActive(true);
             pendingN = 0;
@@ -97,6 +99,13 @@ namespace BlockWorld
         }
 
         public bool IsReady() { return phase == PH_READY; }
+
+        /// <summary>その回の鉱山の姿（MineBiome。★6 だけ）。</summary>
+        [System.NonSerialized] public int biome;
+        Color[] tint = new Color[MineGen.BLOCK_TYPES];
+
+        /// <summary>壊せないブロックか（迷宮の壁）。</summary>
+        public bool Unbreakable(int block) { return MineBiome.Unbreakable(biome, block); }
 
         // ---- 置いた小物（部品をそばに落とす GadgetController から）----
         public int PropCount() { return propCount != null ? propCount[0] : 0; }
@@ -137,6 +146,14 @@ namespace BlockWorld
         void Work()
         {
             if (phase == PH_LAYERS) { MineGen.FillLayers(blocks); MineGen.CarveEntry(blocks); phase = PH_WORMS; step = 0; return; }
+            if (phase == PH_WORMS && biome == MineBiome.MAZE)
+            {
+                // 迷宮：1 枚ずつ壁で埋め、階ごとに迷路を掘る（洞窟・空洞・生成物は無し）
+                if (step < MineGen.SY) MineBiome.FillSlab(blocks, step);
+                else MineBiome.CarveFloor(blocks, step - MineGen.SY, currentSeed);
+                if (++step >= MineGen.SY + MineBiome.Floors()) { MineGen.CarveEntry(blocks); propCount[0] = 0; centers[MineDeco.MAX_CENTERS * 4] = 0; for (int i = 0; i < placed.Length; i++) placed[i] = 0; phase = PH_ATMOSPHERE; step = 0; }
+                return;
+            }
             if (phase == PH_WORMS) { MineGen.CarveWorm(blocks, rng, step++); if (step >= MineGen.WORMS) { phase = PH_ROOMS; step = 0; } return; }
             if (phase == PH_ROOMS) { if (step < MineGen.ROOMS) MineGen.CarveRoom(blocks, rng); else MineGen.CarveGiantRoom(blocks, rng); if (++step >= MineGen.ROOMS + MineGen.GIANT_ROOMS) { phase = PH_STRUCTURES; step = 0; } return; }
             // 生成物と層の雰囲気（MineGen.GenerateAll と同じ順）
@@ -153,7 +170,13 @@ namespace BlockWorld
                 MineGen.CarveEntry(blocks);
                 MineDeco.StairLights(blocks, props, propCount);
                 MineDeco.DangerVeins(blocks, centers);   // 危ない所のそばに高い鉱脈
-                phase = PH_MESH; step = 0; return;
+                phase = biome != MineBiome.NONE ? PH_BIOME : PH_MESH; step = 0; return;
+            }
+            if (phase == PH_BIOME)
+            {
+                MineBiome.TransformSlab(blocks, biome, currentSeed, step);   // ★6：1 枚ずつ作り替える
+                if (++step >= MineGen.SY) { MineGen.CarveEntry(blocks); phase = PH_MESH; step = 0; }
+                return;
             }
             if (phase == PH_MESH) { Rebuild(order[step++]); if (step >= order.Length) { phase = PH_PROPS; step = 0; } return; }
             if (phase == PH_PROPS)
@@ -170,7 +193,7 @@ namespace BlockWorld
 
         void Rebuild(int ci)
         {
-            int q = MineMesher.BuildChunk(blocks, MineMesher.ChunkX(ci), MineMesher.ChunkY(ci), MineMesher.ChunkZ(ci), u0, v0, u1, v1, sv, suv, scol, stri);
+            int q = MineMesher.BuildChunk(blocks, MineMesher.ChunkX(ci), MineMesher.ChunkY(ci), MineMesher.ChunkZ(ci), u0, v0, u1, v1, sv, suv, scol, stri, tint);
             if (q < 0) q = MineMesher.MAX_QUADS;
             Mesh m = chunkFilters[ci].mesh;
             m.Clear();

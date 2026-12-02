@@ -118,7 +118,8 @@ namespace BlockWorld
             string ev = "";
             for (int i = 0; i < evCount; i++) ev += (i > 0 ? "・" : "") + MineEvents.Name(evs[i]);
             string rs = RestrictionsText();
-            hud.Celebrate("QUOTA " + quota);   // 着いた：ノルマの数だけ大きく。できごと・縛りは名前だけ下に
+            hud.Celebrate("QUOTA " + quota);
+            if (world.biome != MineBiome.NONE) hud.Message("<size=170%>" + MineBiome.Name(world.biome) + "</size>", 4f);   // ★6：鉱山の姿の名前を題字で   // 着いた：ノルマの数だけ大きく。できごと・縛りは名前だけ下に
             if (ev.Length > 0 || rs.Length > 0) hud.Message("<color=#ffd24a>" + ev + "</color>" + (rs.Length > 0 ? (ev.Length > 0 ? "\n" : "") + "<color=#ff8a7a>" + rs + "</color>" : ""), 4f);
         }
 

@@ -312,6 +312,7 @@ namespace BlockWorld
                 // 光：叩かれた白（0.14 秒で消える）と、攻撃の溜めの赤（だんだん強く）
                 float fl = Mathf.Clamp01((flashUntil[i] - now) / 0.14f);
                 float gl = windup[i] > 0f ? Mathf.Clamp01(1f - windup[i] / Mathf.Max(0.1f, EnemyMath.WindupSeconds(t))) * (0.75f + 0.25f * Mathf.Sin(now * 30f)) : 0f;
+                if (t == EnemyMath.NUSHI && Rank() >= 6) gl = Mathf.Max(gl, 0.45f + 0.25f * Mathf.Sin(now * 3f));   // ★6 の上位ハンター：いつも赤く脈打つ
                 ApplyFx(v, fl, gl);
             }
         }

@@ -441,14 +441,27 @@ namespace BlockWorld
         {
             int[] rng = new int[1];
             Seed(rng, seed);
+            int biome = MineBiome.Of(seed, rank);
             FillLayers(b);
             CarveEntry(b);
-            for (int i = 0; i < WORMS; i++) CarveWorm(b, rng, i);
-            for (int i = 0; i < ROOMS; i++) CarveRoom(b, rng);
-            for (int i = 0; i < GIANT_ROOMS; i++) CarveGiantRoom(b, rng);
             count[0] = 0;
             if (centers == null) centers = new int[MineDeco.CENTERS_LEN];
-            MineDeco.PlaceStructures(b, rng, rank, props, count, placed, centers);
+            if (biome == MineBiome.MAZE)
+            {
+                // 迷宮：洞窟のかわりに、壊せない壁の迷路の階を重ねる（生成物は置かない）
+                for (int y = 0; y < SY; y++) MineBiome.FillSlab(b, y);
+                for (int k = 0; k < MineBiome.Floors(); k++) MineBiome.CarveFloor(b, k, seed);
+                CarveEntry(b);
+                centers[MineDeco.MAX_CENTERS * 4] = 0;
+                for (int i = 0; i < placed.Length; i++) placed[i] = 0;
+            }
+            else
+            {
+                for (int i = 0; i < WORMS; i++) CarveWorm(b, rng, i);
+                for (int i = 0; i < ROOMS; i++) CarveRoom(b, rng);
+                for (int i = 0; i < GIANT_ROOMS; i++) CarveGiantRoom(b, rng);
+                MineDeco.PlaceStructures(b, rng, rank, props, count, placed, centers);
+            }
             MineDeco.PlaceAtmosphere(b, rng, props, count, centers);
             for (int i = 0; i < GRAVEL_BLOBS; i++) PlaceGravel(b, rng);
             for (int i = 0; i < VEINS; i++) PlaceVein(b, rng);
@@ -459,6 +472,7 @@ namespace BlockWorld
             CarveEntry(b);
             MineDeco.StairLights(b, props, count);
             MineDeco.DangerVeins(b, centers);   // 危ない所のそばに高い鉱脈
+            if (biome != MineBiome.NONE) { for (int y = 0; y < SY; y++) MineBiome.TransformSlab(b, biome, seed, y); CarveEntry(b); }   // ★6：鉱山全体の姿
         }
     }
 }
