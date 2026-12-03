@@ -7,7 +7,7 @@ from scipy import ndimage
 sys.path.insert(0, os.path.dirname(__file__))
 import mesh
 
-X, Y, Z = 260, 240, 260
+X, Y, Z = 200, 330, 200
 rng = np.random.default_rng(7)
 
 # 番号 → (名前, 形, 上, 横, 下)
@@ -59,9 +59,9 @@ def ring_noise(scale, seed, amp):
 # 壁の半径：上ほど広い／段々に後退／うねり／縦の溝
 yy = np.arange(Y)
 steps = np.zeros(Y); r_ = np.random.default_rng(11)
-for e in sorted(r_.choice(np.arange(15, Y - 8), 10, replace=False)): steps[e:] += r_.integers(2, 8)
+for e in sorted(r_.choice(np.arange(15, Y - 8), 10, replace=False)): steps[e:] += r_.integers(1, 5)
 steps = ndimage.gaussian_filter1d(steps, 0.8)
-Rw = 70 + yy * 0.12 + steps
+Rw = 50 + yy * 0.06 + steps
 R = Rw[ys] + ring_noise(14, 1, 9) + np.sin(th * 34) * 1.3
 solid = rr > R
 # 底：深い湖
@@ -70,14 +70,14 @@ solid |= ys < ground[:, None, :]
 WATER_Y = 9
 # 螺旋の坂道：壁から 6 マス張り出す帯（1 周で 70 下がる）
 turn = (th + np.pi) / (2 * np.pi)
-for k in range(-1, 5):
+for k in range(-1, 7):
     yr = Y - 12 - (turn + k) * 70
     band = (ys <= yr) & (ys > yr - 3) & (rr > R - 7) & (rr < R + 1)
     solid |= band
     cut = (ys > yr) & (ys <= yr + 5) & (rr > R - 7) & (rr < R + 2.5)   # 坂の上は歩けるように空ける
     solid &= ~cut
 # 中の岩の塔（裾が広い）と、壁へ架かるアーチ
-towers = [(C[0] + 30, C[1] - 18, 11, 185), (C[0] - 34, C[1] + 26, 8, 150)]
+towers = [(C[0] + 20, C[1] - 12, 8, 230), (C[0] - 22, C[1] + 18, 6, 170)]
 for (px, pz, pr, top) in towers:
     rrad = pr * (1.0 + 0.6 * np.exp(-yy / 30.0) - 0.15 * np.sin(yy / 40.0))
     d = np.sqrt((xs - px) ** 2 + (zs - pz) ** 2) + 1.2 * np.sin(np.arctan2(zs - pz, xs - px) * 9)
@@ -91,7 +91,7 @@ def arch(x0, z0, x1, z1, y0, rise, thick, width):
         solid[xi, int(cy - thick):int(cy + 1), zi] |= m[:, None, :]
 for (px, pz, pr, top) in towers:
     for a in (np.arctan2(pz - C[1], px - C[0]), np.arctan2(pz - C[1], px - C[0]) + 1.3):
-        wx = C[0] + np.cos(a) * 95; wz = C[1] + np.sin(a) * 95
+        wx = C[0] + np.cos(a) * 70; wz = C[1] + np.sin(a) * 70
         arch(px, pz, wx, wz, top - 30, 10, 3, 2)
 # ---- 張り出した岩棚（地層の帯ごとに外へ出る：横の流れ）----
 shelfn = noise((X, Y, Z), 14, 21, 2)
@@ -125,11 +125,11 @@ B[art & ((ys // 13) % 4 == 0)] = ID['brick_big']   # 帯（コーニス）
 air = ~solid
 topface = solid & np.roll(air, -1, 1); topface[:, -1, :] = False
 B[topface & (B >= ID['brick']) & (B <= ID['brick_big'])] = ID['brick_moss']
-B[topface & (B <= ID['rock3']) & (B >= 1)] = ID['moss']
+B[topface & (B <= ID['rock3']) & (B >= 1) & (noise((X, Y, Z), 10, 61, 2) > 0.0)] = ID['moss']
 mossdown = topface.copy()
-for k in range(1, 4):
+for k in range(1, 2):
     sh = np.roll(topface, -k, 1); sh[:, -k:, :] = False
-    pick = sh & solid & (noise((X, Y, Z), 6, 8 + k, 1) > -0.2 + k * 0.25)
+    pick = sh & solid & (noise((X, Y, Z), 6, 8 + k, 1) > 0.3)
     B[pick & (B <= ID['rock3'])] = ID['moss']
     B[pick & (B >= ID['brick']) & (B <= ID['brick_big'])] = ID['brick_moss']
 water = (~solid) & (ys <= WATER_Y) & (ys >= 2)
@@ -147,18 +147,22 @@ for y0 in range(104, Y - 20, 26):
 fallcols = []
 for ang in np.linspace(-np.pi, np.pi, 13)[:-1]:
     if rng.random() < 0.35: continue
-    ytop = int(rng.integers(120, Y - 4)); wid = int(rng.integers(1, 4))
+    ytop = int(rng.integers(160, Y - 4)); wid = int(rng.integers(1, 4))
     tx, tz = -np.sin(ang), np.cos(ang)
     for y in range(ytop, 2, -1):
         for w in range(-wid, wid + 1):
-            x = z = -1; hitw = False
-            for r0 in np.arange(40, 130, 0.5):
+            x = z = -1; hitw = False; path = []
+            for r0 in np.arange(25, 100, 0.5):
                 qx = int(round(C[0] + np.cos(ang) * r0 + tx * w * 0.9)); qz = int(round(C[1] + np.sin(ang) * r0 + tz * w * 0.9))
                 if not (1 <= qx < X - 1 and 1 <= qz < Z - 1): break
-                if solid[qx, y, qz] and B[qx, y, qz] != ID['fall']: hitw = True; break
+                if rr[qx, y, qz] >= R[qx, y, qz] - 0.5: hitw = True; break   # 本来の壁（棚は無視）
                 x, z = qx, qz
+                path.append((qx, qz))
             if not hitw or x < 0: continue
-            if B[x, y, z] in (0, ID['vine'], ID['water']): B[x, y, z] = ID['fall']; solid[x, y, z] = False
+            # 棚を切り欠いて、滝を壁沿いに 1 本で通す
+            for (px, pz) in path[-6:-1]:
+                if B[px, y, pz] != ID['water'] and rr[px, y, pz] > R[px, y, pz] - 8: B[px, y, pz] = 0; solid[px, y, pz] = False
+            if B[x, y, z] in (0, ID['vine'], ID['water']) or solid[x, y, z]: B[x, y, z] = ID['fall']; solid[x, y, z] = False
             if y == WATER_Y: fallcols.append((x, z))
 # 滝つぼのしぶき
 for (cx, cz) in fallcols[::3]:
@@ -168,8 +172,9 @@ for (cx, cz) in fallcols[::3]:
 # ---- 泡：滝の落ち口（上が空き）と、下が何かに当たるところ ----
 isf = B == ID['fall']
 above = np.roll(B, -1, 1); below = np.roll(B, 1, 1)
-lip = isf & (above != ID['fall'])
-hit = isf & (below != ID['fall']) & (below != 0)
+near = ndimage.binary_dilation(isf, structure=np.ones((3, 1, 3), bool), iterations=2)
+lip = isf & ~np.roll(near, -1, 1)   # 上（となりも含む）に滝が続いていない所だけが落ち口
+hit = isf & (below == ID['water'])
 B[lip] = ID['foam']
 for k in range(0, 3):
     h2 = np.roll(hit, k, 1) & isf
@@ -185,7 +190,7 @@ cand = np.argwhere((B == ID['moss']) | (B == ID['brick_moss']))
 rng.shuffle(cand)
 trees = 0
 for (x, y, z) in cand:
-    if trees > 220: break
+    if trees > 90: break
     if y + 14 >= Y or x < 3 or x >= X - 3 or z < 3 or z >= Z - 3: continue
     if B[x, y + 1:y + 6, z].any() or rng.random() < 0.3: continue
     h = int(rng.integers(5, 11))
@@ -207,7 +212,7 @@ side = np.zeros_like(under)
 for ax, s in ((0, 1), (0, -1), (2, 1), (2, -1)):
     side |= solidB & np.roll(B == 0, s, ax)
 seeds = np.argwhere((under | (side & (noise((X, Y, Z), 8, 9, 1) > 0.55))) & (ys > 20))
-pick = seeds[rng.random(len(seeds)) < np.where(under[tuple(seeds.T)], 0.35, 0.06)]
+pick = seeds[rng.random(len(seeds)) < np.where(under[tuple(seeds.T)], 0.14, 0.03)]
 for (x, y, z) in pick:
     L = int(rng.integers(3, 26))
     # 横の面なら、空いている側へ 1 マス出す
@@ -231,10 +236,10 @@ if __name__ == '__main__':
     atlas = json.load(open(os.path.join(out, 'atlas.json')))
     cx, cz = C
     views = [
-        {'name': 's1_rim', 'eye': [cx - 95, Y - 2, cz - 40], 'look': [cx + 40, 90, cz + 30], 'fov': 75},
-        {'name': 's2_ramp', 'eye': [cx - 70, 150, cz + 30], 'look': [cx + 80, 120, cz - 10], 'fov': 75},
+        {'name': 's1_rim', 'eye': [cx - 62, Y + 4, cz - 30], 'look': [cx + 30, 60, cz + 20], 'fov': 75},
+        {'name': 's2_ramp', 'eye': [cx - 45, 200, cz + 20], 'look': [cx + 60, 150, cz - 10], 'fov': 75},
         {'name': 's3_down', 'eye': [cx + 5, Y + 30, cz - 5], 'look': [cx, 0, cz], 'fov': 80},
-        {'name': 's4_up', 'eye': [cx - 20, 14, cz + 10], 'look': [cx + 10, Y, cz - 10], 'fov': 85},
+        {'name': 's4_up', 'eye': [cx - 30, 14, cz - 30], 'look': [cx + 25, Y, cz + 25], 'fov': 85},
     ]
     n1 = noise((X, Y, Z), 22, 41, 2); n2 = noise((X, Y, Z), 9, 42, 2)
     warm = np.stack([1.28, 1.0, 0.74]); cool = np.stack([0.80, 0.92, 1.12]); green = np.stack([0.72, 1.18, 0.66])
