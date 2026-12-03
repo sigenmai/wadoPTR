@@ -36,7 +36,7 @@ namespace BlockWorld.EditorTools
         static Material Mat(string path, string shader, Color c)
         {
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (m == null) { m = new Material(Shader.Find(shader)); AssetDatabase.CreateAsset(m, path); }
+            if (m == null) { m = new Material(BWEditorUtil.Sh(shader)); AssetDatabase.CreateAsset(m, path); }
             m.color = c; if (m.HasProperty("_Color")) m.SetColor("_Color", c);
             EditorUtility.SetDirty(m);
             return m;

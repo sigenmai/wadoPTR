@@ -503,7 +503,7 @@ namespace BlockWorld.EditorTools
         {
             if (d.fxKind == null || d.fxPos == null) return;
             var parent = new GameObject("Effects"); parent.transform.SetParent(root, false);
-            var mat = AssetDatabase.GetBuiltinExtraResource<Material>("Default-ParticleSystem.mat");
+            var mat = BWEditorUtil.ParticleMat();
             for (int i = 0; i < d.fxKind.Length && i * 3 + 2 < d.fxPos.Length; i++)
             {
                 int k = d.fxKind[i];

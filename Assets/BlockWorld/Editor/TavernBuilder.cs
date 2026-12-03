@@ -29,7 +29,7 @@ namespace BlockWorld.EditorTools
             var mugs = new BarMug[MUGS.Length];
             const string FOAM = "Assets/BlockWorld/Materials/MugFoam.mat";   // 作り直しても同じ物を使う
             var foamMat = AssetDatabase.LoadAssetAtPath<Material>(FOAM);
-            if (foamMat == null) { foamMat = new Material(Shader.Find("Standard")); AssetDatabase.CreateAsset(foamMat, FOAM); }
+            if (foamMat == null) { foamMat = new Material(BWEditorUtil.Sh("Standard")); AssetDatabase.CreateAsset(foamMat, FOAM); }
             foamMat.color = new Color(0.96f, 0.93f, 0.85f); EditorUtility.SetDirty(foamMat);
             for (int i = 0; i < MUGS.Length; i++)
             {

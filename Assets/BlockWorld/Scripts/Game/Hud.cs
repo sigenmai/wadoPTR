@@ -19,6 +19,8 @@ namespace BlockWorld
     [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
     public class Hud : UdonSharpBehaviour
     {
+        float hpWritten = -1f; int tSec = int.MinValue, tCol = -1, bagU = -1, bagT = -1, moneyWritten = int.MinValue;
+        string tQuota, tLobby, timerStr, labelWritten;
         public Transform root;
         public float distance = 1.2f, follow = 6f;
 
@@ -243,7 +245,7 @@ namespace BlockWorld
 
             // 体力の玉
             hpShown = Mathf.MoveTowards(hpShown, hpTarget, Time.deltaTime * 1.5f);
-            if (orbLiquid != null) orbLiquid.material.SetFloat("_Fill", hpShown);
+            if (orbLiquid != null && hpShown != hpWritten) { hpWritten = hpShown; orbLiquid.material.SetFloat("_Fill", hpShown); }   // 変わった時だけ
             if (orbRoot != null)
             {
                 Vector3 p = orbBase;
@@ -256,9 +258,16 @@ namespace BlockWorld
             // 時間の札
             if (timerText != null)
             {
-                string t = inMine ? TimerText(remaining) + (quotaLine.Length > 0 ? "\n<size=55%>" + quotaLine + "</size>" : "") : lobbyTimer;
-                timerText.text = t;
-                timerText.color = !inMine ? new Color(0.95f, 0.92f, 0.84f) : urgency == 2 ? new Color(1f, 0.29f, 0.23f) : urgency == 1 ? new Color(1f, 0.63f, 0.19f) : new Color(0.95f, 0.92f, 0.84f);
+                // 文字は秒・ノルマ・色が変わった時だけ作り直す（毎フレームの文字列を作らない）
+                int sec = Mathf.CeilToInt(remaining), ck = inMine ? urgency + 1 : 0;
+                if (sec != tSec || ck != tCol || quotaLine != tQuota || lobbyTimer != tLobby || timerStr == null)
+                {
+                    tSec = sec; tQuota = quotaLine; tLobby = lobbyTimer;
+                    timerStr = inMine ? TimerText(remaining) + (quotaLine.Length > 0 ? "\n<size=55%>" + quotaLine + "</size>" : "") : lobbyTimer;
+                    timerText.text = timerStr;
+                    if (ck != tCol) { tCol = ck; timerText.color = !inMine ? new Color(0.95f, 0.92f, 0.84f) : urgency == 2 ? new Color(1f, 0.29f, 0.23f) : urgency == 1 ? new Color(1f, 0.63f, 0.19f) : new Color(0.95f, 0.92f, 0.84f); }
+                }
+                string t = timerStr;
                 if (timerPlate != null)
                 {
                     timerPlate.gameObject.SetActive(t.Length > 0);
@@ -272,20 +281,20 @@ namespace BlockWorld
 
             // バックパックとお金
             if (bagFill != null) bagFill.localScale = new Vector3(Mathf.Clamp01((float)used / total), 1f, 1f);
-            if (bagText != null) bagText.text = used + "/" + total;
+            if (bagText != null && (used != bagU || total != bagT)) { bagU = used; bagT = total; bagText.text = used + "/" + total; }
             if (moneyShown != money)
             {
                 int d = money - moneyShown;
                 int step = Mathf.Max(1, Mathf.Abs(d) / 12);
                 moneyShown += d > 0 ? Mathf.Min(step, d) : Mathf.Max(-step, d);
             }
-            if (moneyText != null) moneyText.text = "" + moneyShown;
+            if (moneyText != null && moneyShown != moneyWritten) { moneyWritten = moneyShown; moneyText.text = "" + moneyShown; }
 
             // 掘り具合
             bool dig = digProgress >= 0f && inMine;
             if (digRoot != null && digRoot.activeSelf != dig) digRoot.SetActive(dig);
             if (digFill != null) digFill.localScale = new Vector3(Mathf.Clamp01(digProgress), 1f, 1f);
-            if (labelText != null) labelText.text = now < overrideUntil ? overrideLine : progressLine;
+            if (labelText != null) { string lt = now < overrideUntil ? overrideLine : progressLine; if (lt != labelWritten) { labelWritten = lt; labelText.text = lt; } }
 
             // 知らせの帯：0.25 秒でほどけて開き、最後の 0.4 秒で閉じる
             bool msg = now < messageUntil;

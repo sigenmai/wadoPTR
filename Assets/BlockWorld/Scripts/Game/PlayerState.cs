@@ -88,18 +88,34 @@ namespace BlockWorld
             ResizeBackpack();
         }
 
+        // 書いた値を覚えておき、変わったキーだけ書く（PlayerData はサーバーへ同期されるため）
+        int[] wrote; bool[] wroteSet;
+        void W(int slot, string key, int v)
+        {
+            if (wrote == null) { wrote = new int[512]; wroteSet = new bool[512]; }
+            if (wroteSet[slot] && wrote[slot] == v) return;
+            wroteSet[slot] = true; wrote[slot] = v;
+            PlayerData.SetInt(key, v);
+        }
+
+        /// <summary>番号つきのキー（文字は書くときだけ作る）。</summary>
+        void WI(int slot, string prefix, int i, int v)
+        {
+            if (wrote == null) { wrote = new int[512]; wroteSet = new bool[512]; }
+            if (wroteSet[slot] && wrote[slot] == v) return;
+            wroteSet[slot] = true; wrote[slot] = v;
+            PlayerData.SetInt(prefix + i, v);
+        }
+
         void Save()
         {
             if (!loaded) return;   // 保存の読み込み前に書くと、前回までの記録を消してしまう
-            PlayerData.SetInt(K_MONEY, money);
-            PlayerData.SetInt(K_TIER, tier);
-            PlayerData.SetInt(K_PACK, packLevel);
-            for (int o = 0; o < MineGen.BLOCK_TYPES; o++) if (IsOre(o)) PlayerData.SetInt(K_STORE + o, storage[o]);
-            for (int a = 0; a < ArtifactMath.COUNT; a++) { PlayerData.SetInt(K_ART + a, artifacts[a]); PlayerData.SetInt(K_FRAG + a, fragments[a]); }
-            for (int f = 0; f < RunRules.FACILITIES; f++) PlayerData.SetInt(K_FAC + f, facility[f]);
-            PlayerData.SetInt(K_WEAPON, weaponTier);
-            PlayerData.SetInt(K_UNL, unlockedGadgets);
-            PlayerData.SetInt(K_GAD, ownedGadgets); PlayerData.SetInt(K_MODS, ownedMods); PlayerData.SetInt(K_MODR, modR); PlayerData.SetInt(K_MODL, modL);
+            W(0, K_MONEY, money); W(1, K_TIER, tier); W(2, K_PACK, packLevel);
+            W(3, K_WEAPON, weaponTier); W(4, K_UNL, unlockedGadgets); W(5, K_GAD, ownedGadgets); W(6, K_MODS, ownedMods); W(7, K_MODR, modR); W(8, K_MODL, modL);
+            int k = 16;
+            for (int o = 0; o < MineGen.BLOCK_TYPES; o++) { if (IsOre(o)) WI(k, K_STORE, o, storage[o]); k++; }
+            for (int a = 0; a < ArtifactMath.COUNT; a++) { WI(k, K_ART, a, artifacts[a]); k++; WI(k, K_FRAG, a, fragments[a]); k++; }
+            for (int f = 0; f < RunRules.FACILITIES; f++) { WI(k, K_FAC, f, facility[f]); k++; }
         }
 
         public void SaveNow() { Save(); }

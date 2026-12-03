@@ -88,6 +88,8 @@ namespace BlockWorld
         int[] affected = new int[7];
         int lastKey = -2, lastSlot = -1;
         System.Diagnostics.Stopwatch sw;
+        Vector3[][] bkV = new Vector3[12][]; Vector2[][] bkUv = new Vector2[12][]; Color[][] bkCol = new Color[12][]; int[][] bkT = new int[12][];
+        int[] zeroT;
 
         // ---- 小物の表示 ----
         int[] shownModel; Vector3[] shownPos; int shownN;
@@ -118,8 +120,9 @@ namespace BlockWorld
             sv = new Vector3[MineMesher.MAX_QUADS * 4]; suv = new Vector2[MineMesher.MAX_QUADS * 4];
             scol = new Color[MineMesher.MAX_QUADS * 4]; stri = new int[MineMesher.MAX_QUADS * 6];
             pad = new byte[MineMesher.PAD * MineMesher.PAD * MineMesher.PAD];
+            zeroT = new int[MineMesher.MAX_QUADS * 6];
             int n = GCX * MineGen.CY * GCZ;
-            slotOf = new int[n]; for (int k = 0; k < n; k++) slotOf[k] = -1;
+            slotOf = new int[n];   // 0 = 割り当て無し、slot+1（埋める初期化が要らない）
             dirtyF = new bool[n]; dirtyQ = new int[8192];
             int pool = chunkFilters != null ? chunkFilters.Length : 0;
             chunkOfSlot = new int[pool]; for (int k = 0; k < pool; k++) chunkOfSlot[k] = -1;
@@ -152,7 +155,7 @@ namespace BlockWorld
             for (int s2 = 0; s2 < chunkOfSlot.Length; s2++)
             {
                 int c = chunkOfSlot[s2];
-                if (c >= 0) slotOf[c] = -1;
+                if (c >= 0) slotOf[c] = 0;
                 chunkOfSlot[s2] = -1;
                 if (chunkFilters[s2] != null) chunkFilters[s2].mesh.Clear();
                 if (chunkColliders[s2] != null) chunkColliders[s2].sharedMesh = null;
@@ -189,12 +192,13 @@ namespace BlockWorld
                 Vector3 c = Center();
                 if (genRX == Mathf.Clamp((int)c.x >> 7, 0, WR - 1) && genRZ == Mathf.Clamp((int)c.z >> 7, 0, WR - 1)) budget = frameBudgetMs * 1.75f;
             }
-            while (genSlot >= 0 && sw.Elapsed.TotalMilliseconds < budget) Work();
-            // 2) 表示
+            // 2) 表示：掘った所の作り直しを先に 1 つ（手ごたえ）。あとは同じ時間の予算の中で
             Stream(false);
             int done = 0;
-            while (dirtyN > 0 && done < rebuildsPerFrame) { int c = dirtyQ[--dirtyN]; dirtyF[c] = false; Rebuild(c); done++; }
-            while (buildN > 0 && done < rebuildsPerFrame + 2) { Rebuild(buildQ[--buildN]); done++; }
+            if (dirtyN > 0) { int c = dirtyQ[--dirtyN]; dirtyF[c] = false; Rebuild(c); done++; }
+            while (genSlot >= 0 && sw.ElapsedMilliseconds < budget) Work();
+            while (dirtyN > 0 && done < rebuildsPerFrame && sw.ElapsedMilliseconds < budget) { int c = dirtyQ[--dirtyN]; dirtyF[c] = false; Rebuild(c); done++; }
+            while (buildN > 0 && done < rebuildsPerFrame + 2 && (done == 0 || sw.ElapsedMilliseconds < budget)) { Rebuild(buildQ[--buildN]); done++; }
             if (phase != PH_READY && StartReady() && buildN == 0)
             {
                 phase = PH_READY;
@@ -268,7 +272,7 @@ namespace BlockWorld
             for (int cz = 0; cz < MineGen.CZ; cz++) for (int cx = 0; cx < MineGen.CX; cx++) for (int cy = 0; cy < MineGen.CY; cy++)
             {
                 int c = ChunkIndex(ox + cx, cy, oz + cz);
-                if (slotOf[c] >= 0) { chunkFilters[slotOf[c]].mesh.Clear(); chunkColliders[slotOf[c]].sharedMesh = null; }
+                if (slotOf[c] > 0) { chunkFilters[slotOf[c] - 1].mesh.Clear(); chunkColliders[slotOf[c] - 1].sharedMesh = null; }
             }
             ready[s] = false; spropN[s] = 0; key[s] = -1; lastKey = -2;
             nextProps = 0f;
@@ -794,7 +798,7 @@ namespace BlockWorld
 
         void MarkDirty(int c)
         {
-            if (c < 0 || c >= slotOf.Length || slotOf[c] < 0 || dirtyF[c] || dirtyN >= dirtyQ.Length) return;
+            if (c < 0 || c >= slotOf.Length || slotOf[c] <= 0 || dirtyF[c] || dirtyN >= dirtyQ.Length) return;
             dirtyF[c] = true; dirtyQ[dirtyN++] = c;
         }
 
@@ -821,7 +825,7 @@ namespace BlockWorld
 
         void Rebuild(int c)
         {
-            int slot = slotOf[c];
+            int slot = slotOf[c] - 1;
             if (slot < 0) return;
             int gcx = CGX(c), gcz = CGZ(c), cy = CGY(c);
             int s0 = SlotOfKey(RegionKey(gcx * 16, gcz * 16));
@@ -831,6 +835,7 @@ namespace BlockWorld
             int ox = gcx * 16 - 1, oy = cy * 16 - 1, oz = gcz * 16 - 1, P = MineMesher.PAD;
             byte[] b0 = buf[s0];
             int rx0 = (gcx * 16) & ~127, rz0 = (gcz * 16) & ~127;
+            int first = -1; bool uniform = true;
             for (int y = 0; y < P; y++)
             {
                 int gy = oy + y;
@@ -845,19 +850,27 @@ namespace BlockWorld
                         else if (gx >= rx0 && gx < rx0 + 128 && gz >= rz0 && gz < rz0 + 128) v = b0[(gx - rx0) + (gz - rz0) * MineGen.SX + gy * MineGen.LAYER];
                         else v = (byte)BlockAt(gx, gy, gz);
                         pad[x + z * P + y * P * P] = v;
+                        if (uniform) { if (first < 0) first = v; else if (v != first) uniform = false; }
                     }
                 }
             }
-            int q = MineMesher.BuildPadded(pad, u0, v0, u1, v1, sv, suv, scol, stri, tint);
+            // 全部空気・全部同じブロック：面は出ない（面を作る処理を飛ばす）
+            int q = uniform ? 0 : MineMesher.BuildPadded(pad, u0, v0, u1, v1, sv, suv, scol, stri, tint);
             if (q < 0) q = MineMesher.MAX_QUADS;
             m.Clear();
             if (q > 0)
             {
+                // 大きさの段（64・128・…面）ごとの配列を使い回す（作り直すたびに配列を作らない）。余りの三角形は 0 で潰す
+                int bk = 0, cap = 64; while (cap < q && cap < MineMesher.MAX_QUADS) { cap *= 2; bk++; }
+                if (cap > MineMesher.MAX_QUADS) cap = MineMesher.MAX_QUADS;
+                if (bkV[bk] == null || bkV[bk].Length != cap * 4)
+                {
+                    bkV[bk] = new Vector3[cap * 4]; bkUv[bk] = new Vector2[cap * 4]; bkCol[bk] = new Color[cap * 4]; bkT[bk] = new int[cap * 6];
+                }
                 int nv = q * 4, nt = q * 6;
-                Vector3[] v2 = new Vector3[nv]; System.Array.Copy(sv, v2, nv);
-                Vector2[] uv = new Vector2[nv]; System.Array.Copy(suv, uv, nv);
-                Color[] col = new Color[nv]; System.Array.Copy(scol, col, nv);
-                int[] t = new int[nt]; System.Array.Copy(stri, t, nt);
+                Vector3[] v2 = bkV[bk]; Vector2[] uv = bkUv[bk]; Color[] col = bkCol[bk]; int[] t = bkT[bk];
+                System.Array.Copy(sv, v2, nv); System.Array.Copy(suv, uv, nv); System.Array.Copy(scol, col, nv); System.Array.Copy(stri, t, nt);
+                if (nt < t.Length) System.Array.Copy(zeroT, 0, t, nt, t.Length - nt);
                 m.vertices = v2; m.uv = uv; m.colors = col; m.triangles = t;
                 m.RecalculateNormals(); m.RecalculateBounds();
             }
@@ -882,12 +895,12 @@ namespace BlockWorld
                 int dx = CGX(c) - ccx, dz = CGZ(c) - ccz;
                 if (dx < -viewR || dx > viewR || dz < -viewR || dz > viewR)
                 {
-                    slotOf[c] = -1; chunkOfSlot[s2] = -1; dirtyF[c] = false;
+                    slotOf[c] = 0; chunkOfSlot[s2] = -1; dirtyF[c] = false;
                     chunkFilters[s2].mesh.Clear(); chunkColliders[s2].sharedMesh = null;
                 }
             }
             int w = 0;
-            for (int k = 0; k < buildN; k++) if (slotOf[buildQ[k]] >= 0) buildQ[w++] = buildQ[k];
+            for (int k = 0; k < buildN; k++) if (slotOf[buildQ[k]] > 0) buildQ[w++] = buildQ[k];
             buildN = w;
             int free = 0;
             for (int r = viewR; r >= 0; r--)
@@ -899,10 +912,10 @@ namespace BlockWorld
                     for (int y = 0; y < MineGen.CY; y++)
                     {
                         int c = ChunkIndex(x, y, z);
-                        if (slotOf[c] >= 0) continue;
+                        if (slotOf[c] > 0) continue;
                         while (free < chunkOfSlot.Length && chunkOfSlot[free] >= 0) free++;
                         if (free >= chunkOfSlot.Length) return;
-                        slotOf[c] = free; chunkOfSlot[free] = c;
+                        slotOf[c] = free + 1; chunkOfSlot[free] = c;
                         chunkFilters[free].transform.localPosition = new Vector3(x * MineGen.CS, y * MineGen.CS, z * MineGen.CS);
                         if (buildN < buildQ.Length) buildQ[buildN++] = c;
                     }
@@ -997,11 +1010,15 @@ namespace BlockWorld
             BeginGenerate(seed, runRank, runDay);
         }
 
+        float[] ring = { 10f, 20f, 34f, 56f, 90f };
+        int[] propUsedTmp = new int[MineDeco.MODELS];
+        /// <summary>小物ごとの仕掛け（MineProp・LootChest。ビルダーが propPool と同じ順に入れる。無い物は null）。</summary>
+        public UdonSharpBehaviour[] propLogic;
+
         void PropStep()
         {
             if (propPool == null || poolStart == null) { propPass = -1; return; }
             if (poolId == null || poolId.Length != propPool.Length) { poolId = new int[propPool.Length]; for (int k = 0; k < poolId.Length; k++) poolId[k] = -1; }
-            float[] ring = { 10f, 20f, 34f, 56f, 90f };
             if (propPass < ring.Length)
             {
                 float r0 = propPass == 0 ? -1f : ring[propPass - 1] * ring[propPass - 1], r1 = ring[propPass] * ring[propPass];
@@ -1024,7 +1041,7 @@ namespace BlockWorld
                 return;
             }
             // 割り当てた物を置く
-            int[] used = new int[MineDeco.MODELS];
+            int[] used = propUsedTmp; for (int m0 = 0; m0 < used.Length; m0++) used[m0] = 0;
             shownN = 0;
             for (int s = 0; s < RS; s++)
             {
@@ -1037,18 +1054,21 @@ namespace BlockWorld
                     int b = i * MineDeco.PROP_STRIDE, m = p[b];
                     int k = poolStart[m] + used[m]; used[m]++;
                     if (k >= propPool.Length || propPool[k] == null) continue;
-                    Transform t = propPool[k].transform;
                     Vector3 lp = new Vector3(p[b + 1] / 16f + ox, p[b + 2] / 16f, p[b + 3] / 16f + oz);
-                    t.localPosition = lp;
-                    t.localRotation = Quaternion.Euler(0f, 90f * p[b + 4], 0f);
                     int id = key[s] * 65536 + i;
                     bool changed = poolId[k] != id; poolId[k] = id;
+                    if (changed)   // 同じ物のままなら動かさない
+                    {
+                        Transform t = propPool[k].transform;
+                        t.localPosition = lp;
+                        t.localRotation = Quaternion.Euler(0f, 90f * p[b + 4], 0f);
+                    }
                     int kd = PropMath.KindOf(m);
                     bool gone = (kd == PropMath.LOOT || kd == PropMath.EAT || kd == PropMath.CRYSTAL || kd == PropMath.COCOON) && IsPropUsed(id);
                     if (gone) { propPool[k].SetActive(false); continue; }   // 壊した・食べた物は戻さない
                     bool was = propPool[k].activeSelf;
-                    propPool[k].SetActive(true);
-                    if (changed || !was) { UdonSharpBehaviour ub = propPool[k].GetComponent<UdonSharpBehaviour>(); if (ub != null) ub.SendCustomEvent("PoolReset"); }   // 前に使った物は使った状態で
+                    if (!was) propPool[k].SetActive(true);
+                    if ((changed || !was) && propLogic != null && k < propLogic.Length && propLogic[k] != null) propLogic[k].SendCustomEvent("PoolReset");   // 前に使った物は使った状態で
                     if (shownN < shownModel.Length) { shownModel[shownN] = m; shownPos[shownN] = lp; shownN++; }
                 }
             }
@@ -1056,7 +1076,7 @@ namespace BlockWorld
                 for (int k = used[m]; k < MineDeco.MaxOf(m); k++)
                 {
                     int j = poolStart[m] + k;
-                    if (j < propPool.Length && propPool[j] != null) propPool[j].SetActive(false);
+                    if (j < propPool.Length && propPool[j] != null && propPool[j].activeSelf) propPool[j].SetActive(false);
                 }
             propPass = -1; nextProps = Time.time + 2f;
         }

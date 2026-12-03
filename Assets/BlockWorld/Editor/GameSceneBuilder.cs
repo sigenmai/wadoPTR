@@ -50,7 +50,7 @@ namespace BlockWorld.EditorTools
             world.chunkFilters = filters; world.chunkColliders = colliders; world.mineRoot = mineRoot.transform;
             world.safetyFloor = floor;
             // 小物のプール（モデルごとに MaxOf 個、最初は隠す。同じモデルはまとめて描く）
-            var pool = new List<GameObject>(); var starts = new int[MineDeco.MODELS]; var chests = new List<LootChest>(); var mprops = new List<MineProp>();
+            var pool = new List<GameObject>(); var starts = new int[MineDeco.MODELS]; var chests = new List<LootChest>(); var mprops = new List<MineProp>(); var logic = new List<UdonSharp.UdonSharpBehaviour>();
             var poolRoot = new GameObject("PropPool"); poolRoot.transform.SetParent(mineRoot.transform, false);
             for (int m = 0; m < MineDeco.MODELS; m++)
             {
@@ -63,6 +63,7 @@ namespace BlockWorld.EditorTools
                 for (int k = 0; k < MineDeco.MaxOf(m); k++)
                 {
                     var go = new GameObject(model + "_" + k);
+                    UdonSharp.UdonSharpBehaviour lg0 = null;
                     go.transform.SetParent(poolRoot.transform, false);
                     if (mesh != null && mat != null) { go.AddComponent<MeshFilter>().sharedMesh = mesh; go.AddComponent<MeshRenderer>().sharedMaterial = mat; }
                     if (m == MineDeco.MODEL_LOOT_CHEST)
@@ -70,7 +71,7 @@ namespace BlockWorld.EditorTools
                         var bc = go.AddComponent<BoxCollider>(); bc.center = new Vector3(0f, 0.4f, 0f); bc.size = new Vector3(1f, 0.8f, 0.8f);
                         var lc = UdonSharpUndo.AddComponent<LootChest>(go);
                         lc.body = go.GetComponent<MeshRenderer>();
-                        chests.Add(lc);
+                        chests.Add(lc); lg0 = lc;
                     }
                     else if (PropMath.KindOf(m) != PropMath.NONE && mesh != null)
                     {
@@ -88,13 +89,13 @@ namespace BlockWorld.EditorTools
                             var li = lg.AddComponent<Light>(); li.type = LightType.Point; li.range = 12f; li.intensity = 1.6f; li.color = new Color(1f, 0.62f, 0.3f); li.shadows = LightShadows.None; li.enabled = false;
                             mp.fireLight = li;
                         }
-                        mprops.Add(mp);
+                        mprops.Add(mp); lg0 = mp;
                     }
                     go.SetActive(false);
-                    pool.Add(go);
+                    pool.Add(go); logic.Add(lg0);
                 }
             }
-            world.propPool = pool.ToArray(); world.poolStart = starts;
+            world.propPool = pool.ToArray(); world.poolStart = starts; world.propLogic = logic.ToArray();
 
             // ---- HUD（頭について来る 4 つの文字）----
             var hudRoot = new GameObject("HudRoot");
@@ -108,7 +109,8 @@ namespace BlockWorld.EditorTools
             flash.name = "DamageFlash"; Object.DestroyImmediate(flash.GetComponent<MeshCollider>());
             flash.transform.SetParent(hudRoot.transform, false);
             flash.transform.localPosition = new Vector3(0f, 0f, 0.05f); flash.transform.localScale = new Vector3(3f, 2f, 1f);
-            var fm = new Material(Shader.Find("BlockWorld/HudSprite")); fm.color = new Color(0.9f, 0.08f, 0.05f, 0.28f); fm.mainTexture = Texture2D.whiteTexture; fm.renderQueue = 4030;
+            var fm = new Material(BWEditorUtil.Sh("BlockWorld/HudSprite")); fm.color = new Color(0.9f, 0.08f, 0.05f, 0.28f); fm.mainTexture = Texture2D.whiteTexture; fm.renderQueue = 4030;
+            BWEditorUtil.Folder("Assets/BlockWorld/Materials");
             AssetDatabase.CreateAsset(fm, "Assets/BlockWorld/Materials/DamageFlash.mat");
             var fr = flash.GetComponent<MeshRenderer>(); fr.sharedMaterial = fm; fr.enabled = false;
             hud.flashQuad = fr;
@@ -125,8 +127,7 @@ namespace BlockWorld.EditorTools
             hl.name = "MiningHighlight";
             Object.DestroyImmediate(hl.GetComponent<BoxCollider>());
             hl.transform.SetParent(game.transform, false);
-            var hm = new Material(Shader.Find("Sprites/Default")); hm.color = new Color(1f, 0.95f, 0.7f, 0.18f);
-            System.IO.Directory.CreateDirectory("Assets/BlockWorld/Materials");
+            var hm = new Material(BWEditorUtil.Sh("Sprites/Default")); hm.color = new Color(1f, 0.95f, 0.7f, 0.18f);
             AssetDatabase.CreateAsset(hm, "Assets/BlockWorld/Materials/MiningHighlight.mat");
             hl.GetComponent<MeshRenderer>().sharedMaterial = hm;
             hl.SetActive(false);
@@ -375,7 +376,7 @@ namespace BlockWorld.EditorTools
             var lr = beam.AddComponent<LineRenderer>();
             lr.positionCount = 2; lr.useWorldSpace = true; lr.widthMultiplier = 0.04f;
             lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; lr.receiveShadows = false;
-            var bm = new Material(Shader.Find("Sprites/Default")); bm.color = new Color(1f, 0.35f, 0.85f, 0.9f);
+            var bm = new Material(BWEditorUtil.Sh("Sprites/Default")); bm.color = new Color(1f, 0.35f, 0.85f, 0.9f);
             AssetDatabase.CreateAsset(bm, "Assets/BlockWorld/Generated/laser_beam.mat");
             lr.sharedMaterial = bm; lr.enabled = false;
             miner.laserBeam = lr;
@@ -404,7 +405,7 @@ namespace BlockWorld.EditorTools
             var em = ps.emission; em.rateOverTime = 0f;
             var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Sphere; sh.radius = 0.08f;
             var r = go.GetComponent<ParticleSystemRenderer>();
-            if (r != null) r.sharedMaterial = AssetDatabase.GetBuiltinExtraResource<Material>("Default-ParticleSystem.mat");
+            if (r != null) r.sharedMaterial = BWEditorUtil.ParticleMat();
             ps.Stop();
             return ps;
         }

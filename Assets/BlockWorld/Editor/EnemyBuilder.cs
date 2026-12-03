@@ -189,7 +189,7 @@ namespace BlockWorld.EditorTools
             q.transform.localScale = new Vector3(1.6f, 1.6f, 1f);
             string mp = MAT + "/NushiXray.mat";
             var m = AssetDatabase.LoadAssetAtPath<Material>(mp);
-            if (m == null) { m = new Material(Shader.Find("BlockWorld/XrayGlow")); AssetDatabase.CreateAsset(m, mp); }
+            if (m == null) { m = new Material(BWEditorUtil.Sh("BlockWorld/XrayGlow")); AssetDatabase.CreateAsset(m, mp); }
             var r = q.GetComponent<MeshRenderer>(); r.sharedMaterial = m; r.shadowCastingMode = ShadowCastingMode.Off; r.enabled = false;
             mgr.nushiXray = r;
         }

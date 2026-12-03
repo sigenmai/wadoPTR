@@ -226,7 +226,7 @@ namespace BlockWorld.EditorTools
             var sv = GameObject.CreatePrimitive(PrimitiveType.Quad); sv.name = "SelfView"; Object.DestroyImmediate(sv.GetComponent<MeshCollider>());
             sv.transform.SetParent(root, false); sv.transform.localPosition = new Vector3(-(8 * CELL * 0.5f + 0.2f), 0f, 0.004f); sv.transform.localScale = new Vector3(0.26f, 0.39f, 1f);
             var svm = AssetDatabase.LoadAssetAtPath<Material>(MAT + "/SelfView.mat");
-            if (svm == null) { svm = new Material(Shader.Find("Unlit/Texture")); AssetDatabase.CreateAsset(svm, MAT + "/SelfView.mat"); }
+            if (svm == null) { svm = new Material(BWEditorUtil.Sh("Unlit/Texture")); AssetDatabase.CreateAsset(svm, MAT + "/SelfView.mat"); }
             svm.mainTexture = rt; EditorUtility.SetDirty(svm);
             sv.GetComponent<MeshRenderer>().sharedMaterial = svm; sv.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
             view.selfView = sv.transform;
@@ -237,7 +237,7 @@ namespace BlockWorld.EditorTools
             var laser = GameObject.CreatePrimitive(PrimitiveType.Cube);
             laser.name = "BagLaser"; Object.DestroyImmediate(laser.GetComponent<BoxCollider>());
             laser.transform.SetParent(holder.transform, false);
-            var lm = new Material(Shader.Find("BlockWorld/HudSprite")); lm.mainTexture = Texture2D.whiteTexture; lm.color = new Color(0.5f, 0.9f, 1f, 0.7f);
+            var lm = new Material(BWEditorUtil.Sh("BlockWorld/HudSprite")); lm.mainTexture = Texture2D.whiteTexture; lm.color = new Color(0.5f, 0.9f, 1f, 0.7f);
             AssetDatabase.CreateAsset(lm, MAT + "/BagLaser.mat");
             laser.GetComponent<MeshRenderer>().sharedMaterial = lm; laser.SetActive(false);
             view.laser = laser.transform;
@@ -300,7 +300,7 @@ namespace BlockWorld.EditorTools
         static Material Mat(string path, string shader, Texture2D tex)
         {
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (m == null) { m = new Material(Shader.Find(shader)); AssetDatabase.CreateAsset(m, path); }
+            if (m == null) { m = new Material(BWEditorUtil.Sh(shader)); AssetDatabase.CreateAsset(m, path); }
             m.mainTexture = tex;
             EditorUtility.SetDirty(m);
             return m;
