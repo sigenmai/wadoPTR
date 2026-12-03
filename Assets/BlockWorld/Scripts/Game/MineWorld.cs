@@ -7,9 +7,12 @@ using VRC.Udon.Common.Interfaces;
 namespace BlockWorld
 {
     /// <summary>
-    /// 鉱山の本体：乱数の種から鉱山を作り（1 フレームの予算ごとに少しずつ）、区画の形と当たり判定を付け、掘ったブロックを全員に伝える。
-    /// 作り方と形は MineGen・MineMesher（性能の試作 MinePerfTest と同じ）。鉱山の原点（mineRoot）はブロックの (0,0,0) の角。
-    /// 掘る：掘った人の手元ですぐ消し、ほかの人へはブロックの位置だけをネットワークのイベントで送る（同じ鉱山の種なので形は同じ）。
+    /// 鉱山の本体（広い世界）：2048×2048×128 の世界を 128×128 の区域に分け、区域は座標と種だけから作る（保存しない）。
+    ///   ・自分のまわり 3×3 の区域だけを手元に持ち、近い所から 1 つずつ作る（1 フレームの予算ごと）
+    ///   ・表示と当たり判定は自分のまわりの区画（16³）だけ。掘った所の区画だけを作り直す
+    ///   ・掘った記録（その期の間）は全員が持ち、区域を作り直したら当て直す
+    ///   ・小物は読み込んだ区域の中から、自分に近い順にモデルごとのプールへ割り当てる
+    /// 座標は mineRoot の中のブロック単位（世界全体の座標）。区域 (rx, rz) は x = rx*128 から。
     /// </summary>
     [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
     public class MineWorld : UdonSharpBehaviour
@@ -21,344 +24,355 @@ namespace BlockWorld
 
         [Header("鉱山の小物（モデルごとに MineDeco.MaxOf 個ずつ、モデルの番号の順に並べたプール）")]
         public GameObject[] propPool;
-        public int[] poolStart;            // モデル m のプールの先頭（propPool の添字）
+        public int[] poolStart;
 
-        byte[] blocks;
-        int[] rng;
-        float[] u0, v0, u1, v1;
-        Vector3[] sv; Vector2[] suv; Color[] scol; int[] stri;
-        int[] affected;
-        int[] slotOf, chunkOfSlot, buildQ; int buildN, viewR, lastCol = int.MinValue;
-        System.Diagnostics.Stopwatch sw;
-
-        public const int PH_IDLE = 0, PH_LAYERS = 1, PH_WORMS = 2, PH_ROOMS = 3, PH_GRAVEL = 4, PH_VEINS = 5, PH_MESH = 6, PH_READY = 7,
-                         PH_STRUCTURES = 8, PH_ATMOSPHERE = 9, PH_PROPS = 10, PH_EVENTS = 11, PH_BIOME = 12, PH_SEASON = 13;
-        byte[] baseBlocks; bool baseReady;   // 基本地形（虫の穴・空洞。いつも同じ）を一度作ったら取っておく
-        int[] trng;
-        [System.NonSerialized] public int season;
-        int hotY = -1;                       // 高活性鉱石に変えている途中の高さ（-1 は無し）
-        int[] props, propCount, placed, centers;
-        bool[] dirty;                    // 作り直しを待っている区画（1 フレームに少しずつ）
-        int[] pending; int pendingN;     // 作っている途中に届いた「掘った」知らせ（できあがってから当てる）
-        const int MAX_PENDING = 1024;
-        public int rebuildsPerFrame = 3;
-        public const int POOL = 648;     // 表示する区画の枠（自分のまわり 9×9 列 × 高さ 8）
-        public int Rank() { return rank; }
         [Header("崩れる柱")]
         public AudioSource collapseSound;
         public ParticleSystem dust;
         public RunController run;
         public Hud hud;
-        int[] pillars = new int[MineDeco.MAX_PILLARS * 4]; int pillarN;
-        int[] pillarDug = new int[MineDeco.MAX_PILLARS];
-        bool[] pillarDown = new bool[MineDeco.MAX_PILLARS];
-        bool replaying;          // 作っている間に届いた「掘った」を当て直している（崩れる前触れは出さない）
+        public GameObject safetyFloor;      // 入口の見えない床（入口の区域ができるまで）
+        public int rebuildsPerFrame = 3;
 
-        void PlacePillars()
-        {
-            pillarN = 0;
-            for (int i = 0; i < MineDeco.MAX_PILLARS; i++) { pillarDug[i] = 0; pillarDown[i] = false; pillarSent[i] = false; }
-            if (biome != MineBiome.MAZE) { pillarN = MineDeco.Pillars(blocks, currentSeed, pillars); MineDeco.GiantOres(blocks, currentSeed); }   // 崩れる柱・巨大な鉱石
-        }
-        int rank = 1;
+        public const int POOL = 648;                                   // 表示する区画の枠（自分のまわり 9×9 列 × 高さ 8）
+        public const int RS = 9;                                       // 手元に持つ区域の数（3×3）
+        public const int WR = MineGen.WORLD_R;
+        public const int WX = WR * MineGen.SX, WZ = WR * MineGen.SZ;   // 2048 × 2048
+        public const int GCX = WX / MineGen.CS, GCZ = WZ / MineGen.CS; // 区画の列 128 × 128
+        public const int PH_IDLE = 0, PH_READY = 7;                    // 外から見る段階（入口の区域ができたか）
+
+        // ---- 区域の枠 ----
+        byte[][] buf;
+        int[] key;                 // 区域の番号 rx + rz*WR（-1 は空き）
+        bool[] ready;
+        int[][] sprops; int[] spropN;
+        int[][] scenters;
+        int[][] spill; int[] spillN; int[][] spillDug; bool[][] spillDown; bool[][] spillSent;
+
+        // ---- 作っている区域 ----
+        int genSlot = -1, genRX, genRZ, gstep, gphase;
+        byte[] blocks;
+        int[] rng, trng, gprops, gcount, placed, gcenters, ev;
+        int evN;
+        const int G_LAYERS = 1, G_WORMS = 2, G_ROOMS = 3, G_CONNECT = 4, G_STRUCT = 5, G_ATMOS = 6, G_GRAVEL = 7, G_VEINS = 8, G_EVENTS = 9,
+                  G_SEASON = 10, G_BIOME = 11, G_PILLARS = 12, G_REPLAY = 13, G_HOT = 14, G_DONE = 15;
+
         [System.NonSerialized] public int phase;
-        int step;
         [System.NonSerialized] public int currentSeed = -1;
+        [System.NonSerialized] public int season;
+        [System.NonSerialized] public int biome;
+        int rank = 1, genDay;
+        public int Rank() { return rank; }
+        Color[] tint = new Color[MineGen.BLOCK_TYPES];
 
+        // ---- 掘った記録（その期の間。区域を作り直したら当て直す）。正 = 掘った所（Pack）、負 = 崩れた柱 -(code+1) ----
+        int[] digLog; int digN;
+        int[] blastAt = new int[16]; int blastN;
+        bool hot; int hotSlot = -1, hotY;
+        bool replaying;
+
+        // ---- 表示 ----
+        float[] u0, v0, u1, v1;
+        Vector3[] sv; Vector2[] suv; Color[] scol; int[] stri;
+        byte[] pad;
+        int[] slotOf, chunkOfSlot, buildQ; int buildN, viewR, lastCol = int.MinValue;
+        bool[] dirtyF; int[] dirtyQ; int dirtyN;
+        int[] affected = new int[7];
+        int lastKey = -2, lastSlot = -1;
+        System.Diagnostics.Stopwatch sw;
+
+        // ---- 小物の表示 ----
+        int[] shownModel; Vector3[] shownPos; int shownN;
+        int propPass = -1; float nextProps; int[] usedM; Vector3 propCenter;
+        bool[][] propOn;
+
+        // ================================================================
         void Init()
         {
-            if (blocks != null) return;
-            blocks = new byte[MineGen.SX * MineGen.SY * MineGen.SZ];
+            if (buf != null) return;
+            buf = new byte[RS][]; key = new int[RS]; ready = new bool[RS];
+            sprops = new int[RS][]; spropN = new int[RS]; scenters = new int[RS][];
+            spill = new int[RS][]; spillN = new int[RS]; spillDug = new int[RS][]; spillDown = new bool[RS][]; spillSent = new bool[RS][];
+            propOn = new bool[RS][];
+            for (int s = 0; s < RS; s++)
+            {
+                buf[s] = new byte[MineGen.SX * MineGen.SY * MineGen.SZ]; key[s] = -1;
+                sprops[s] = new int[MineDeco.MAX_PROPS * MineDeco.PROP_STRIDE]; scenters[s] = new int[MineDeco.CENTERS_LEN];
+                spill[s] = new int[MineDeco.MAX_PILLARS * 4]; spillDug[s] = new int[MineDeco.MAX_PILLARS]; spillDown[s] = new bool[MineDeco.MAX_PILLARS]; spillSent[s] = new bool[MineDeco.MAX_PILLARS];
+                propOn[s] = new bool[MineDeco.MAX_PROPS];
+            }
             rng = new int[1]; trng = new int[1];
+            gprops = new int[MineDeco.MAX_PROPS * MineDeco.PROP_STRIDE]; gcount = new int[1]; placed = new int[MineDeco.STRUCTURES]; gcenters = new int[MineDeco.CENTERS_LEN]; ev = new int[4];
+            digLog = new int[4096]; digN = 0;
             int bt = MineGen.BLOCK_TYPES;
-            u0 = new float[bt * 2]; v0 = new float[bt * 2]; u1 = new float[bt * 2]; v1 = new float[bt * 2];   // 後ろ半分は上と下の面
+            u0 = new float[bt * 2]; v0 = new float[bt * 2]; u1 = new float[bt * 2]; v1 = new float[bt * 2];
             MineMesher.BuildUvTable(u0, v0, u1, v1);
             sv = new Vector3[MineMesher.MAX_QUADS * 4]; suv = new Vector2[MineMesher.MAX_QUADS * 4];
             scol = new Color[MineMesher.MAX_QUADS * 4]; stri = new int[MineMesher.MAX_QUADS * 6];
-            affected = new int[7];
-            dirty = new bool[MineGen.CX * MineGen.CY * MineGen.CZ];
-            pending = new int[MAX_PENDING];
-            props = new int[MineDeco.MAX_PROPS * MineDeco.PROP_STRIDE]; propCount = new int[1]; placed = new int[MineDeco.STRUCTURES]; centers = new int[MineDeco.CENTERS_LEN];
-            sw = new System.Diagnostics.Stopwatch();
-            // 近くの区画だけ表示する（プールの枠を区画に割り当てる）
-            int n = MineGen.CX * MineGen.CY * MineGen.CZ;
+            pad = new byte[MineMesher.PAD * MineMesher.PAD * MineMesher.PAD];
+            int n = GCX * MineGen.CY * GCZ;
             slotOf = new int[n]; for (int k = 0; k < n; k++) slotOf[k] = -1;
+            dirtyF = new bool[n]; dirtyQ = new int[8192];
             int pool = chunkFilters != null ? chunkFilters.Length : 0;
             chunkOfSlot = new int[pool]; for (int k = 0; k < pool; k++) chunkOfSlot[k] = -1;
-            buildQ = new int[pool]; buildN = 0;
+            buildQ = new int[pool * 2]; buildN = 0;
             viewR = 0; while ((2 * (viewR + 1) + 1) * (2 * (viewR + 1) + 1) * MineGen.CY <= pool) viewR++;
+            int pp = propPool != null ? propPool.Length : 0;
+            shownModel = new int[pp]; shownPos = new Vector3[pp];
+            usedM = new int[MineDeco.MODELS];
+            sw = new System.Diagnostics.Stopwatch();
         }
 
-        /// <summary>種 seed の鉱山を作り始める（もう同じ種なら何もしない）。</summary>
+        // ================================================================
         public void BeginGenerate(int seed) { BeginGenerate(seed, 1); }
-
         public void BeginGenerate(int seed, int runRank) { BeginGenerate(seed, runRank, PlayerState.Today()); }
 
-        /// <summary>day：出発した隊長の日付（相場の良い鉱石のイベントで使う。端末の時計がちがっても全員同じ鉱山になるように）。</summary>
+        /// <summary>種 seed の世界にする（同じ種なら何もしない：掘った跡もそのまま）。</summary>
         public void BeginGenerate(int seed, int runRank, int runDay)
         {
             Init();
-            if (seed == currentSeed && runRank == rank && runDay == genDay && phase != PH_IDLE) return;   // 同じ鉱山を作り始めている・できている
-            currentSeed = seed; rank = runRank < 1 ? 1 : runRank; genDay = runDay;
+            int r = runRank < 1 ? 1 : runRank;
+            if (seed == currentSeed && r == rank && runDay == genDay && phase != PH_IDLE) return;
+            currentSeed = seed; rank = r; genDay = runDay;
             season = MapCycle.Season(seed, rank);
             biome = MineBiome.Of(seed, rank);
-            hotY = -1;
             for (int k = 0; k < MineGen.BLOCK_TYPES; k++) tint[k] = MineBiome.Tint(biome, k);
-            blastN = 0;
-            if (safetyFloor != null) safetyFloor.SetActive(true);
-            pendingN = 0;
-            for (int i = 0; i < dirty.Length; i++) dirty[i] = false;
+            evN = RunRules.DrawEvents(seed, rank, ev);
+            for (int s = 0; s < RS; s++) { key[s] = -1; ready[s] = false; spropN[s] = 0; }
+            lastKey = -2; genSlot = -1; digN = 0; blastN = 0; hot = false; hotSlot = -1;
+            for (int s2 = 0; s2 < chunkOfSlot.Length; s2++)
+            {
+                int c = chunkOfSlot[s2];
+                if (c >= 0) slotOf[c] = -1;
+                chunkOfSlot[s2] = -1;
+                if (chunkFilters[s2] != null) chunkFilters[s2].mesh.Clear();
+                if (chunkColliders[s2] != null) chunkColliders[s2].sharedMesh = null;
+            }
+            buildN = 0; dirtyN = 0; lastCol = int.MinValue;
             HideProps();
-            MineGen.Seed(rng, seed);
-            MineGen.Seed(trng, MapCycle.TERRAIN_SEED);
-            if (baseReady && biome != MineBiome.MAZE) { System.Array.Copy(baseBlocks, blocks, blocks.Length); phase = PH_STRUCTURES; step = 0; return; }
-            phase = PH_LAYERS; step = 0;
+            if (safetyFloor != null) safetyFloor.SetActive(true);
+            phase = 1;
         }
 
         public bool IsReady() { return phase == PH_READY; }
 
-        /// <summary>その回の鉱山の姿（MineBiome。★6 だけ）。</summary>
-        [System.NonSerialized] public int biome;
-        Color[] tint = new Color[MineGen.BLOCK_TYPES];
-
-        /// <summary>壊せないブロックか（迷宮の壁）。</summary>
-        public bool Unbreakable(int block) { return MineBiome.Unbreakable(biome, block); }
-
-        // ---- 置いた小物（部品をそばに落とす GadgetController から）----
-        public int PropCount() { return propCount != null ? propCount[0] : 0; }
-        public int PropModel(int i) { return props[i * MineDeco.PROP_STRIDE]; }
-        public Vector3 PropPosition(int i)
-        {
-            int b = i * MineDeco.PROP_STRIDE;
-            return mineRoot.TransformPoint(new Vector3(props[b + 1] / 16f, props[b + 2] / 16f, props[b + 3] / 16f));
-        }
-
-        /// <summary>0〜1 の進み具合（HUD 用）。</summary>
         public float Progress()
         {
             if (phase == PH_READY) return 1f;
-            if (phase == PH_PROPS) return 0.99f;
-            if (phase == PH_EVENTS) return 0.2f;
-            if (phase >= PH_STRUCTURES) return 0.12f;
-            if (phase < PH_MESH) return 0.2f * phase / PH_MESH;
-            return 0.2f + 0.8f * (1f - buildN / (float)(buildQ.Length > 0 ? buildQ.Length : 1));
+            if (genSlot >= 0 && genRX == MineGen.START_R && genRZ == MineGen.START_R) return 0.95f * gphase / G_DONE;
+            return 0f;
         }
 
+        public bool Unbreakable(int block) { return MineBiome.Unbreakable(biome, block); }
+
+        // ================================================================
         void Update()
         {
-            if (phase == PH_READY && dirty != null)
-            {
-                // 掘った所の区画を、1 フレームに rebuildsPerFrame 個まで作り直す（爆薬でもカクつかない）
-                int done = 0;
-                Stream(false);
-                for (int i = 0; i < dirty.Length && done < rebuildsPerFrame; i++)
-                    if (dirty[i]) { dirty[i] = false; Rebuild(i); done++; }
-                while (buildN > 0 && done < rebuildsPerFrame) { Rebuild(buildQ[--buildN]); done++; }
-                if (hotY >= 0) HotSlab();
-                return;
-            }
-            if (phase == PH_IDLE) return;
+            if (phase == PH_IDLE || buf == null) return;
             sw.Reset(); sw.Start();
-            while (phase != PH_READY && sw.Elapsed.TotalMilliseconds < frameBudgetMs) Work();
+            // 1) 区域を作る（予算の中で）
+            if (genSlot < 0) PickRegion();
+            while (genSlot >= 0 && sw.Elapsed.TotalMilliseconds < frameBudgetMs) Work();
+            // 2) 表示
+            Stream(false);
+            int done = 0;
+            while (dirtyN > 0 && done < rebuildsPerFrame) { int c = dirtyQ[--dirtyN]; dirtyF[c] = false; Rebuild(c); done++; }
+            while (buildN > 0 && done < rebuildsPerFrame + 2) { Rebuild(buildQ[--buildN]); done++; }
+            if (phase != PH_READY && StartReady() && buildN == 0)
+            {
+                phase = PH_READY;
+                if (safetyFloor != null) safetyFloor.SetActive(false);
+                for (int i = 0; i < blastN; i++) ApplyBlast(blastAt[i]);
+                blastN = 0;
+                nextProps = 0f;
+            }
+            if (hot) HotStep();
+            // 3) 小物（2 秒ごとに近い順で割り当て直す。1 フレーム 1 段）
+            if (propPass < 0 && Time.time > nextProps) { propPass = 0; propCenter = Center(); for (int m = 0; m < usedM.Length; m++) usedM[m] = 0; for (int s = 0; s < RS; s++) { bool[] on = propOn[s]; for (int i = 0; i < on.Length; i++) on[i] = false; } }
+            if (propPass >= 0) PropStep();
             sw.Stop();
         }
 
+        bool StartReady() { int s = SlotOfKey(MineGen.START_R + MineGen.START_R * WR); return s >= 0 && ready[s]; }
+
+        /// <summary>自分のまわりの中心（鉱山にいなければ入口）。ブロック単位。</summary>
+        Vector3 Center()
+        {
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp != null && run != null && run.InMine()) return mineRoot.InverseTransformPoint(lp.GetPosition());
+            return new Vector3(MineGen.START_R * MineGen.SX + MineGen.ENTRY_X, MineGen.ENTRY_FLOOR_Y, MineGen.START_R * MineGen.SZ + MineGen.ENTRY_Z);
+        }
+
+        int SlotOfKey(int k)
+        {
+            if (k == lastKey) return lastSlot;
+            for (int s = 0; s < RS; s++) if (key[s] == k) { lastKey = k; lastSlot = s; return s; }
+            return -1;
+        }
+
+        /// <summary>まだ無い近くの区域を 1 つ選んで作り始める（自分のいる区域 → まわりの 8 つ）。</summary>
+        void PickRegion()
+        {
+            Vector3 c = Center();
+            int crx = Mathf.Clamp((int)c.x / MineGen.SX, 0, WR - 1), crz = Mathf.Clamp((int)c.z / MineGen.SZ, 0, WR - 1);
+            int bestK = -1, bestD = 99;
+            for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++)
+            {
+                int rx = crx + dx, rz = crz + dz;
+                if (rx < 0 || rz < 0 || rx >= WR || rz >= WR) continue;
+                int k = rx + rz * WR;
+                if (SlotOfKey(k) >= 0) continue;
+                int d = dx * dx + dz * dz;
+                if (d < bestD) { bestD = d; bestK = k; }
+            }
+            // いる区域が入口の区域でなくても、入口の区域はいつも作っておく（帰り道）
+            if (bestK < 0 && SlotOfKey(MineGen.START_R + MineGen.START_R * WR) < 0) bestK = MineGen.START_R + MineGen.START_R * WR;
+            if (bestK < 0) return;
+            // 空いている枠、なければ一番遠い区域の枠（入口の区域は残す）
+            int slot = -1, far = -1;
+            for (int s = 0; s < RS; s++)
+            {
+                if (key[s] < 0) { slot = s; break; }
+                int kx = key[s] % WR, kz = key[s] / WR;
+                if (key[s] == MineGen.START_R + MineGen.START_R * WR) continue;
+                int d = (kx - crx) * (kx - crx) + (kz - crz) * (kz - crz);
+                if (d > 2 && d > far) { far = d; slot = s; }
+            }
+            if (slot < 0) return;
+            if (key[slot] >= 0) UnloadSlot(slot);
+            key[slot] = bestK; ready[slot] = false; lastKey = -2;
+            genSlot = slot; genRX = bestK % WR; genRZ = bestK / WR;
+            blocks = buf[slot];
+            gphase = G_LAYERS; gstep = 0;
+        }
+
+        void UnloadSlot(int s)
+        {
+            // 表示していた区画を外す
+            int ox = (key[s] % WR) * (MineGen.SX / MineGen.CS), oz = (key[s] / WR) * (MineGen.SZ / MineGen.CS);
+            for (int cz = 0; cz < MineGen.CZ; cz++) for (int cx = 0; cx < MineGen.CX; cx++) for (int cy = 0; cy < MineGen.CY; cy++)
+            {
+                int c = ChunkIndex(ox + cx, cy, oz + cz);
+                if (slotOf[c] >= 0) { chunkFilters[slotOf[c]].mesh.Clear(); chunkColliders[slotOf[c]].sharedMesh = null; }
+            }
+            ready[s] = false; spropN[s] = 0; key[s] = -1; lastKey = -2;
+            nextProps = 0f;
+        }
+
+        // ---- 区域を少しずつ作る（MineGen.GenerateRegion と同じ順）----
         void Work()
         {
-            if (phase == PH_LAYERS) { MineGen.FillLayers(blocks); MineGen.CarveEntry(blocks); phase = PH_WORMS; step = 0; return; }
-            if (phase == PH_WORMS && biome == MineBiome.MAZE)
+            bool start = genRX == MineGen.START_R && genRZ == MineGen.START_R;
+            int rs = MineGen.RegionSeed(currentSeed, genRX, genRZ);
+            if (gphase == G_LAYERS)
             {
-                // 迷宮：1 枚ずつ壁で埋め、階ごとに迷路を掘る（洞窟・空洞・生成物は無し）
-                if (step < MineGen.SY) MineBiome.FillSlab(blocks, step);
-                else MineBiome.CarveFloor(blocks, step - MineGen.SY, currentSeed);
-                if (++step >= MineGen.SY + MineBiome.Floors()) { MineGen.CarveEntry(blocks); propCount[0] = 0; centers[MineDeco.MAX_CENTERS * 4] = 0; for (int i = 0; i < placed.Length; i++) placed[i] = 0; phase = PH_ATMOSPHERE; step = 0; }
+                MineGen.Seed(rng, rs); MineGen.Seed(trng, MineGen.RegionSeed(MapCycle.TERRAIN_SEED, genRX, genRZ));
+                MineGen.FillLayers(blocks); if (start) MineGen.CarveEntry(blocks);
+                gcount[0] = 0; for (int i = 0; i < gcenters.Length; i++) gcenters[i] = 0; for (int i = 0; i < placed.Length; i++) placed[i] = 0;
+                gphase = G_WORMS; gstep = 0; return;
+            }
+            if (gphase == G_WORMS && biome == MineBiome.MAZE)
+            {
+                if (gstep < MineGen.SY) MineBiome.FillSlab(blocks, gstep); else MineBiome.CarveFloor(blocks, gstep - MineGen.SY, rs);
+                if (++gstep >= MineGen.SY + MineBiome.Floors()) { MineGen.CarveConnectors(blocks, genRX, genRZ, WR); if (start) MineGen.CarveEntry(blocks); gphase = G_ATMOS; gstep = 0; }
                 return;
             }
-            if (phase == PH_WORMS) { MineGen.CarveWorm(blocks, trng, step++); if (step >= MineGen.WORMS) { phase = PH_ROOMS; step = 0; } return; }
-            if (phase == PH_ROOMS) { if (step < MineGen.ROOMS) MineGen.CarveRoom(blocks, trng); else MineGen.CarveGiantRoom(blocks, trng); if (++step >= MineGen.ROOMS + MineGen.GIANT_ROOMS) { if (baseBlocks == null) baseBlocks = new byte[blocks.Length]; System.Array.Copy(blocks, baseBlocks, blocks.Length); baseReady = true; phase = PH_STRUCTURES; step = 0; } return; }
-            // 生成物と層の雰囲気（MineGen.GenerateAll と同じ順）
-            if (phase == PH_STRUCTURES) { propCount[0] = 0; for (int i = 0; i < centers.Length; i++) centers[i] = 0; MineDeco.PlaceStructures(blocks, rng, rank, props, propCount, placed, centers); phase = PH_ATMOSPHERE; return; }
-            if (phase == PH_ATMOSPHERE) { MineDeco.PlaceAtmosphere(blocks, rng, props, propCount, centers); phase = PH_GRAVEL; step = 0; return; }
-            if (phase == PH_GRAVEL) { MineGen.PlaceGravel(blocks, rng); if (++step >= MineGen.GRAVEL_BLOBS) { phase = PH_VEINS; step = 0; } return; }
-            if (phase == PH_VEINS) { MineGen.PlaceVein(blocks, rng); if (++step >= MineGen.VEINS * MapCycle.VeinPercent(season) / 100) { phase = PH_EVENTS; step = 0; } return; }
-            if (phase == PH_EVENTS)
+            if (gphase == G_WORMS) { MineGen.CarveWorm(blocks, trng, gstep++); if (gstep >= MineGen.WORMS) { gphase = G_ROOMS; gstep = 0; } return; }
+            if (gphase == G_ROOMS) { if (gstep < MineGen.ROOMS) MineGen.CarveRoom(blocks, trng); else MineGen.CarveGiantRoom(blocks, trng); if (++gstep >= MineGen.ROOMS + MineGen.GIANT_ROOMS) { gphase = G_CONNECT; gstep = 0; } return; }
+            if (gphase == G_CONNECT) { MineGen.CarveConnectors(blocks, genRX, genRZ, WR); if (start) MineGen.CarveHubToEntry(blocks, genRX, genRZ); gphase = G_STRUCT; return; }
+            if (gphase == G_STRUCT) { MineDeco.PlaceStructures(blocks, rng, rank, gprops, gcount, placed, gcenters); gphase = G_ATMOS; return; }
+            if (gphase == G_ATMOS) { MineDeco.PlaceAtmosphere(blocks, rng, gprops, gcount, gcenters); gphase = G_GRAVEL; gstep = 0; return; }
+            if (gphase == G_GRAVEL) { MineGen.PlaceGravel(blocks, rng); if (++gstep >= MineGen.GRAVEL_BLOBS) { gphase = G_VEINS; gstep = 0; } return; }
+            if (gphase == G_VEINS) { MineGen.PlaceVein(blocks, rng); if (++gstep >= MineGen.VEINS * MapCycle.VeinPercent(season) / 100) { gphase = G_EVENTS; gstep = 0; } return; }
+            if (gphase == G_EVENTS)
             {
-                int[] ev = new int[4];
-                int ne = RunRules.DrawEvents(currentSeed, rank, ev);
-                MineEvents.Apply(blocks, rng, rank, ev, ne, MineEvents.BestOre(genDay), props, propCount, placed, centers);
-                MineDeco.SupportFloors(blocks, centers);
-                MineGen.CarveEntry(blocks);
-                MineDeco.StairLights(blocks, props, propCount);
-                MineDeco.DangerVeins(blocks, centers);   // 危ない所のそばに高い鉱脈
-                if (biome == MineBiome.NONE) PlacePillars();   // ★6 は姿を作り替えたあと（柱が削られないように）
-                phase = PH_SEASON; step = 0; return;
+                MineEvents.Apply(blocks, rng, rank, ev, evN, MineEvents.BestOre(genDay), gprops, gcount, placed, gcenters);
+                MineDeco.SupportFloors(blocks, gcenters);
+                if (start) { MineGen.CarveEntry(blocks); MineDeco.StairLights(blocks, gprops, gcount); }
+                MineDeco.DangerVeins(blocks, gcenters);
+                gphase = G_SEASON; gstep = 0; return;
             }
-            if (phase == PH_SEASON)
+            if (gphase == G_SEASON)
             {
-                MineSeason.ApplySlab(blocks, season, currentSeed, step);   // 採掘シーズン：1 枚ずつ
-                if (++step >= MineGen.SY) { MineGen.CarveEntry(blocks); phase = biome != MineBiome.NONE ? PH_BIOME : PH_MESH; step = 0; }
+                MineSeason.ApplySlab(blocks, season, currentSeed, gstep);
+                if (++gstep >= MineGen.SY) { if (start) MineGen.CarveEntry(blocks); gphase = biome != MineBiome.NONE ? G_BIOME : G_PILLARS; gstep = 0; }
                 return;
             }
-            if (phase == PH_BIOME)
+            if (gphase == G_BIOME)
             {
-                MineBiome.TransformSlab(blocks, biome, currentSeed, step);   // ★6：1 枚ずつ作り替える
-                if (++step >= MineGen.SY) { MineGen.CarveEntry(blocks); PlacePillars(); phase = PH_MESH; step = 0; }
+                MineBiome.TransformSlab(blocks, biome, currentSeed, gstep);
+                if (++gstep >= MineGen.SY) { if (start) MineGen.CarveEntry(blocks); gphase = G_PILLARS; gstep = 0; }
                 return;
             }
-            if (phase == PH_MESH)
+            if (gphase == G_PILLARS)
             {
-                if (step == 0) { Stream(true); step = 1; }
-                if (buildN > 0) { Rebuild(buildQ[--buildN]); return; }
-                phase = PH_PROPS; step = 0; return;
+                int s = genSlot;
+                spillN[s] = 0;
+                for (int i = 0; i < MineDeco.MAX_PILLARS; i++) { spillDug[s][i] = 0; spillDown[s][i] = false; spillSent[s][i] = false; }
+                if (biome != MineBiome.MAZE) { spillN[s] = MineDeco.Pillars(blocks, rs, spill[s]); MineDeco.GiantOres(blocks, rs); }
+                // 小物と生成物の場所を枠へ
+                spropN[s] = gcount[0] < MineDeco.MAX_PROPS ? gcount[0] : MineDeco.MAX_PROPS;
+                System.Array.Copy(gprops, sprops[s], spropN[s] * MineDeco.PROP_STRIDE);
+                System.Array.Copy(gcenters, scenters[s], gcenters.Length);
+                gphase = G_REPLAY; gstep = 0; return;
             }
-            if (phase == PH_PROPS)
+            if (gphase == G_REPLAY)
             {
-                ShowProps();
-                phase = PH_READY;
+                // 掘った記録のうち、この区域の分を届いた順に当て直す（崩れる前触れ・揺れは出さない）
+                ready[genSlot] = true;   // BlockAt・SetBlock が使えるように
                 replaying = true;
-                for (int i = 0; i < pendingN; i++)   // 作っている間に届いた「掘った」と崩落（届いた順。崩落はけが・揺れ無し）
+                int k0 = genRX + genRZ * WR;
+                for (int i = 0; i < digN; i++)
                 {
-                    if (pending[i] < 0) Collapse(-pending[i] - 1, false); else ApplyPacked(pending[i]);
+                    int p = digLog[i];
+                    if (p >= 0) { if (KeyOfPacked(p) == k0) ApplyDigPacked(p, false); }
+                    else { int code = -p - 1; if (code / MineDeco.MAX_PILLARS == k0) Collapse(genSlot, code % MineDeco.MAX_PILLARS, false); }
                 }
-                pendingN = 0;
                 replaying = false;
-                for (int i = 0; i < blastN; i++) ApplyBlast(blastAt[i]);      // 作っている間に起きた爆発
-                blastN = 0;
-                if (safetyFloor != null) safetyFloor.SetActive(false);        // 入口の板の床ができたので、見えない床は消す（下へ掘れるように）
+                gphase = hot ? G_HOT : G_DONE; gstep = 0; return;
             }
-        }
-
-        void Rebuild(int ci)
-        {
-            int slot = slotOf[ci];
-            if (slot < 0) return;   // 遠くて表示していない区画（近づいたら作る）
-            int q = MineMesher.BuildChunk(blocks, MineMesher.ChunkX(ci), MineMesher.ChunkY(ci), MineMesher.ChunkZ(ci), u0, v0, u1, v1, sv, suv, scol, stri, tint);
-            if (q < 0) q = MineMesher.MAX_QUADS;
-            Mesh m = chunkFilters[slot].mesh;
-            m.Clear();
-            if (q > 0)
+            if (gphase == G_HOT)
             {
-                int nv = q * 4, nt = q * 6;
-                Vector3[] v = new Vector3[nv]; System.Array.Copy(sv, v, nv);
-                Vector2[] uv = new Vector2[nv]; System.Array.Copy(suv, uv, nv);
-                Color[] c = new Color[nv]; System.Array.Copy(scol, c, nv);
-                int[] t = new int[nt]; System.Array.Copy(stri, t, nt);
-                m.vertices = v; m.uv = uv; m.colors = c; m.triangles = t;
-                m.RecalculateNormals(); m.RecalculateBounds();
+                HotSlab(genSlot, gstep);
+                if (++gstep >= MineGen.SY) gphase = G_DONE;
+                return;
             }
-            MeshCollider mc = chunkColliders[slot];
-            mc.sharedMesh = null;
-            if (q > 0) mc.sharedMesh = m;
-        }
-
-        /// <summary>自分のまわり（鉱山にいなければ入口）の区画をプールに割り当てる。列が変わった時だけ。</summary>
-        void Stream(bool force)
-        {
-            if (chunkOfSlot == null || chunkOfSlot.Length == 0) return;
-            int px = MineGen.ENTRY_X, pz = MineGen.ENTRY_Z;
-            VRCPlayerApi lp = Networking.LocalPlayer;
-            if (lp != null && run != null && run.InMine())
+            if (gphase == G_DONE)
             {
-                Vector3 l = mineRoot.InverseTransformPoint(lp.GetPosition());
-                px = (int)l.x; pz = (int)l.z;
-            }
-            int ccx = Mathf.Clamp(px / MineGen.CS, 0, MineGen.CX - 1), ccz = Mathf.Clamp(pz / MineGen.CS, 0, MineGen.CZ - 1);
-            int col = ccx + ccz * MineGen.CX;
-            if (!force && col == lastCol) return;
-            lastCol = col;
-            // 範囲の外の枠を空ける
-            for (int s2 = 0; s2 < chunkOfSlot.Length; s2++)
-            {
-                int c = chunkOfSlot[s2];
-                if (c < 0) continue;
-                int dx = MineMesher.ChunkX(c) - ccx, dz = MineMesher.ChunkZ(c) - ccz;
-                if (dx < -viewR || dx > viewR || dz < -viewR || dz > viewR)
+                int s = genSlot;
+                genSlot = -1;
+                // この区域と、まわり 1 区画の表示を作り直す（隣の区域との境目の面）
+                int ox = genRX * MineGen.CX, oz = genRZ * MineGen.CZ;
+                for (int cz = -1; cz <= MineGen.CZ; cz++) for (int cx = -1; cx <= MineGen.CX; cx++)
                 {
-                    slotOf[c] = -1; chunkOfSlot[s2] = -1;
-                    chunkFilters[s2].mesh.Clear(); chunkColliders[s2].sharedMesh = null;
+                    int gx = ox + cx, gz = oz + cz;
+                    if (gx < 0 || gz < 0 || gx >= GCX || gz >= GCZ) continue;
+                    for (int cy = 0; cy < MineGen.CY; cy++) MarkDirty(ChunkIndex(gx, cy, gz));
                 }
-            }
-            if (force) { buildN = 0; for (int s2 = 0; s2 < chunkOfSlot.Length; s2++) { int c = chunkOfSlot[s2]; if (c >= 0) buildQ[buildN++] = c; } }
-            else
-            {
-                // まだ作っていない古い順番から、空けた区画を外す
-                int w = 0;
-                for (int k = 0; k < buildN; k++) if (slotOf[buildQ[k]] >= 0) buildQ[w++] = buildQ[k];
-                buildN = w;
-            }
-            // 近い輪から順に割り当てる（作る順は buildQ の後ろから＝最後に足した遠い物が先にならないよう、遠い輪から積む）
-            int free = 0;
-            for (int r = viewR; r >= 0; r--)
-                for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++)
-                {
-                    if (dx != -r && dx != r && dz != -r && dz != r) continue;   // 輪の上だけ
-                    int x = ccx + dx, z = ccz + dz;
-                    if (x < 0 || x >= MineGen.CX || z < 0 || z >= MineGen.CZ) continue;
-                    for (int y = 0; y < MineGen.CY; y++)
-                    {
-                        int c = MineMesher.ChunkIndex(x, y, z);
-                        if (slotOf[c] >= 0) continue;
-                        while (free < chunkOfSlot.Length && chunkOfSlot[free] >= 0) free++;
-                        if (free >= chunkOfSlot.Length) return;
-                        slotOf[c] = free; chunkOfSlot[free] = c;
-                        chunkFilters[free].transform.localPosition = new Vector3(x * MineGen.CS, y * MineGen.CS, z * MineGen.CS);
-                        if (buildN < buildQ.Length) buildQ[buildN++] = c;
-                    }
-                }
-        }
-
-        // ---- 小物（プールから出して置く）----
-        void HideProps()
-        {
-            if (propPool == null) return;
-            for (int i = 0; i < propPool.Length; i++) if (propPool[i] != null) propPool[i].SetActive(false);
-        }
-
-        void ShowProps()
-        {
-            if (propPool == null || poolStart == null) return;
-            int[] used = new int[MineDeco.MODELS];
-            for (int i = 0; i < propCount[0]; i++)
-            {
-                int m = props[i * MineDeco.PROP_STRIDE];
-                if (m < 0 || m >= MineDeco.MODELS || used[m] >= MineDeco.MaxOf(m)) continue;
-                int k = poolStart[m] + used[m]; used[m]++;
-                if (k >= propPool.Length || propPool[k] == null) continue;
-                Transform t = propPool[k].transform;
-                t.localPosition = new Vector3(props[i * 5 + 1] / 16f, props[i * 5 + 2] / 16f, props[i * 5 + 3] / 16f);
-                t.localRotation = Quaternion.Euler(0f, 90f * props[i * 5 + 4], 0f);
-                propPool[k].SetActive(true);
+                nextProps = 0f;
+                return;
             }
         }
 
-        // ---- 期を越えて洞窟にいた：鉱石の一部が高活性鉱石に（全員同じ場所。1 フレーム 2 枚ずつ）----
-        public void BeginHot() { if (phase == PH_READY && hotY < 0) hotY = 0; }
-        public bool Hotting() { return hotY >= 0; }
-
-        void HotSlab()
-        {
-            for (int n = 0; n < 2 && hotY >= 0; n++)
-            {
-                int y = hotY, row = y * MineGen.LAYER;
-                for (int z = 1; z < MineGen.SZ - 1; z++) for (int x = 1; x < MineGen.SX - 1; x++)
-                {
-                    int i = row + z * MineGen.SX + x;
-                    if (!MineGen.IsOreBlock(blocks[i]) || !MapCycle.TurnsHot(x, y, z, currentSeed)) continue;
-                    blocks[i] = MineGen.HOT_ORE;
-                    dirty[MineMesher.ChunkIndex(x / MineGen.CS, y / MineGen.CS, z / MineGen.CS)] = true;
-                }
-                hotY++; if (hotY >= MineGen.SY) hotY = -1;
-            }
-        }
-
-        // ---- ブロック ----
+        // ================================================================
+        // ブロック（世界の座標）
+        // ================================================================
         public int BlockAt(int x, int y, int z)
         {
-            if (blocks == null || !MineGen.Inside(x, y, z)) return MineGen.STONE;
-            return blocks[MineGen.Index(x, y, z)];
+            if (y < 0 || y >= MineGen.SY || x < 0 || z < 0 || x >= WX || z >= WZ) return MineGen.BLACKROCK;
+            int s = SlotOfKey((x >> 7) + (z >> 7) * WR);
+            if (s < 0 || !ready[s]) return MineGen.STONE;
+            return buf[s][(x & 127) + (z & 127) * MineGen.SX + y * MineGen.LAYER];
         }
 
-        /// <summary>世界の位置 → ブロックの位置（x, y, z を out3 に）。</summary>
+        /// <summary>掘ってよい所か（世界の中・区域ができている・一番上と一番下ではない）。</summary>
+        bool Diggable(int x, int y, int z)
+        {
+            if (y <= 0 || y >= MineGen.SY - 1 || x <= 0 || z <= 0 || x >= WX - 1 || z >= WZ - 1) return false;
+            int s = SlotOfKey((x >> 7) + (z >> 7) * WR);
+            return s >= 0 && ready[s];
+        }
+
         public void ToBlock(Vector3 world, int[] out3)
         {
             Vector3 l = mineRoot.InverseTransformPoint(world);
@@ -367,61 +381,109 @@ namespace BlockWorld
 
         public Vector3 BlockCenter(int x, int y, int z) { return mineRoot.TransformPoint(new Vector3(x + 0.5f, y + 0.5f, z + 0.5f)); }
 
+        public static int EntryGX() { return MineGen.START_R * MineGen.SX + MineGen.ENTRY_X; }
+        public static int EntryGZ() { return MineGen.START_R * MineGen.SZ + MineGen.ENTRY_Z; }
+
         public Vector3 EntryPosition()
         {
-            return mineRoot.TransformPoint(new Vector3(MineGen.ENTRY_X + 0.5f, MineGen.ENTRY_FLOOR_Y + 0.05f, MineGen.ENTRY_Z - 2.5f));
+            return mineRoot.TransformPoint(new Vector3(EntryGX() + 0.5f, MineGen.ENTRY_FLOOR_Y + 0.05f, EntryGZ() - 2.5f));
         }
 
-        /// <summary>入口で鉱山の奥（ブロックの +z）を向く向き。根が z を −1 倍にしているので TransformDirection で向きを出す。</summary>
         public Quaternion EntryRotation()
         {
-            Vector3 f = mineRoot.TransformVector(Vector3.forward); f.y = 0f;   // TransformDirection は z の −1 倍を無視するので Vector で
+            Vector3 f = mineRoot.TransformVector(Vector3.forward); f.y = 0f;
             return Quaternion.LookRotation(f.normalized, Vector3.up);
         }
 
-        public byte[] Blocks() { return blocks; }
-        public int[] Centers() { return centers; }
+        // ---- 区域ごとの中身（敵は区域の中の座標で動く）----
+        /// <summary>世界の (x, z) を含む区域のブロック（できていなければ null）。区域の中の座標は x - RegionOrigin(x)。</summary>
+        public byte[] RegionBlocks(int x, int z) { int s = SlotOfKey(RegionKey(x, z)); return s >= 0 && ready[s] ? buf[s] : null; }
+        public int[] RegionCenters(int x, int z) { int s = SlotOfKey(RegionKey(x, z)); return s >= 0 && ready[s] ? scenters[s] : null; }
+        public static int RegionKey(int x, int z) { return Mathf.Clamp(x >> 7, 0, WR - 1) + Mathf.Clamp(z >> 7, 0, WR - 1) * WR; }
+        public static int RegionOrigin(int x) { return (Mathf.Clamp(x, 0, WX - 1) >> 7) << 7; }
+
+        // 入口の区域（前の 1 つの鉱山と同じ使い方。生成物・小物の部品）
+        public byte[] Blocks() { return RegionBlocks(EntryGX(), EntryGZ()); }
+        public int[] Centers() { return RegionCenters(EntryGX(), EntryGZ()); }
 
         /// <summary>ブロックの場所がどの生成物の中か（無ければ -1）。</summary>
-        public int StructureAt(int x, int y, int z) { return phase == PH_READY ? MineDeco.StructureAt(centers, x, y, z) : -1; }
+        public int StructureAt(int x, int y, int z)
+        {
+            int s = SlotOfKey(RegionKey(x, z));
+            if (s < 0 || !ready[s]) return -1;
+            return MineDeco.StructureAt(scenters[s], x - RegionOrigin(x), y, z - RegionOrigin(z));
+        }
 
-        public static int Pack(int x, int y, int z) { return x + z * MineGen.SX + y * MineGen.SX * MineGen.SZ; }
+        // ---- 入口の区域の小物（部品を落とす GadgetController）。座標は世界 ----
+        public int PropCount() { int s = SlotOfKey(MineGen.START_R + MineGen.START_R * WR); return s >= 0 && ready[s] ? spropN[s] : 0; }
+        public int PropModel(int i) { int s = SlotOfKey(MineGen.START_R + MineGen.START_R * WR); return s >= 0 ? sprops[s][i * MineDeco.PROP_STRIDE] : -1; }
+        public Vector3 PropPosition(int i)
+        {
+            int s = SlotOfKey(MineGen.START_R + MineGen.START_R * WR);
+            if (s < 0) return Vector3.zero;
+            int b = i * MineDeco.PROP_STRIDE; int[] p = sprops[s];
+            return mineRoot.TransformPoint(new Vector3(p[b + 1] / 16f + MineGen.START_R * MineGen.SX, p[b + 2] / 16f, p[b + 3] / 16f + MineGen.START_R * MineGen.SZ));
+        }
+
+        // ================================================================
+        // 掘る
+        // ================================================================
+        public static int Pack(int x, int y, int z) { return y | (z << 7) | (x << 18); }
+        static int KeyOfPacked(int p) { return ((p >> 18) >> 7) + (((p >> 7) & 2047) >> 7) * WR; }
+
+        void Log(int v)
+        {
+            if (digN >= digLog.Length)
+            {
+                if (digLog.Length >= 1 << 20) return;
+                int[] nl = new int[digLog.Length * 2]; System.Array.Copy(digLog, nl, digN); digLog = nl;
+            }
+            digLog[digN++] = v;
+        }
 
         /// <summary>掘る（自分の手元ですぐ消して、ほかの人に送る）。消す前のブロックを返す（掘れなければ 0）。</summary>
         public int Dig(int x, int y, int z)
         {
-            if (!MineGen.Inside(x, y, z) || MineGen.IsBorder(x, y, z)) return 0;
-            int b = blocks[MineGen.Index(x, y, z)];
+            if (!Diggable(x, y, z)) return 0;
+            int b = BlockAt(x, y, z);
             if (b == MineGen.AIR) return 0;
-            ApplyDig(x, y, z);
-            if (phase == PH_READY) RebuildNow(x, y, z);
-            CheckCollapses();   // 自分の一振りで崩れたか（仲間が同時に掘った分も数に入っている）
-            SendCustomNetworkEvent(NetworkEventTarget.Others, nameof(NetDig), Pack(x, y, z), currentSeed);
+            int p = Pack(x, y, z);
+            Log(p);
+            ApplyDigPacked(p, true);
+            RebuildNow(x, y, z);
+            CheckCollapses();
+            SendCustomNetworkEvent(NetworkEventTarget.Others, nameof(NetDig), p, currentSeed);
             return b;
         }
 
         [NetworkCallable(30)]
         public void NetDig(int packed, int seed)
         {
-            if (seed != currentSeed || blocks == null) return;   // ちがう回の鉱山の知らせは捨てる
-            if (phase != PH_READY) { if (pendingN < MAX_PENDING) pending[pendingN++] = packed; return; }
-            ApplyPacked(packed);
+            if (seed != currentSeed || buf == null || packed < 0) return;
+            Log(packed);
+            ApplyDigPacked(packed, true);
+            CheckCollapses();
         }
 
-        void ApplyPacked(int packed)
+        void ApplyDigPacked(int p, bool fx)
         {
-            int y = packed / (MineGen.SX * MineGen.SZ), rem = packed % (MineGen.SX * MineGen.SZ);
-            int z = rem / MineGen.SX, x = rem % MineGen.SX;
-            if (MineGen.Inside(x, y, z) && !MineGen.IsBorder(x, y, z) && blocks[MineGen.Index(x, y, z)] != MineGen.AIR) ApplyDig(x, y, z);
-            if (!replaying) CheckCollapses();   // 仲間と同時に掘って数がそろった柱も（崩れるのは 1 回だけ）
+            int x = p >> 18, z = (p >> 7) & 2047, y = p & 127;
+            int s = SlotOfKey(RegionKey(x, z));
+            if (s < 0 || !ready[s]) return;   // 読み込んでいない区域：記録だけ（読み込んだら当てる）
+            int lx = x & 127, lz = z & 127;
+            int i = lx + lz * MineGen.SX + y * MineGen.LAYER;
+            if (buf[s][i] == MineGen.AIR) return;
+            buf[s][i] = MineGen.AIR;
+            int pi = MineDeco.PillarAt(spill[s], spillN[s], lx, y, lz);
+            if (pi >= 0 && !spillDown[s][pi])
+            {
+                spillDug[s][pi]++;
+                if (spillDug[s][pi] == MineDeco.PILLAR_COLLAPSE - 1 && fx && !replaying) Creak(s, pi);
+            }
+            MarkAround(x, y, z);
         }
 
-        /// <summary>自分の手元だけで消す（爆薬：全員が同じ所を消すので知らせない）。</summary>
-        int genDay;
-        public GameObject safetyFloor;      // 入口の見えない床（鉱山ができるまで落ちないように。できたら消す）
-        int[] blastAt = new int[16]; int blastN;
-
-        /// <summary>爆薬（鉱山ができる前に起きたら、できてから同じように壊す）。</summary>
+        /// <summary>爆薬（入口の区域ができる前なら、できてから同じように壊す）。</summary>
         public void QueueBlast(int x, int y, int z)
         {
             if (phase == PH_READY) { ApplyBlast(Pack(x, y, z)); return; }
@@ -430,97 +492,79 @@ namespace BlockWorld
 
         void ApplyBlast(int packed)
         {
-            int y0 = packed / (MineGen.SX * MineGen.SZ), rem = packed % (MineGen.SX * MineGen.SZ);
-            int x0 = rem % MineGen.SX, z0 = rem / MineGen.SX;
+            int x0 = packed >> 18, z0 = (packed >> 7) & 2047, y0 = packed & 127;
             int r = GadgetMath.BOMB_RADIUS;
-            for (int dy = -r; dy <= r; dy++)
-                for (int dz = -r; dz <= r; dz++)
-                    for (int dx = -r; dx <= r; dx++)
-                    {
-                        int x = x0 + dx, y = y0 + dy, z = z0 + dz;
-                        int b = BlockAt(x, y, z);
-                        if (b == MineGen.AIR || PickaxeMath.BlockHardness(b) <= 0 || PickaxeMath.BlockHardness(b) >= 5 || Unbreakable(b)) continue;   // 迷宮の壁は壊れない
-                        DigLocal(x, y, z);
-                    }
+            for (int dy = -r; dy <= r; dy++) for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++)
+            {
+                int x = x0 + dx, y = y0 + dy, z = z0 + dz;
+                int b = BlockAt(x, y, z);
+                if (b == MineGen.AIR || PickaxeMath.BlockHardness(b) <= 0 || PickaxeMath.BlockHardness(b) >= 5 || Unbreakable(b)) continue;
+                DigLocal(x, y, z);
+            }
         }
 
+        /// <summary>自分の手元だけで消す（爆薬：全員が同じ所を消すので知らせない。記録には残す）。</summary>
         public void DigLocal(int x, int y, int z)
         {
-            if (!MineGen.Inside(x, y, z) || MineGen.IsBorder(x, y, z) || blocks == null) return;
-            if (phase != PH_READY) { if (pendingN < MAX_PENDING) pending[pendingN++] = Pack(x, y, z); return; }
-            if (blocks[MineGen.Index(x, y, z)] != MineGen.AIR) ApplyDig(x, y, z);
+            if (!Diggable(x, y, z) || BlockAt(x, y, z) == MineGen.AIR) return;
+            int p = Pack(x, y, z);
+            Log(p);
+            ApplyDigPacked(p, true);
         }
 
-        void ApplyDig(int x, int y, int z)
-        {
-            blocks[MineGen.Index(x, y, z)] = MineGen.AIR;
-            int pi = MineDeco.PillarAt(pillars, pillarN, x, y, z);
-            if (pi >= 0 && !pillarDown[pi])
-            {
-                pillarDug[pi]++;   // 崩れるかは、掘った人が決めて全員へ知らせる（NetCollapse）。ここは前触れだけ
-                if (pillarDug[pi] == MineDeco.PILLAR_COLLAPSE - 1 && phase == PH_READY && !replaying) Creak(pi);
-            }
-            if (phase != PH_READY) return;
-            int n = MineMesher.AffectedChunks(x, y, z, affected);
-            // 自分で掘った所はすぐ（手ごたえ）、まとめて来たものは次のフレームから少しずつ
-            for (int k = 0; k < n; k++) dirty[affected[k]] = true;
-        }
-
-        bool[] pillarSent = new bool[MineDeco.MAX_PILLARS];
-
-        /// <summary>掘った人（つるはし・爆薬を置いた人）が呼ぶ：数がそろった柱を全員へ崩す（1 本につき 1 回だけ知らせる）。ハンターにも聞こえる。</summary>
+        // ---- 崩れる柱（区域ごと。知らせは code = 区域の番号 × MAX_PILLARS + 柱の番号）----
         public void CheckCollapses()
         {
-            if (phase != PH_READY) return;
-            for (int i = 0; i < pillarN; i++)
+            for (int s = 0; s < RS; s++)
             {
-                if (pillarDown[i] || pillarSent[i] || pillarDug[i] < MineDeco.PILLAR_COLLAPSE) continue;
-                pillarSent[i] = true;
-                SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetCollapse), i, currentSeed);
-                if (run != null && run.enemies != null) run.enemies.Noise(PillarFoot(i), EnemyMath.NOISE_BLAST);
+                if (!ready[s]) continue;
+                for (int i = 0; i < spillN[s]; i++)
+                {
+                    if (spillDown[s][i] || spillSent[s][i] || spillDug[s][i] < MineDeco.PILLAR_COLLAPSE) continue;
+                    spillSent[s][i] = true;
+                    SendCustomNetworkEvent(NetworkEventTarget.All, nameof(NetCollapse), key[s] * MineDeco.MAX_PILLARS + i, currentSeed);
+                    if (run != null && run.enemies != null) run.enemies.Noise(PillarFoot(s, i), EnemyMath.NOISE_BLAST);
+                }
             }
         }
 
         [NetworkCallable(5)]
-        public void NetCollapse(int i, int seed)
+        public void NetCollapse(int code, int seed)
         {
-            if (seed != currentSeed || i < 0 || i >= MineDeco.MAX_PILLARS) return;
-            if (phase != PH_READY) { if (pendingN < MAX_PENDING) pending[pendingN++] = -(i + 1); return; }   // 掘った知らせと同じ列に（届いた順に当てる）
-            Collapse(i, true);
+            if (seed != currentSeed || code < 0 || buf == null) return;
+            Log(-(code + 1));
+            int s = SlotOfKey(code / MineDeco.MAX_PILLARS);
+            if (s >= 0 && ready[s]) Collapse(s, code % MineDeco.MAX_PILLARS, true);
         }
 
-        Vector3 PillarTop(int i) { return BlockCenter(pillars[i * 4] + 1, pillars[i * 4 + 3] - 1, pillars[i * 4 + 1] + 1); }
-        Vector3 PillarFoot(int i) { return BlockCenter(pillars[i * 4] + 1, pillars[i * 4 + 2], pillars[i * 4 + 1] + 1); }
+        Vector3 PillarTop(int s, int i) { int[] p = spill[s]; int ox = (key[s] % WR) * MineGen.SX, oz = (key[s] / WR) * MineGen.SZ; return BlockCenter(ox + p[i * 4] + 1, p[i * 4 + 3] - 1, oz + p[i * 4 + 1] + 1); }
+        Vector3 PillarFoot(int s, int i) { int[] p = spill[s]; int ox = (key[s] % WR) * MineGen.SX, oz = (key[s] / WR) * MineGen.SZ; return BlockCenter(ox + p[i * 4] + 1, p[i * 4 + 2], oz + p[i * 4 + 1] + 1); }
 
-        /// <summary>柱がきしむ（あと 1 つで崩れる）：天井から砂がこぼれ、低い音。</summary>
-        void Creak(int i)
+        void Creak(int s, int i)
         {
-            if (dust != null) { dust.transform.position = PillarTop(i); dust.Emit(25); }
-            if (collapseSound != null) { collapseSound.transform.position = PillarTop(i); collapseSound.pitch = 1.6f; collapseSound.PlayOneShot(collapseSound.clip, 0.35f); }
+            if (dust != null) { dust.transform.position = PillarTop(s, i); dust.Emit(25); }
+            if (collapseSound != null) { collapseSound.transform.position = PillarTop(s, i); collapseSound.pitch = 1.6f; collapseSound.PlayOneShot(collapseSound.clip, 0.35f); }
             VRCPlayerApi lp = Networking.LocalPlayer;
-            if (hud != null && lp != null && Vector3.Distance(lp.GetPosition(), PillarFoot(i)) < 12f) hud.Shake(0.15f);
+            if (hud != null && lp != null && Vector3.Distance(lp.GetPosition(), PillarFoot(s, i)) < 12f) hud.Shake(0.15f);
         }
 
-        /// <summary>
-        /// 天井が崩れる（全員の手元で同じように）：柱の残りは崩れて消え、まわりの床にがれき（砂利）が積もる。
-        /// 近く（3.5m）にいた人は大けが、遠くまで揺れて、ハンターにも聞こえる。
-        /// </summary>
-        void Collapse(int i, bool fx)
+        void Collapse(int s, int i, bool fx)
         {
-            if (i >= pillarN || pillarDown[i]) return;
-            pillarDown[i] = true;
-            int px = pillars[i * 4], pz = pillars[i * 4 + 1], y0 = pillars[i * 4 + 2], y1 = pillars[i * 4 + 3];
+            if (i >= spillN[s] || spillDown[s][i]) return;
+            spillDown[s][i] = true;
+            int[] p = spill[s];
+            int ox = (key[s] % WR) * MineGen.SX, oz = (key[s] / WR) * MineGen.SZ;
+            int px = ox + p[i * 4], pz = oz + p[i * 4 + 1], y0 = p[i * 4 + 2], y1 = p[i * 4 + 3];
             for (int dx = 0; dx < 2; dx++) for (int dz = 0; dz < 2; dz++) for (int y = y0; y < y1; y++) SetBlock(px + dx, y, pz + dz, MineGen.AIR);
-            for (int dx = -2; dx <= 3; dx++)
-                for (int dz = -2; dz <= 3; dz++)
-                {
-                    float r = PropMath.Hash01(currentSeed, px + dx, y0, pz + dz, 55);
-                    bool inner = dx >= -1 && dx <= 2 && dz >= -1 && dz <= 2;
-                    if (BlockAt(px + dx, y0, pz + dz) == MineGen.AIR && (inner || r < 0.6f)) SetBlock(px + dx, y0, pz + dz, MineGen.GRAVEL);
-                    if (inner && r < 0.5f && BlockAt(px + dx, y0 + 1, pz + dz) == MineGen.AIR) SetBlock(px + dx, y0 + 1, pz + dz, MineGen.GRAVEL);
-                }
-            Vector3 foot = PillarFoot(i);
-            UnburyLocal();   // 全員同じがれき。埋まった自分だけ上へ出す
+            for (int dx = -2; dx <= 3; dx++) for (int dz = -2; dz <= 3; dz++)
+            {
+                float r = PropMath.Hash01(currentSeed, px + dx, y0, pz + dz, 55);
+                bool inner = dx >= -1 && dx <= 2 && dz >= -1 && dz <= 2;
+                if (BlockAt(px + dx, y0, pz + dz) == MineGen.AIR && (inner || r < 0.6f)) SetBlock(px + dx, y0, pz + dz, MineGen.GRAVEL);
+                if (inner && r < 0.5f && BlockAt(px + dx, y0 + 1, pz + dz) == MineGen.AIR) SetBlock(px + dx, y0 + 1, pz + dz, MineGen.GRAVEL);
+            }
+            Vector3 foot = PillarFoot(s, i);
+            UnburyLocal();
             if (!fx) return;
             if (dust != null) { dust.transform.position = foot + Vector3.up * 2f; dust.Emit(120); }
             if (collapseSound != null) { collapseSound.transform.position = foot; collapseSound.pitch = 1f; collapseSound.PlayOneShot(collapseSound.clip, 1f); }
@@ -534,7 +578,6 @@ namespace BlockWorld
 
         int[] occ3 = new int[3];
 
-        /// <summary>自分ががれきに埋まっていたら、上の空いている所へ出す。</summary>
         void UnburyLocal()
         {
             VRCPlayerApi lp = Networking.LocalPlayer;
@@ -549,18 +592,230 @@ namespace BlockWorld
 
         void SetBlock(int x, int y, int z, byte v)
         {
-            if (!MineGen.Inside(x, y, z) || MineGen.IsBorder(x, y, z)) return;
-            blocks[MineGen.Index(x, y, z)] = v;
-            if (phase != PH_READY) return;
-            int n = MineMesher.AffectedChunks(x, y, z, affected);
-            for (int k = 0; k < n; k++) dirty[affected[k]] = true;
+            if (!Diggable(x, y, z)) return;
+            int s = SlotOfKey(RegionKey(x, z));
+            buf[s][(x & 127) + (z & 127) * MineGen.SX + y * MineGen.LAYER] = v;
+            MarkAround(x, y, z);
+        }
+
+        // ---- 期を越えて洞窟にいた：鉱石の一部が高活性鉱石に（全員同じ場所）----
+        public void BeginHot() { if (hot || buf == null) return; hot = true; hotSlot = 0; hotY = 0; }
+        public bool Hotting() { return hot && hotSlot >= 0; }
+
+        void HotStep()
+        {
+            if (hotSlot < 0) return;
+            while (hotSlot < RS && (!ready[hotSlot] || hotSlot == genSlot)) { hotSlot++; hotY = 0; }
+            if (hotSlot >= RS) { hotSlot = -1; return; }
+            HotSlab(hotSlot, hotY); HotSlab(hotSlot, hotY + 1);
+            hotY += 2;
+            if (hotY >= MineGen.SY) { hotSlot++; hotY = 0; }
+        }
+
+        void HotSlab(int s, int y)
+        {
+            if (y <= 0 || y >= MineGen.SY - 1) return;
+            byte[] b = buf[s];
+            int ox = (key[s] % WR) * MineGen.SX, oz = (key[s] / WR) * MineGen.SZ;
+            int row = y * MineGen.LAYER;
+            for (int z = 0; z < MineGen.SZ; z++) for (int x = 0; x < MineGen.SX; x++)
+            {
+                int i = row + z * MineGen.SX + x;
+                if (!MineGen.IsOreBlock(b[i]) || !MapCycle.TurnsHot(ox + x, y, oz + z, currentSeed)) continue;
+                b[i] = MineGen.HOT_ORE;
+                if (ready[s]) MarkDirty(ChunkIndex((ox + x) >> 4, y >> 4, (oz + z) >> 4));
+            }
+        }
+
+        // ================================================================
+        // 表示（近くの区画だけ）
+        // ================================================================
+        public static int ChunkIndex(int gcx, int cy, int gcz) { return gcx + gcz * GCX + cy * GCX * GCZ; }
+        static int CGX(int c) { return c % GCX; }
+        static int CGZ(int c) { return (c / GCX) % GCZ; }
+        static int CGY(int c) { return c / (GCX * GCZ); }
+
+        void MarkDirty(int c)
+        {
+            if (c < 0 || c >= slotOf.Length || slotOf[c] < 0 || dirtyF[c] || dirtyN >= dirtyQ.Length) return;
+            dirtyF[c] = true; dirtyQ[dirtyN++] = c;
+        }
+
+        void MarkAround(int x, int y, int z)
+        {
+            int cx = x >> 4, cy = y >> 4, cz = z >> 4, lx = x & 15, ly = y & 15, lz = z & 15;
+            MarkDirty(ChunkIndex(cx, cy, cz));
+            if (lx == 0 && cx > 0) MarkDirty(ChunkIndex(cx - 1, cy, cz));
+            if (lx == 15 && cx < GCX - 1) MarkDirty(ChunkIndex(cx + 1, cy, cz));
+            if (ly == 0 && cy > 0) MarkDirty(ChunkIndex(cx, cy - 1, cz));
+            if (ly == 15 && cy < MineGen.CY - 1) MarkDirty(ChunkIndex(cx, cy + 1, cz));
+            if (lz == 0 && cz > 0) MarkDirty(ChunkIndex(cx, cy, cz - 1));
+            if (lz == 15 && cz < GCZ - 1) MarkDirty(ChunkIndex(cx, cy, cz + 1));
         }
 
         /// <summary>今すぐ作り直す（自分のツルハシで掘ったとき）。</summary>
         void RebuildNow(int x, int y, int z)
         {
-            int n = MineMesher.AffectedChunks(x, y, z, affected);
-            for (int k = 0; k < n; k++) { dirty[affected[k]] = false; Rebuild(affected[k]); }
+            int cx = x >> 4, cy = y >> 4, cz = z >> 4;
+            int c = ChunkIndex(cx, cy, cz);
+            if (dirtyF[c]) { dirtyF[c] = false; }
+            Rebuild(c);
+        }
+
+        void Rebuild(int c)
+        {
+            int slot = slotOf[c];
+            if (slot < 0) return;
+            int gcx = CGX(c), gcz = CGZ(c), cy = CGY(c);
+            int s0 = SlotOfKey(RegionKey(gcx * 16, gcz * 16));
+            Mesh m = chunkFilters[slot].mesh;
+            if (s0 < 0 || !ready[s0]) { m.Clear(); chunkColliders[slot].sharedMesh = null; return; }
+            // まわり 1 マス付きで集める（区域の中は直接読む）
+            int ox = gcx * 16 - 1, oy = cy * 16 - 1, oz = gcz * 16 - 1, P = MineMesher.PAD;
+            byte[] b0 = buf[s0];
+            int rx0 = (gcx * 16) & ~127, rz0 = (gcz * 16) & ~127;
+            for (int y = 0; y < P; y++)
+            {
+                int gy = oy + y;
+                for (int z = 0; z < P; z++)
+                {
+                    int gz = oz + z;
+                    for (int x = 0; x < P; x++)
+                    {
+                        int gx = ox + x;
+                        byte v;
+                        if (gy < 0 || gy >= MineGen.SY) v = MineGen.BLACKROCK;
+                        else if (gx >= rx0 && gx < rx0 + 128 && gz >= rz0 && gz < rz0 + 128) v = b0[(gx - rx0) + (gz - rz0) * MineGen.SX + gy * MineGen.LAYER];
+                        else v = (byte)BlockAt(gx, gy, gz);
+                        pad[x + z * P + y * P * P] = v;
+                    }
+                }
+            }
+            int q = MineMesher.BuildPadded(pad, u0, v0, u1, v1, sv, suv, scol, stri, tint);
+            if (q < 0) q = MineMesher.MAX_QUADS;
+            m.Clear();
+            if (q > 0)
+            {
+                int nv = q * 4, nt = q * 6;
+                Vector3[] v2 = new Vector3[nv]; System.Array.Copy(sv, v2, nv);
+                Vector2[] uv = new Vector2[nv]; System.Array.Copy(suv, uv, nv);
+                Color[] col = new Color[nv]; System.Array.Copy(scol, col, nv);
+                int[] t = new int[nt]; System.Array.Copy(stri, t, nt);
+                m.vertices = v2; m.uv = uv; m.colors = col; m.triangles = t;
+                m.RecalculateNormals(); m.RecalculateBounds();
+            }
+            MeshCollider mc = chunkColliders[slot];
+            mc.sharedMesh = null;
+            if (q > 0) mc.sharedMesh = m;
+        }
+
+        /// <summary>自分のまわりの区画をプールに割り当てる（列が変わった時だけ）。</summary>
+        void Stream(bool force)
+        {
+            if (chunkOfSlot == null || chunkOfSlot.Length == 0) return;
+            Vector3 c0 = Center();
+            int ccx = Mathf.Clamp((int)c0.x >> 4, 0, GCX - 1), ccz = Mathf.Clamp((int)c0.z >> 4, 0, GCZ - 1);
+            int col = ccx + ccz * GCX;
+            if (!force && col == lastCol) return;
+            lastCol = col;
+            for (int s2 = 0; s2 < chunkOfSlot.Length; s2++)
+            {
+                int c = chunkOfSlot[s2];
+                if (c < 0) continue;
+                int dx = CGX(c) - ccx, dz = CGZ(c) - ccz;
+                if (dx < -viewR || dx > viewR || dz < -viewR || dz > viewR)
+                {
+                    slotOf[c] = -1; chunkOfSlot[s2] = -1; dirtyF[c] = false;
+                    chunkFilters[s2].mesh.Clear(); chunkColliders[s2].sharedMesh = null;
+                }
+            }
+            int w = 0;
+            for (int k = 0; k < buildN; k++) if (slotOf[buildQ[k]] >= 0) buildQ[w++] = buildQ[k];
+            buildN = w;
+            int free = 0;
+            for (int r = viewR; r >= 0; r--)
+                for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++)
+                {
+                    if (dx != -r && dx != r && dz != -r && dz != r) continue;
+                    int x = ccx + dx, z = ccz + dz;
+                    if (x < 0 || x >= GCX || z < 0 || z >= GCZ) continue;
+                    for (int y = 0; y < MineGen.CY; y++)
+                    {
+                        int c = ChunkIndex(x, y, z);
+                        if (slotOf[c] >= 0) continue;
+                        while (free < chunkOfSlot.Length && chunkOfSlot[free] >= 0) free++;
+                        if (free >= chunkOfSlot.Length) return;
+                        slotOf[c] = free; chunkOfSlot[free] = c;
+                        chunkFilters[free].transform.localPosition = new Vector3(x * MineGen.CS, y * MineGen.CS, z * MineGen.CS);
+                        if (buildN < buildQ.Length) buildQ[buildN++] = c;
+                    }
+                }
+        }
+
+        // ================================================================
+        // 小物：読み込んだ区域の中から、自分に近い順にモデルごとのプールへ（遠い物の分が足りなくならない）
+        // ================================================================
+        void HideProps()
+        {
+            if (propPool == null) return;
+            for (int i = 0; i < propPool.Length; i++) if (propPool[i] != null) propPool[i].SetActive(false);
+            shownN = 0;
+        }
+
+        void PropStep()
+        {
+            if (propPool == null || poolStart == null) { propPass = -1; return; }
+            float[] ring = { 10f, 20f, 34f, 56f, 90f };
+            if (propPass < ring.Length)
+            {
+                float r0 = propPass == 0 ? -1f : ring[propPass - 1] * ring[propPass - 1], r1 = ring[propPass] * ring[propPass];
+                for (int s = 0; s < RS; s++)
+                {
+                    if (!ready[s]) continue;
+                    int ox = (key[s] % WR) * MineGen.SX, oz = (key[s] / WR) * MineGen.SZ;
+                    int[] p = sprops[s]; bool[] on = propOn[s];
+                    for (int i = 0; i < spropN[s]; i++)
+                    {
+                        int m = p[i * MineDeco.PROP_STRIDE];
+                        if (m < 0 || m >= MineDeco.MODELS || usedM[m] >= MineDeco.MaxOf(m)) continue;
+                        float dx = p[i * MineDeco.PROP_STRIDE + 1] / 16f + ox - propCenter.x, dy = p[i * MineDeco.PROP_STRIDE + 2] / 16f - propCenter.y, dz = p[i * MineDeco.PROP_STRIDE + 3] / 16f + oz - propCenter.z;
+                        float d = dx * dx + dy * dy * 4f + dz * dz;
+                        if (d <= r0 || d > r1) continue;
+                        usedM[m]++; on[i] = true;
+                    }
+                }
+                propPass++;
+                return;
+            }
+            // 割り当てた物を置く
+            int[] used = new int[MineDeco.MODELS];
+            shownN = 0;
+            for (int s = 0; s < RS; s++)
+            {
+                if (!ready[s]) continue;
+                int ox = (key[s] % WR) * MineGen.SX, oz = (key[s] / WR) * MineGen.SZ;
+                int[] p = sprops[s]; bool[] on = propOn[s];
+                for (int i = 0; i < spropN[s]; i++)
+                {
+                    if (!on[i]) continue;
+                    int b = i * MineDeco.PROP_STRIDE, m = p[b];
+                    int k = poolStart[m] + used[m]; used[m]++;
+                    if (k >= propPool.Length || propPool[k] == null) continue;
+                    Transform t = propPool[k].transform;
+                    Vector3 lp = new Vector3(p[b + 1] / 16f + ox, p[b + 2] / 16f, p[b + 3] / 16f + oz);
+                    t.localPosition = lp;
+                    t.localRotation = Quaternion.Euler(0f, 90f * p[b + 4], 0f);
+                    propPool[k].SetActive(true);
+                    if (shownN < shownModel.Length) { shownModel[shownN] = m; shownPos[shownN] = lp; shownN++; }
+                }
+            }
+            for (int m = 0; m < MineDeco.MODELS; m++)
+                for (int k = used[m]; k < MineDeco.MaxOf(m); k++)
+                {
+                    int j = poolStart[m] + k;
+                    if (j < propPool.Length && propPool[j] != null) propPool[j].SetActive(false);
+                }
+            propPass = -1; nextProps = Time.time + 2f;
         }
     }
 }

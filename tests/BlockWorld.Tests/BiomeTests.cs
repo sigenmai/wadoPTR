@@ -34,7 +34,7 @@ namespace BlockWorld.Tests
             var vol = Count(Gen(SeedFor(MineBiome.VOLCANO)));
             Assert.Greater(cor[MineGen.MOSS], 20000, "侵食：壁の苔");
             Assert.Greater(cor[MineGen.BLACKROCK], cor[MineGen.STONE] * 5, "侵食：黒い岩が大半");
-            Assert.Greater(vol[MineGen.LAVA], 2000, "火山：溶岩のたまり");
+            Assert.Greater(vol[MineGen.LAVA], 800, "火山：溶岩のたまり");
             Assert.Greater(vol[MineGen.MAGMA], 10000, "火山：光るひび");
             Assert.Less(vol[MineGen.STONE], vol[MineGen.HARDSTONE] / 5, "火山：硬い岩が大半");
         }

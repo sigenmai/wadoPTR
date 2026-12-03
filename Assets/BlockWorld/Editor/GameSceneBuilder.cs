@@ -34,11 +34,11 @@ namespace BlockWorld.EditorTools
             var mineRoot = new GameObject("Mine");
             mineRoot.transform.SetParent(game.transform, false);
             // 確認画像（右手系）と同じ並びにするため、拠点と同じく z を −1 倍（中の座標はブロックのまま）
-            mineRoot.transform.position = MINE_ORIGIN + new Vector3(0f, 0f, MineGen.SZ);
+            mineRoot.transform.position = MINE_ORIGIN + new Vector3(-MineGen.START_R * MineGen.SX, 0f, MineGen.SZ + MineGen.START_R * MineGen.SZ);   // 広い世界：入口の区域が前の鉱山と同じ所に来るように
             mineRoot.transform.localScale = new Vector3(1f, 1f, -1f);
             MeshFilter[] filters; MeshCollider[] colliders;
             PerfTestBuilder.MakeChunks(mineRoot.transform, PerfTestBuilder.EnsureMaterial(), out filters, out colliders, MineWorld.POOL);
-            Vector3 entryLocal = new Vector3(MineGen.ENTRY_X + 0.5f, MineGen.ENTRY_FLOOR_Y, MineGen.ENTRY_Z + 0.5f);
+            Vector3 entryLocal = new Vector3(MineWorld.EntryGX() + 0.5f, MineGen.ENTRY_FLOOR_Y, MineWorld.EntryGZ() + 0.5f);   // 世界の座標（入口の区域）
             var floor = new GameObject("EntrySafetyFloor");                   // 入口の板の床ができるまで落ちないように
             floor.transform.SetParent(mineRoot.transform, false);
             floor.transform.localPosition = entryLocal + new Vector3(0f, -0.1f, 0f);

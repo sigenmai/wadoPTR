@@ -19,7 +19,7 @@ namespace BlockWorld
     public class MineGen : UdonSharp.UdonSharpBehaviour
     {
         // ---- 大きさ ----
-        public const int SX = 320, SY = 128, SZ = 320;  // 横は 320 × 320（近くの区画だけ表示する）、深さ 128
+        public const int SX = 128, SY = 128, SZ = 128;  // 区域（region）1 つの大きさ。世界は区域を 16×16 並べた 2048×2048（MineWorld）
         public const int CS = 16;                       // 区画の 1 辺
         public const int CX = SX / CS, CY = SY / CS, CZ = SZ / CS;   // 8 x 8 x 8 = 512 区画
         public const int AREA = (SX * SZ) / (64 * 64);  // 64×64 のときを 1 とした広さ（洞窟・部屋・鉱脈・生成物・小物の数に掛ける）
@@ -104,7 +104,7 @@ namespace BlockWorld
         public const int WORMS = 36 * AREA;     // 穴を掘る虫の数（1 本目は入口から下へ降りる本道）
         public const int WORM_STEPS = 70;
         public const int ROOMS = 5 * AREA;      // 空洞（前より大きく、数は控えめ）
-        public const int GIANT_ROOMS = 3;       // 大空洞（半径 13〜20 の、見上げるほどの空間）
+        public const int GIANT_ROOMS = 1;       // 大空洞（半径 13〜20 の、見上げるほどの空間）
         public const int VEINS = 260 * AREA;
 
         public static int Index(int x, int y, int z) { return x + z * SX + y * LAYER; }
@@ -114,10 +114,51 @@ namespace BlockWorld
             return x >= 0 && x < SX && y >= 0 && y < SY && z >= 0 && z < SZ;
         }
 
-        /// <summary>外枠（掘れない壁）。一番外の 1 マスと、一番深い床。</summary>
+        /// <summary>外枠（掘れない所）。一番深い床と一番上だけ。横は隣の区域へ続いている（世界の端は MineWorld が止める）。</summary>
         public static bool IsBorder(int x, int y, int z)
         {
-            return x <= 0 || x >= SX - 1 || z <= 0 || z >= SZ - 1 || y <= 0 || y >= SY - 1;
+            return y <= 0 || y >= SY - 1;
+        }
+
+        // ---- 区域と区域をつなぐ道（座標だけで決まる。隣の区域も同じ所に穴をあけるのでつながる）----
+        static int EdgeHash(int a, int b, int c)
+        {
+            int h = a * 0x27D4EB2D + b * 0x165667B1 + c * 0x61C88647 + 0x3C6EF372;
+            h ^= (h >> 15) & 0x0001FFFF; h *= 0x2C1B3C6D; h ^= (h >> 12) & 0x000FFFFF;
+            return h & 0x7FFFFFFF;
+        }
+
+        /// <summary>区域の真ん中の広間の高さ。</summary>
+        public static int HubY(int rx, int rz) { return 30 + EdgeHash(rx, rz, 7) % 70; }
+
+        /// <summary>
+        /// 区域 (rx, rz) の、隣との境目の 4 か所の口から真ん中の広間まで掘る（worldR：世界の区域の数。端の外側には掘らない）。
+        /// 口の位置と高さは境目ごとに決まる（両側の区域で同じ）。
+        /// </summary>
+        public static void CarveConnectors(byte[] b, int rx, int rz, int worldR)
+        {
+            int hy = HubY(rx, rz);
+            CarveSphere(b, SX / 2 + 0.5f, hy + 2f, SZ / 2 + 0.5f, 5f);
+            for (int e = 0; e < 4; e++)
+            {
+                // e: 0 = -X, 1 = +X, 2 = -Z, 3 = +Z。境目の番号は小さい方の区域の座標で
+                int nx = rx + (e == 0 ? -1 : e == 1 ? 1 : 0), nz = rz + (e == 2 ? -1 : e == 3 ? 1 : 0);
+                if (nx < 0 || nz < 0 || nx >= worldR || nz >= worldR) continue;
+                int ex2 = e <= 1 ? (e == 0 ? rx : rx + 1) : rx, ez2 = e >= 2 ? (e == 2 ? rz : rz + 1) : rz;
+                int h = EdgeHash(ex2, ez2, e <= 1 ? 1 : 2);
+                int t = 16 + h % (SX - 32), y = 24 + (h >> 8) % 80;
+                float x0 = e == 0 ? 0f : e == 1 ? SX - 1f : t + 0.5f, z0 = e == 2 ? 0f : e == 3 ? SZ - 1f : t + 0.5f;
+                float x1 = SX / 2 + 0.5f, z1 = SZ / 2 + 0.5f;
+                int n = 90;
+                for (int k = 0; k <= n; k++)
+                {
+                    float f = k / (float)n;
+                    // 前半は口の高さのまま奥へ、後半で広間の高さへ（坂）
+                    float px = x0 + (x1 - x0) * f, pz = z0 + (z1 - z0) * f;
+                    float py = f < 0.5f ? y + 1.5f : y + 1.5f + (hy - y) * (f - 0.5f) * 2f;
+                    CarveSphere(b, px, py, pz, 1.8f);
+                }
+            }
         }
 
         public static int DepthOf(int y) { return SY - 1 - y; }
@@ -202,9 +243,9 @@ namespace BlockWorld
             int x0 = Mathf.FloorToInt(cx - r), x1 = Mathf.CeilToInt(cx + r);
             int y0 = Mathf.FloorToInt(cy - r), y1 = Mathf.CeilToInt(cy + r);
             int z0 = Mathf.FloorToInt(cz - r), z1 = Mathf.CeilToInt(cz + r);
-            if (x0 < 1) x0 = 1; if (x1 > SX - 2) x1 = SX - 2;
+            if (x0 < 0) x0 = 0; if (x1 > SX - 1) x1 = SX - 1;   // 横は区域の端まで（隣とつながる）
             if (y0 < 1) y0 = 1; if (y1 > SY - 2) y1 = SY - 2;
-            if (z0 < 1) z0 = 1; if (z1 > SZ - 2) z1 = SZ - 2;
+            if (z0 < 0) z0 = 0; if (z1 > SZ - 1) z1 = SZ - 1;
             float rr = r * r;
             int n = 0;
             for (int y = y0; y <= y1; y++)
@@ -471,31 +512,46 @@ namespace BlockWorld
             GenerateAll(b, seed, rank, GOLD, props, count, placed, centers);
         }
 
-        /// <summary>bestOre：その日いちばん相場の良い鉱石（イベント「相場の良い鉱石が多い」。MineEvents.BestOre）。</summary>
+        /// <summary>bestOre：その日いちばん相場の良い鉱石（イベント「相場の良い鉱石が多い」。MineEvents.BestOre）。最初の区域（入口のある所）だけを作る。</summary>
         public static void GenerateAll(byte[] b, int seed, int rank, int bestOre, int[] props, int[] count, int[] placed, int[] centers)
         {
+            GenerateRegion(b, seed, rank, bestOre, props, count, placed, centers, START_R, START_R, WORLD_R);
+        }
+
+        public const int WORLD_R = 16;                    // 世界の区域の数（16×16 = 2048×2048）
+        public const int START_R = 8;                     // 入口のある区域
+
+        /// <summary>区域ごとの乱数の種（地形は TERRAIN_SEED から、中身はその期の種から）。</summary>
+        public static int RegionSeed(int seed, int rx, int rz) { int h = seed ^ (rx * 0x45D9F3B) ^ (rz * 0x119DE1F3); return h == 0 ? 1 : h; }
+
+        /// <summary>区域 (rx, rz) を全部作る。Udon では MineWorld が同じ順に少しずつ呼ぶ。</summary>
+        public static void GenerateRegion(byte[] b, int seed, int rank, int bestOre, int[] props, int[] count, int[] placed, int[] centers, int rx, int rz, int worldR)
+        {
+            bool start = rx == START_R && rz == START_R;
             int[] rng = new int[1];
-            Seed(rng, seed);
+            Seed(rng, RegionSeed(seed, rx, rz));
             int biome = MineBiome.Of(seed, rank);
             FillLayers(b);
-            CarveEntry(b);
+            if (start) CarveEntry(b);
             count[0] = 0;
             if (centers == null) centers = new int[MineDeco.CENTERS_LEN];
             if (biome == MineBiome.MAZE)
             {
-                // 迷宮：洞窟のかわりに、壊せない壁の迷路の階を重ねる（生成物は置かない）
                 for (int y = 0; y < SY; y++) MineBiome.FillSlab(b, y);
-                for (int k = 0; k < MineBiome.Floors(); k++) MineBiome.CarveFloor(b, k, seed);
-                CarveEntry(b);
+                for (int k = 0; k < MineBiome.Floors(); k++) MineBiome.CarveFloor(b, k, RegionSeed(seed, rx, rz));
+                CarveConnectors(b, rx, rz, worldR);
+                if (start) CarveEntry(b);
                 centers[MineDeco.MAX_CENTERS * 4] = 0;
                 for (int i = 0; i < placed.Length; i++) placed[i] = 0;
             }
             else
             {
-                int[] trng = new int[1]; Seed(trng, MapCycle.TERRAIN_SEED);   // 基本地形はいつも同じ
+                int[] trng = new int[1]; Seed(trng, RegionSeed(MapCycle.TERRAIN_SEED, rx, rz));   // 基本地形はいつも同じ
                 for (int i = 0; i < WORMS; i++) CarveWorm(b, trng, i);
                 for (int i = 0; i < ROOMS; i++) CarveRoom(b, trng);
                 for (int i = 0; i < GIANT_ROOMS; i++) CarveGiantRoom(b, trng);
+                CarveConnectors(b, rx, rz, worldR);
+                if (start) CarveHubToEntry(b, rx, rz);
                 MineDeco.PlaceStructures(b, rng, rank, props, count, placed, centers);
             }
             MineDeco.PlaceAtmosphere(b, rng, props, count, centers);
@@ -506,13 +562,28 @@ namespace BlockWorld
             int ne = RunRules.DrawEvents(seed, rank, ev);
             MineEvents.Apply(b, rng, rank, ev, ne, bestOre, props, count, placed, centers);
             MineDeco.SupportFloors(b, centers);
-            CarveEntry(b);
-            MineDeco.StairLights(b, props, count);
+            if (start) { CarveEntry(b); MineDeco.StairLights(b, props, count); }
             MineDeco.DangerVeins(b, centers);   // 危ない所のそばに高い鉱脈
             for (int y = 0; y < SY; y++) MineSeason.ApplySlab(b, season, seed, y);
-            CarveEntry(b);
-            if (biome != MineBiome.NONE) { for (int y = 0; y < SY; y++) MineBiome.TransformSlab(b, biome, seed, y); CarveEntry(b); }   // ★6：鉱山全体の姿
-            if (biome != MineBiome.MAZE) { MineDeco.Pillars(b, seed, new int[MineDeco.MAX_PILLARS * 4]); MineDeco.GiantOres(b, seed); }   // 崩れる柱・巨大な鉱石
+            if (start) CarveEntry(b);
+            if (biome != MineBiome.NONE) { for (int y = 0; y < SY; y++) MineBiome.TransformSlab(b, biome, seed, y); if (start) CarveEntry(b); }   // ★6：鉱山全体の姿
+            if (biome != MineBiome.MAZE) { MineDeco.Pillars(b, RegionSeed(seed, rx, rz), new int[MineDeco.MAX_PILLARS * 4]); MineDeco.GiantOres(b, RegionSeed(seed, rx, rz)); }   // 崩れる柱・巨大な鉱石
+        }
+
+        /// <summary>入口の区域：入口の部屋の下から真ん中の広間まで坂道（どこから来ても入口へ帰れる）。</summary>
+        public static void CarveHubToEntry(byte[] b, int rx, int rz)
+        {
+            int hy = HubY(rx, rz);
+            float x0 = ENTRY_X + 0.5f, z0 = ENTRY_Z + ENTRY_HALF + 2.5f, y0 = ENTRY_FLOOR_Y + 1.5f;
+            int n = 120;
+            for (int k = 0; k <= n; k++)
+            {
+                float f = k / (float)n;
+                float a = f * 6.2831853f * 1.5f;   // らせんに降りる
+                CarveSphere(b, x0 + Mathf.Sin(a) * 9f * f, y0 + (hy + 1.5f - y0) * f, z0 + (1f - Mathf.Cos(a)) * 9f * f, 1.8f);
+            }
+            float ez = z0 + 18f;
+            for (int k = 0; k <= 30; k++) CarveSphere(b, x0, hy + 1.5f, ez + (SZ / 2 + 0.5f - ez) * k / 30f, 1.8f);   // 広間まで
         }
     }
 }

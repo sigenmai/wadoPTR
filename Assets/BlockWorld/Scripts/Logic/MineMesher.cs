@@ -210,20 +210,38 @@ namespace BlockWorld
             Vector3[] verts, Vector2[] uvs, Color[] cols, int[] tris, Color[] tint)
         {
             int ox = cx * MineGen.CS, oy = cy * MineGen.CS, oz = cz * MineGen.CS;
-            int q = 0;
-            int[] box6 = new int[8];
             int ax0 = ox - 1, ax1 = ox + MineGen.CS;    // 1 マス外まで
             int ay0 = oy - 1, ay1 = oy + MineGen.CS;
             int az0 = oz - 1, az1 = oz + MineGen.CS;
             if (ax0 < 0) ax0 = 0; if (ax1 > MineGen.SX - 1) ax1 = MineGen.SX - 1;
             if (ay0 < 0) ay0 = 0; if (ay1 > MineGen.SY - 1) ay1 = MineGen.SY - 1;
             if (az0 < 0) az0 = 0; if (az1 > MineGen.SZ - 1) az1 = MineGen.SZ - 1;
+            return BuildCore(b, MineGen.SX, MineGen.LAYER, ox, oy, oz, ax0, ax1, ay0, ay1, az0, az1, u0, v0, u1, v1, verts, uvs, cols, tris, tint);
+        }
+
+        public const int PAD = MineGen.CS + 2;            // 区画のまわり 1 マスを足した箱（18）
+        public const int PAD_LAYER = PAD * PAD;
+
+        /// <summary>まわり 1 マス付きの箱 pad（PAD³、区画は (1,1,1) から）から作る（広い世界：区画ごとに集めて渡す）。</summary>
+        public static int BuildPadded(byte[] pad,
+            float[] u0, float[] v0, float[] u1, float[] v1,
+            Vector3[] verts, Vector2[] uvs, Color[] cols, int[] tris, Color[] tint)
+        {
+            return BuildCore(pad, PAD, PAD_LAYER, 1, 1, 1, 0, PAD - 1, 0, PAD - 1, 0, PAD - 1, u0, v0, u1, v1, verts, uvs, cols, tris, tint);
+        }
+
+        static int BuildCore(byte[] b, int SXX, int LAY, int ox, int oy, int oz, int ax0, int ax1, int ay0, int ay1, int az0, int az1,
+            float[] u0, float[] v0, float[] u1, float[] v1,
+            Vector3[] verts, Vector2[] uvs, Color[] cols, int[] tris, Color[] tint)
+        {
+            int q = 0;
+            int[] box6 = new int[8];
             int ex = ox + MineGen.CS, ey = oy + MineGen.CS, ez = oz + MineGen.CS;   // 区画の外（含まない）
             for (int y = ay0; y <= ay1; y++)
             {
                 for (int z = az0; z <= az1; z++)
                 {
-                    int row = z * MineGen.SX + y * MineGen.LAYER;
+                    int row = z * SXX + y * LAY;
                     for (int x = ax0; x <= ax1; x++)
                     {
                         byte cb = b[row + x];
@@ -248,7 +266,7 @@ namespace BlockWorld
                         {
                             int nx = x + DirX(d), ny = y + DirY(d), nz = z + DirZ(d);
                             if (nx < ox || nx >= ex || ny < oy || ny >= ey || nz < oz || nz >= ez) continue;
-                            byte nb = b[nx + nz * MineGen.SX + ny * MineGen.LAYER];
+                            byte nb = b[nx + nz * SXX + ny * LAY];
                             if (nb == MineGen.AIR || MineGen.IsShaped(nb)) continue;   // 形のあるブロックは自分で描く
                             if (q >= MAX_QUADS) return -1;
                             // 隣のブロックの、こちら（空気）を向いた面 = 方向 d の逆

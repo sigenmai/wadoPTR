@@ -47,6 +47,15 @@ namespace BlockWorld
         [UdonSynced] int[] info = new int[EnemyMath.SLOTS];     // 種類 | 状態<<4 | 体力<<8（-1 の種類 = 使わない枠）
 
         int spawnedSeed = -1;
+        // 敵がいる区域（広い世界：敵はその区域の中の座標で動く）。持ち主が別の区域へ移ると、そこへ出し直す
+        [UdonSynced] int syncRegion = -1;
+        int spawnedRegion = -1; float awayFor;
+        Vector3 origin;
+        int RegionOX() { return (syncRegion < 0 ? MineGen.START_R : syncRegion % MineWorld.WR) * MineGen.SX; }
+        int RegionOZ() { return (syncRegion < 0 ? MineGen.START_R : syncRegion / MineWorld.WR) * MineGen.SZ; }
+        Vector3 ToLocal(Vector3 w) { return world.mineRoot.InverseTransformPoint(w) - origin; }
+        Vector3 ToWorldL(Vector3 l) { return world.mineRoot.TransformPoint(l + origin); }
+        byte[] EB() { return world.RegionBlocks((int)origin.x + 64, (int)origin.z + 64); }
         int[] plan;
         int[] view;                 // 枠 → bodies の番号（-1 = 無し）
         Vector3[] shown;            // 表示している位置（ブロック単位）
@@ -123,11 +132,13 @@ namespace BlockWorld
         void Spawn()
         {
             Ensure();
-            spawnedSeed = world.currentSeed;
+            byte[] rb = EB();
+            if (rb == null) return;   // その区域がまだできていない（できてから出す）
+            spawnedSeed = world.currentSeed; spawnedRegion = syncRegion;
             for (int i = 0; i < EnemyMath.SLOTS; i++) { info[i] = -1; target[i] = -1; windup[i] = 0f; cd[i] = 0f; nextBreak[i] = 0f; torchEat[i] = 0f; leashUntil[i] = 0f; ResetAnim(i); if (view[i] >= 0 && bodies[view[i]] != null) bodies[view[i]].gameObject.SetActive(false); view[i] = -1; }
             bool more = false;   // 縛り「敵が 1.5 倍」（RunController が決める）
             if (run != null) more = run.MoreEnemies();
-            int n = EnemyMath.PlanSpawns(world.Blocks(), world.currentSeed, Rank(), more, world.Centers(), plan);
+            int n = EnemyMath.PlanSpawns(rb, MineGen.RegionSeed(world.currentSeed, (int)origin.x >> 7, (int)origin.z >> 7), Rank(), more, world.RegionCenters((int)origin.x + 64, (int)origin.z + 64), plan);
             int[] used = new int[EnemyMath.TYPES];
             for (int i = 0; i < n && i < EnemyMath.SLOTS; i++)
             {
@@ -197,8 +208,18 @@ namespace BlockWorld
             if (world == null || !world.IsReady() || run == null || !run.InMine()) ReleaseGrab();
             if (world == null || !world.IsReady()) return;
             Ensure();
-            if (spawnedSeed != world.currentSeed) Spawn();
+            origin = new Vector3(RegionOX(), 0f, RegionOZ());
+            if (spawnedSeed != world.currentSeed || spawnedRegion != syncRegion) Spawn();
             bool owner = Networking.IsOwner(gameObject);
+            // 持ち主が別の区域に 8 秒いたら、敵をそこへ出し直す（遠くの区域は手元に無いので動かせない）
+            if (owner && run != null && run.InMine() && Networking.LocalPlayer != null)
+            {
+                Vector3 me = world.mineRoot.InverseTransformPoint(Networking.LocalPlayer.GetPosition());
+                int k = MineWorld.RegionKey((int)me.x, (int)me.z);
+                int cur = syncRegion < 0 ? MineGen.START_R + MineGen.START_R * MineWorld.WR : syncRegion;
+                if (k != cur && world.RegionBlocks((int)me.x, (int)me.z) != null) { awayFor += Time.deltaTime; if (awayFor > 8f) { awayFor = 0f; syncRegion = k; origin = new Vector3(RegionOX(), 0f, RegionOZ()); Spawn(); RequestSerialization(); } }
+                else awayFor = 0f;
+            }
             // 持ち主が鉱山にいない（鉱山を作っていないかもしれない）なら、鉱山にいる自分が引き受ける
             ownerCheck -= Time.deltaTime;
             if (!owner && ownerCheck <= 0f && run != null && run.InMine())
@@ -209,7 +230,7 @@ namespace BlockWorld
                 if (o != null)
                 {
                     Vector3 lpos = world.mineRoot.InverseTransformPoint(o.GetPosition());
-                    ownerIn = lpos.x >= 0 && lpos.z >= 0 && lpos.x <= MineGen.SX && lpos.z <= MineGen.SZ && lpos.y >= 0 && lpos.y <= MineGen.SY;
+                    ownerIn = lpos.x >= 0 && lpos.z >= 0 && lpos.x <= MineWorld.WX && lpos.z <= MineWorld.WZ && lpos.y >= 0 && lpos.y <= MineGen.SY;
                 }
                 if (!ownerIn) { Networking.SetOwner(Networking.LocalPlayer, gameObject); owner = true; }
             }
@@ -356,7 +377,7 @@ namespace BlockWorld
                 if (info[i] < 0 || view[i] < 0) continue;
                 int t = TypeOf(info[i]), st = StateOf(info[i]);
                 if (st == EnemyMath.S_DEAD) { windup[i] = 0f; continue; }   // 溜めの途中で倒れたら取り消す
-                Vector3 w = world.mineRoot.TransformPoint(shown[i]);
+                Vector3 w = ToWorldL(shown[i]);
                 float d = Vector3.Distance(new Vector3(w.x, 0f, w.z), new Vector3(me.x, 0f, me.z));
                 float dy = Mathf.Abs(w.y - me.y);
                 if (t == EnemyMath.GRABBER) { if (st == EnemyMath.S_ATTACK && d < 1.3f && dy < 2.5f) held = true; continue; }   // 一撃ではなく、つかむ
@@ -370,7 +391,7 @@ namespace BlockWorld
                     windup[i] = 0f;
                     cd[i] = EnemyMath.AttackCooldown(t);
                     if (!inMine || run.IsDowned()) continue;
-                    Vector3 ml = world.mineRoot.InverseTransformPoint(me);
+                    Vector3 ml = ToLocal(me);
                     if (!EnemyMath.InStrike(t, shown[i], shownYaw[i], ml)) { if (hitSound != null && whiffClip != null) hitSound.PlayOneShot(whiffClip, 0.5f); continue; }
                     if (t == EnemyMath.NUSHI) run.Down("ハンターに捕まった！");
                     else if (t == EnemyMath.LAMP) run.DimLamp(4f);
@@ -447,7 +468,7 @@ namespace BlockWorld
             for (int i = 0; i < EnemyMath.SLOTS; i++)
             {
                 if (info[i] < 0 || view[i] < 0 || StateOf(info[i]) == EnemyMath.S_DEAD) continue;
-                float d = Vector3.Distance(world.mineRoot.TransformPoint(shown[i]), p);
+                float d = Vector3.Distance(ToWorldL(shown[i]), p);
                 if (d < best) best = d;
             }
             return best;
@@ -464,7 +485,7 @@ namespace BlockWorld
             {
                 if (info[i] < 0 || view[i] < 0 || StateOf(info[i]) == EnemyMath.S_DEAD) continue;
                 int t = TypeOf(info[i]);
-                Vector3 c = world.mineRoot.TransformPoint(shown[i] + Vector3.up * (EnemyMath.BodyHeight(t) * 0.5f));
+                Vector3 c = ToWorldL(shown[i] + Vector3.up * (EnemyMath.BodyHeight(t) * 0.5f));
                 Vector3 oc = c - origin;
                 float along = Vector3.Dot(oc, dir);
                 if (along < 0f || along > bestT) continue;
@@ -513,8 +534,8 @@ namespace BlockWorld
             VRCPlayerApi hitter = VRCPlayerApi.GetPlayerById(playerId);
             if (hitter != null && world != null && world.IsReady())
             {
-                Vector3 away = pos[slot] - world.mineRoot.InverseTransformPoint(hitter.GetPosition()); away.y = 0f;
-                if (away.sqrMagnitude > 0.01f) Move(slot, t, world.Blocks(), pos[slot], away.normalized, 0.4f, 0.1f, Rank());
+                Vector3 away = pos[slot] - ToLocal(hitter.GetPosition()); away.y = 0f;
+                if (away.sqrMagnitude > 0.01f && EB() != null) Move(slot, t, EB(), pos[slot], away.normalized, 0.4f, 0.1f, Rank());
             }
             if (t == EnemyMath.GRABBER && hp > 0)
             {
@@ -550,7 +571,7 @@ namespace BlockWorld
         public void Smoke(Vector3 worldPos, float radius)
         {
             if (info == null || world == null) return;
-            Vector3 p = world.mineRoot.InverseTransformPoint(worldPos);
+            Vector3 p = ToLocal(worldPos);
             for (int i = 0; i < EnemyMath.SLOTS; i++)
             {
                 if (info[i] < 0 || StateOf(info[i]) == EnemyMath.S_DEAD) continue;
@@ -569,7 +590,7 @@ namespace BlockWorld
             for (int i = 0; i < EnemyMath.SLOTS; i++)
             {
                 if (info[i] < 0 || StateOf(info[i]) == EnemyMath.S_DEAD || TypeOf(info[i]) == EnemyMath.NUSHI) continue;
-                if (Vector3.Distance(world.mineRoot.TransformPoint(shown[i]), worldPos) > radius) continue;
+                if (Vector3.Distance(ToWorldL(shown[i]), worldPos) > radius) continue;
                 if (Networking.IsOwner(gameObject)) NetHit(i, pid, 20);
                 else SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(NetHit), i, pid, 20);
             }
@@ -580,8 +601,8 @@ namespace BlockWorld
         {
             if (state != null && kind != EnemyMath.NOISE_BLAST && state.HasModule(BackpackMath.MOD_SILENCER)) kind += 10;   // 防音材：音が半分の距離
             if (world == null || !world.IsReady()) return;
-            world.ToBlock(worldPos, q3);
-            int packed = MineWorld.Pack(Mathf.Clamp(q3[0], 0, MineGen.SX - 1), Mathf.Clamp(q3[1], 0, MineGen.SY - 1), Mathf.Clamp(q3[2], 0, MineGen.SZ - 1));
+            Vector3 nl = ToLocal(worldPos);
+            int packed = Mathf.Clamp((int)nl.x, 0, MineGen.SX - 1) + Mathf.Clamp((int)nl.z, 0, MineGen.SZ - 1) * MineGen.SX + Mathf.Clamp((int)nl.y, 0, MineGen.SY - 1) * MineGen.SX * MineGen.SZ;
             int pid = Networking.LocalPlayer != null ? Networking.LocalPlayer.playerId : 0;
             if (Networking.IsOwner(gameObject)) NetNoise(packed, kind, pid);
             else SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(NetNoise), packed, kind, pid);
@@ -603,7 +624,8 @@ namespace BlockWorld
         // ---- 考える（持ち主だけ）----
         void Think(float dt)
         {
-            byte[] b = world.Blocks();
+            byte[] b = EB();
+            if (b == null) return;
             int rank = Rank();
             for (int i = 0; i < EnemyMath.SLOTS; i++)
             {
@@ -626,7 +648,7 @@ namespace BlockWorld
                     if (st == EnemyMath.S_CHASE && tp != null && IsDowned(tp.playerId)) { st = EnemyMath.S_WANDER; target[i] = -1; tp = null; }   // 倒れた人は狙わない（起こしに来た仲間まで倒さない）
                     if (st == EnemyMath.S_CHASE && tp != null)
                     {
-                        Vector3 lpPos = world.mineRoot.InverseTransformPoint(tp.GetPosition());
+                        Vector3 lpPos = ToLocal(tp.GetPosition());
                         // 近くに見えている間（8 ブロック）は見失わない
                         if (Vector3.Distance(lpPos, p) < 8f) lastHeard[i] = Time.time;
                         goal = lpPos; chasing = true;
@@ -641,7 +663,7 @@ namespace BlockWorld
                     for (int k = 0; k < np && k < ps.Length; k++)
                     {
                         if (ps[k] == null) continue;
-                        Vector3 lpos = world.mineRoot.InverseTransformPoint(ps[k].GetPosition());
+                        Vector3 lpos = ToLocal(ps[k].GetPosition());
                         if (lpos.x < 0 || lpos.z < 0 || lpos.x > MineGen.SX || lpos.z > MineGen.SZ || lpos.y < 0 || lpos.y > MineGen.SY) continue;
                         float d = Vector3.Distance(lpos, p);
                         if (d < best) { best = d; tp = ps[k]; goal = lpos; }
@@ -649,7 +671,7 @@ namespace BlockWorld
                     if (tp == null && target[i] >= 0 && Time.time - lastHeard[i] < 6f)
                     {
                         VRCPlayerApi tp2 = VRCPlayerApi.GetPlayerById(target[i]);
-                        if (tp2 != null) { tp = tp2; goal = world.mineRoot.InverseTransformPoint(tp2.GetPosition()); }
+                        if (tp2 != null) { tp = tp2; goal = ToLocal(tp2.GetPosition()); }
                     }
                     chasing = tp != null;
                     if (t == EnemyMath.MIMIC)
@@ -705,7 +727,7 @@ namespace BlockWorld
             {
                 Transform tr = gadgets.torches[k];
                 if (tr == null || !tr.gameObject.activeSelf) continue;
-                Vector3 tl = world.mineRoot.InverseTransformPoint(tr.position);
+                Vector3 tl = ToLocal(tr.position);
                 float d = Vector3.Distance(tl, p);
                 if (d < best) { best = d; torchAt = k; wanderTo[i] = tl + Vector3.up * 0.8f; }
             }
@@ -737,7 +759,7 @@ namespace BlockWorld
                     for (int k = 0; k < np && k < ps.Length; k++)
                     {
                         if (ps[k] == null || IsDowned(ps[k].playerId) || !InMineBounds(ps[k].GetPosition())) continue;
-                        Vector3 l = world.mineRoot.InverseTransformPoint(ps[k].GetPosition());
+                        Vector3 l = ToLocal(ps[k].GetPosition());
                         float hd = new Vector2(l.x - p.x, l.z - p.z).magnitude;
                         if (hd < EnemyMath.SenseRange(EnemyMath.GRABBER) && l.y < p.y && p.y - l.y < 10f && OpenBelow(p, l.y))
                         { target[i] = ps[k].playerId; st = EnemyMath.S_CHASE; nextBreak[i] = Time.time + 3f; break; }   // 真下が空いている人だけ
@@ -746,13 +768,13 @@ namespace BlockWorld
             }
             else
             {
-                Vector3 goal = world.mineRoot.InverseTransformPoint(tp.GetPosition()) + Vector3.up * 1.0f;
+                Vector3 goal = ToLocal(tp.GetPosition()) + Vector3.up * 1.0f;
                 if (st == EnemyMath.S_CHASE)
                 {
                     Vector3 step = Mathf.Abs(p.y - goal.y) > 0.3f ? new Vector3(p.x, goal.y, p.z) : goal;   // まっすぐ下へ落ちてから寄る（斜めに壁へ当たらない）
                     Vector3 np = Vector3.MoveTowards(p, step, EnemyMath.ChaseSpeed(EnemyMath.GRABBER) * dt);
                     // 岩の中へは入らない・3 秒で届かなければあきらめて天井へ戻る
-                    if (!EnemyMath.Free(world.Blocks(), Mathf.FloorToInt(np.x), Mathf.FloorToInt(np.y), Mathf.FloorToInt(np.z), 1) || Time.time > nextBreak[i])
+                    if (EB() == null || !EnemyMath.Free(EB(), Mathf.FloorToInt(np.x), Mathf.FloorToInt(np.y), Mathf.FloorToInt(np.z), 1) || Time.time > nextBreak[i])
                     { st = EnemyMath.S_WANDER; target[i] = -1; stunUntil[i] = Time.time + 4f; }
                     else
                     {
@@ -771,14 +793,14 @@ namespace BlockWorld
 
         bool InMineBounds(Vector3 worldPos)
         {
-            Vector3 l = world.mineRoot.InverseTransformPoint(worldPos);
+            Vector3 l = ToLocal(worldPos);
             return l.x >= 0 && l.z >= 0 && l.x <= MineGen.SX && l.z <= MineGen.SZ && l.y >= 0 && l.y <= MineGen.SY;
         }
 
         /// <summary>天井つかみ p の真下が、高さ toY まで空いているか（別の坑道の人はつかまない）。</summary>
         bool OpenBelow(Vector3 p, float toY)
         {
-            int x = Mathf.FloorToInt(p.x), z = Mathf.FloorToInt(p.z);
+            int x = Mathf.FloorToInt(p.x) + (int)origin.x, z = Mathf.FloorToInt(p.z) + (int)origin.z;
             for (int y = Mathf.FloorToInt(p.y) - 1; y > Mathf.FloorToInt(toY); y--) if (world.BlockAt(x, y, z) != MineGen.AIR) return false;
             return true;
         }
@@ -802,7 +824,7 @@ namespace BlockWorld
                 if (nextBreak[i] <= 0f)
                 {
                     nextBreak[i] = EnemyMath.NushiBreakSeconds(rank);
-                    int x = Mathf.FloorToInt(np.x), y = Mathf.FloorToInt(p.y + 0.01f), z = Mathf.FloorToInt(np.z);
+                    int x = Mathf.FloorToInt(np.x) + (int)origin.x, y = Mathf.FloorToInt(p.y + 0.01f), z = Mathf.FloorToInt(np.z) + (int)origin.z;
                     for (int k = 0; k < h; k++) if (world.BlockAt(x, y + k, z) != MineGen.AIR && !MineGen.IsBorder(x, y + k, z) && !world.Unbreakable(world.BlockAt(x, y + k, z))) world.Dig(x, y + k, z);   // 迷宮の壁・段は壊さない
                 }
                 return;
@@ -895,7 +917,7 @@ namespace BlockWorld
             for (int i = 0; i < EnemyMath.SLOTS; i++)
             {
                 if (info[i] < 0 || TypeOf(info[i]) != EnemyMath.LAMP || StateOf(info[i]) == EnemyMath.S_DEAD) continue;
-                if (Vector3.Distance(world.mineRoot.TransformPoint(shown[i]), me) < 4f) return true;
+                if (Vector3.Distance(ToWorldL(shown[i]), me) < 4f) return true;
             }
             return false;
         }

@@ -336,7 +336,7 @@ namespace BlockWorld
             if (inMine && !downed)
             {
                 Vector3 lpos = world.mineRoot.InverseTransformPoint(lp.GetPosition());
-                bool inside = lpos.x > -4f && lpos.z > -4f && lpos.x < MineGen.SX + 4f && lpos.z < MineGen.SZ + 4f && lpos.y > -8f && lpos.y < MineGen.SY + 8f;
+                bool inside = lpos.x > -4f && lpos.z > -4f && lpos.x < MineWorld.WX + 4f && lpos.z < MineWorld.WZ + 4f && lpos.y > -8f && lpos.y < MineGen.SY + 8f;
                 if (inside) outsideFor = 0f;
                 else
                 {
@@ -348,7 +348,7 @@ namespace BlockWorld
             if (!inMine && world != null && world.mineRoot != null)
             {
                 Vector3 lp2 = world.mineRoot.InverseTransformPoint(lp.GetPosition());
-                if (lp2.x > -8f && lp2.z > -8f && lp2.x < MineGen.SX + 8f && lp2.z < MineGen.SZ + 8f && lp2.y > -20f && lp2.y < MineGen.SY + 20f) Teleport(lobbySpawn);
+                if (lp2.x > -8f && lp2.z > -8f && lp2.x < MineWorld.WX + 8f && lp2.z < MineWorld.WZ + 8f && lp2.y > -20f && lp2.y < MineGen.SY + 20f) Teleport(lobbySpawn);
             }
             float speedMul = 1f;
             if (inMine && world.IsReady())

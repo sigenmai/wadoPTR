@@ -25,7 +25,7 @@ namespace BlockWorld.Tests
             // 柱は空の部屋に立つ：手で作った部屋で確かめる
             var room = new byte[MineGen.SX * MineGen.SY * MineGen.SZ];
             for (int i = 0; i < room.Length; i++) room[i] = MineGen.STONE;
-            for (int x = 20; x < 170; x++) for (int z = 20; z < 170; z++) for (int y = 30; y < 40; y++) room[MineGen.Index(x, y, z)] = MineGen.AIR;
+            for (int x = 20; x < MineGen.SX - 20; x++) for (int z = 20; z < MineGen.SZ - 20; z++) for (int y = 30; y < 40; y++) room[MineGen.Index(x, y, z)] = MineGen.AIR;
             var pl = new int[MineDeco.MAX_PILLARS * 4];
             pillars = MineDeco.Pillars(room, 5, pl);
             Assert.Greater(pillars, 0);
