@@ -114,6 +114,7 @@ namespace BlockWorld.EditorTools
             for (int a = 0; a < ArtifactMath.COUNT; a++) hud.artIcons[a] = SpriteMesh("art_" + a, false);
             hud.coinIcon = SpriteMesh("coin", false); hud.gemIcon = SpriteMesh("gem", false);
             hud.weaponIcons = new Mesh[WeaponMath.TIERS];
+            if (Has("sword_0")) hud.weaponIcons[0] = SpriteMesh("sword_0", false);
             for (int t = 1; t < WeaponMath.TIERS; t++) hud.weaponIcons[t] = SpriteMesh("sword_" + t, false);
             AssetDatabase.SaveAssets();
         }

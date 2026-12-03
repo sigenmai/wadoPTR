@@ -15,7 +15,7 @@ namespace BlockWorld
         public TMPro.TextMeshPro text;
         public MeshFilter[] artSlots;              // 遺物 12 個の絵（持っていないものは影）
         public TMPro.TextMeshPro[] artCounts;
-        public Mesh[] artIcons, artDim;
+        public Mesh[] artIcons, artDim, fragIcons;   // かけらだけ持っている遺物はかけらの絵
         float refresh;
 
         public void Upgrade(int f)
@@ -48,7 +48,7 @@ namespace BlockWorld
             for (int k = 0; k < ArtifactMath.COUNT && k < artSlots.Length; k++)
             {
                 int n = state.artifacts[k], fr = state.fragments[k];
-                if (artSlots[k] != null) artSlots[k].sharedMesh = n > 0 ? artIcons[k] : artDim[k];
+                if (artSlots[k] != null) artSlots[k].sharedMesh = n > 0 ? artIcons[k] : (fr > 0 && fragIcons != null && k < fragIcons.Length && fragIcons[k] != null ? fragIcons[k] : artDim[k]);
                 if (artCounts[k] == null) continue;
                 string t = n > 0 ? "<b>×" + n + "</b>" : "";
                 if (fr > 0) t += "\n<size=60%><color=#aaaaaa>" + fr + "/10</color></size>";

@@ -107,7 +107,7 @@ namespace BlockWorld
         {
             if (t == weaponShown || weaponIcon == null) return;
             weaponShown = t;
-            bool has = t > 0 && weaponIcons != null && t < weaponIcons.Length && weaponIcons[t] != null;
+            bool has = t >= 0 && weaponIcons != null && t < weaponIcons.Length && weaponIcons[t] != null;
             weaponIcon.gameObject.SetActive(has);
             if (has) weaponIcon.sharedMesh = weaponIcons[t];
         }

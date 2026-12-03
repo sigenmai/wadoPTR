@@ -43,6 +43,7 @@ namespace BlockWorld
             state.Equip(slot, module);
             int after = slot == 0 ? state.modR : state.modL;
             if (after == before) { hud.Deny(); return false; }
+            if (after != 0) hud.PopIcon(hud.modIcons, after, GadgetMath.ModuleName(after));   // 付けたモジュールを絵で
             if (clickSound != null) { Transform so = slot == 0 ? socketR : socketL; if (so != null) clickSound.transform.position = so.position; clickSound.Play(); }
             VRCPlayerApi lp = Networking.LocalPlayer;
             if (lp != null)

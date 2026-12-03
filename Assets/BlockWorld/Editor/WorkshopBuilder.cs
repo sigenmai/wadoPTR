@@ -376,6 +376,8 @@ namespace BlockWorld.EditorTools
                     for (int a = 0; a < ArtifactMath.COUNT; a++)
                     {
                         fb.artIcons[a] = ShopUIBuilder.ArtMesh(a, false); fb.artDim[a] = ShopUIBuilder.ArtMesh(a, true);
+                        if (a == 0) fb.fragIcons = new Mesh[ArtifactMath.COUNT];
+                        fb.fragIcons[a] = ShopUIBuilder.NamedMesh("frag_" + a);
                         Vector3 p = c + right * (-1.12f + (a % 6) * 0.45f) - Vector3.up * (0.4f + (a / 6) * 0.25f) + frontW * 0.02f;
                         var q = ShopUIBuilder.ArtQuad(root.transform, "Art" + a, a, true);
                         if (q != null) { q.transform.position = p; q.transform.rotation = face; q.transform.localScale = new Vector3(1.1f, 1.1f, 1f); fb.artSlots[a] = q; }
@@ -383,6 +385,14 @@ namespace BlockWorld.EditorTools
                         ct.transform.rotation = face; ct.rectTransform.sizeDelta = new Vector2(0.24f, 0.22f); ct.alignment = TMPro.TextAlignmentOptions.Left;
                         ct.transform.position = p + right * 0.21f; ct.text = "";
                         fb.artCounts[a] = ct;
+                    }
+                    // 施設の印（行の左。文字は少し右へ）
+                    for (int f = 0; f < RunRules.FACILITIES; f++)
+                    {
+                        var fq = ShopUIBuilder.NamedQuad(root.transform, "FacIcon" + f, "fac_" + f);
+                        if (fq == null) continue;
+                        fq.transform.position = c + Vector3.up * (0.25f + 0.55f - 0.135f * (f + 1.5f)) - right * 1.42f + frontW * 0.02f;
+                        fq.transform.rotation = face; fq.transform.localScale = new Vector3(0.8f, 0.8f, 1f);
                     }
                     // 行ごとの見えないボタン（文字の行の高さ 0.135）
                     for (int f = 0; f < RunRules.FACILITIES; f++)

@@ -315,6 +315,15 @@ namespace BlockWorld.EditorTools
             return Quad(parent, name, "art_" + a + (dim ? "_dim" : ""), 0f, 0f, 0f, 1f);
         }
 
+        /// <summary>名前の絵の板（無ければ null）。</summary>
+        public static MeshFilter NamedQuad(Transform parent, string name, string sprite)
+        {
+            if (data == null || !Has(sprite)) return null;
+            return Quad(parent, name, sprite, 0f, 0f, 0f, 1f);
+        }
+
+        public static Mesh NamedMesh(string sprite) { return data != null && Has(sprite) ? SpriteMesh(sprite, false) : null; }
+
         public static Mesh ArtMesh(int a, bool dim) { return data != null && Has("art_" + a) ? SpriteMesh("art_" + a + (dim ? "_dim" : ""), false) : null; }
 
         public static void Finish() { AssetDatabase.SaveAssets(); }

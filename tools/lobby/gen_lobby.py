@@ -626,6 +626,7 @@ def departure(w):
     w.prop('gate_post', 40.7, F0, 22.4, 0); w.prop('gate_arm_up', 40.7, F0 + 1.15, 22.4, 0)   # 3 両の後ろ
     w.prop('signal_post', 37.8, F0, 8.4, 2)
     w.prop('signal_lamp_red', 37.8, F0 + 47 / 16, 8.4 + 4.5 / 16, 2, light=[(0, 0.15, 0.2, (1.0, 0.25, 0.2), 4, 0.6)])
+    w.prop('elevator_cage', 43.0, F0, 25.2, 2, light=[(0, 2.4, 0, WARM, 4, 0.6)])   # 施設：エレベーター（乗り場の奥。強化すると潜っていられる時間が延びる）
     w.prop('rank_selector', 41.5, F0 + 10 / 16, 12.2, 2, light=[(0, 0.9, 0, PURPLE, 4, 0.5)])
     for k in range(15):                                         # 坑道の続き（拠点の外、-Z へ）
         w.prop('ride_tunnel', 41.0, F0, -1.0 - k * 2.0, 0)

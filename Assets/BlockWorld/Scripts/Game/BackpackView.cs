@@ -384,7 +384,7 @@ namespace BlockWorld
                 tileIcons[used].transform.localScale = iconBase * s;
                 if (tileBacks != null && used < tileBacks.Length) tileBacks[used].localScale = new Vector3(backBase.x * r4[2], backBase.y * r4[3], 1f);
                 int ore = state.ItemOreOf(id);
-                Mesh m = ore != 0 && hud.oreIcons != null ? hud.oreIcons[ore] : hud.itemIcons != null && k < hud.itemIcons.Length ? hud.itemIcons[k] : null;
+                Mesh m = (k == BackpackMath.ITEM_BIG_CRYSTAL || k == BackpackMath.ITEM_STAR_IRON) && hud.itemIcons != null && hud.itemIcons[k] != null ? hud.itemIcons[k] : ore != 0 && hud.oreIcons != null ? hud.oreIcons[ore] : hud.itemIcons != null && k < hud.itemIcons.Length ? hud.itemIcons[k] : null;
                 tileIcons[used].sharedMesh = m;
                 int c = state.ItemCountOf(id);
                 tileCounts[used].text = c > 1 ? "" + c : "";
