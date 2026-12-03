@@ -99,8 +99,6 @@ namespace UnityEngine
 
     public partial class Transform : IEnumerable
     {
-        public int childCount => 0;
-        public Transform GetChild(int index) => null;
         public Transform Find(string n) => null;
         public void SetParent(Transform parent, bool worldPositionStays) { }
         public Vector3 lossyScale => Vector3.one;

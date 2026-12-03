@@ -73,3 +73,12 @@ namespace UnityEngine
         public Color[] GetPixels(int x, int y, int w, int h) => new Color[0];
     }
 }
+
+namespace UnityEngine
+{
+    public partial class Transform
+    {
+        public int childCount => 0;
+        public Transform GetChild(int i) => null;
+    }
+}
