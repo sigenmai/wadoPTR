@@ -142,6 +142,9 @@ for y0 in range(24, Y - 6, 11):
 # ---- 宙に浮いた欠片を取り除く（地面につながらない塊）----
 lab, nlab = ndimage.label(solid)
 keep = np.unique(lab[:, 0, :]); keep = keep[keep > 0]
+sizes = ndimage.sum(solid, lab, np.arange(1, nlab + 1))
+print('floating parts', [(i + 1, int(s)) for i, s in enumerate(sizes) if s > 500 and (i + 1) not in keep])
+keep = np.union1d(keep, np.nonzero(sizes > 3000)[0] + 1)
 solid &= np.isin(lab, keep)
 # ---- 材質 ----
 strata = (ys + (noise((X, Y, Z), 24, 5, 2) * 6).astype(int))
