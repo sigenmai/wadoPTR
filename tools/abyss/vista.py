@@ -127,9 +127,9 @@ for (cx, cy, cz, r) in [(int(wallL[60, 30]), 60, 30, 9), (int(wallR[95, 90]), 95
 # ---- 張り出した岩棚（地層の帯ごとに外へ出る：横の流れ）----
 shelfn = noise((X, Y, Z), 14, 21, 2)
 for y0 in range(24, Y - 6, 11):
-    for y in (y0, y0 + 1):
+    for y in (y0, y0 + 1, y0 + 2):
         lay = solid[:, y, :]
-        grow = ndimage.binary_dilation(lay, iterations=3) & ~lay & (shelfn[:, y, :] > 0.05)
+        grow = ndimage.binary_dilation(lay, iterations=6) & ~lay & (shelfn[:, y, :] > -0.15)
         solid[:, y, :] |= grow
 # ---- 材質 ----
 strata = (ys + (noise((X, Y, Z), 24, 5, 2) * 6).astype(int))
@@ -223,9 +223,9 @@ cand = np.argwhere((B == ID['moss']) | (B == ID['brick_moss']))
 rng.shuffle(cand)
 trees = 0
 for (x, y, z) in cand:
-    if trees > 70: break
+    if trees > 220: break
     if y + 14 >= Y or x < 3 or x >= X - 3 or z < 3 or z >= Z - 3: continue
-    if B[x, y + 1:y + 6, z].any(): continue
+    if B[x, y + 1:y + 6, z].any() or rng.random() < 0.3: continue
     h = int(rng.integers(5, 11))
     B[x, y + 1:y + 1 + h, z] = ID['log']
     r = rng.uniform(3, 5.5); cy = y + h
