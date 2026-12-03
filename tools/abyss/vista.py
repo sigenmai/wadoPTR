@@ -129,7 +129,11 @@ shelfn = noise((X, Y, Z), 14, 21, 2)
 for y0 in range(24, Y - 6, 11):
     for y in (y0, y0 + 1, y0 + 2):
         lay = solid[:, y, :]
-        grow = ndimage.binary_dilation(lay, iterations=6) & ~lay & (shelfn[:, y, :] > -0.15)
+        it = int(2 + 5 * (0.5 + 0.5 * np.sin(y0 / 23.0 + 1.3)))   # 高さで出たり引っ込んだり
+        grow = ndimage.binary_dilation(lay, iterations=it) & ~lay & (shelfn[:, y, :] > -0.1)
+        # 谷の真ん中（空の抜け）は空けておく
+        mid = np.abs(np.arange(X)[:, None] - (canyon[None, :] + 20)) < (14 + y * 0.12)
+        grow &= ~mid
         solid[:, y, :] |= grow
 # ---- 材質 ----
 strata = (ys + (noise((X, Y, Z), 24, 5, 2) * 6).astype(int))
@@ -245,7 +249,7 @@ side = np.zeros_like(under)
 for ax, s in ((0, 1), (0, -1), (2, 1), (2, -1)):
     side |= solidB & np.roll(B == 0, s, ax)
 seeds = np.argwhere((under | (side & (noise((X, Y, Z), 8, 9, 1) > 0.55))) & (ys > 20))
-pick = seeds[rng.random(len(seeds)) < 0.08]
+pick = seeds[rng.random(len(seeds)) < np.where(under[tuple(seeds.T)], 0.35, 0.06)]
 for (x, y, z) in pick:
     L = int(rng.integers(3, 26))
     # 横の面なら、空いている側へ 1 マス出す
@@ -274,4 +278,4 @@ if __name__ == '__main__':
         {'name': 'v4_fall', 'eye': [80, 60, 30], 'look': [96, 110, 140], 'fov': 70},
         {'name': 'v5_amph', 'eye': [88, 90, 12], 'look': [88, 110, 140], 'fov': 80},
     ]
-    mesh.build(B, KINDS, atlas, out, {'views': views, 'sky': [0.78, 0.85, 0.90], 'fogDensity': 0.0032, 'ambI': 1.5, 'sunI': 3.4, 'sun': [-0.5, 0.75, -0.2]})
+    mesh.build(B, KINDS, atlas, out, {'views': views, 'sky': [0.78, 0.85, 0.90], 'fogDensity': 0.0042, 'fog': [0.82, 0.86, 0.84], 'ambI': 1.5, 'sunI': 3.4, 'sun': [-0.5, 0.75, -0.2]})
