@@ -171,6 +171,8 @@ namespace BlockWorld
         [NetworkCallable(5)]
         public void NetHostRank(int r)
         {
+            VRCPlayerApi caller = NetworkCalling.CallingPlayer;
+            if (caller != null && !caller.isMaster) return;   // インスタンスの主からだけ
             if (!Networking.IsOwner(gameObject) || state != TrainMath.STATE_BOARDING || r < 1 || r > RunRules.RANKS) return;
             rank = r;
             if (bet == 3 && rank < 4) bet = 2;

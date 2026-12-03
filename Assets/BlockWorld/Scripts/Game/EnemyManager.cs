@@ -56,6 +56,32 @@ namespace BlockWorld
         Vector3 ToLocal(Vector3 w) { return world.mineRoot.InverseTransformPoint(w) - origin; }
         Vector3 ToWorldL(Vector3 l) { return world.mineRoot.TransformPoint(l + origin); }
         byte[] EB() { return world.RegionBlocks((int)origin.x + 64, (int)origin.z + 64); }
+
+        // 敵の足場（世界の座標で読む：区域の境目を越えて追える。まだできていない区域は岩として扱う）
+        bool WFree(int x, int y, int z, int height)
+        {
+            int gx = x + (int)origin.x, gz = z + (int)origin.z;
+            for (int k = 0; k < height; k++) if (world.BlockAt(gx, y + k, gz) != MineGen.AIR) return false;
+            return true;
+        }
+
+        float WStep(float px, float py, float pz, float nx, float nz, int height)
+        {
+            int x = Mathf.FloorToInt(nx), z = Mathf.FloorToInt(nz), y = Mathf.FloorToInt(py + 0.01f);
+            if (WFree(x, y, z, height))
+            {
+                if (!WFree(x, y - 1, z, 1)) return y;
+                return y - 1;
+            }
+            if (WFree(x, y + 1, z, height)) return y + 1;
+            return -999f;
+        }
+
+        bool InWorldLocal(Vector3 l)
+        {
+            float gx = l.x + origin.x, gz = l.z + origin.z;
+            return gx >= 0 && gz >= 0 && gx <= MineWorld.WX && gz <= MineWorld.WZ && l.y >= 0 && l.y <= MineGen.SY;
+        }
         int[] plan;
         int[] view;                 // 枠 → bodies の番号（-1 = 無し）
         Vector3[] shown;            // 表示している位置（ブロック単位）
@@ -211,13 +237,13 @@ namespace BlockWorld
             origin = new Vector3(RegionOX(), 0f, RegionOZ());
             if (spawnedSeed != world.currentSeed || spawnedRegion != syncRegion) Spawn();
             bool owner = Networking.IsOwner(gameObject);
-            // 持ち主が別の区域に 8 秒いたら、敵をそこへ出し直す（遠くの区域は手元に無いので動かせない）
+            // 敵のいた区域が持ち主の手元から消えて 8 秒たったら、持ち主のいる区域へ出し直す（追ってくる敵は境目を越えて付いてくる）
             if (owner && run != null && run.InMine() && Networking.LocalPlayer != null)
             {
                 Vector3 me = world.mineRoot.InverseTransformPoint(Networking.LocalPlayer.GetPosition());
                 int k = MineWorld.RegionKey((int)me.x, (int)me.z);
                 int cur = syncRegion < 0 ? MineGen.START_R + MineGen.START_R * MineWorld.WR : syncRegion;
-                if (k != cur && world.RegionBlocks((int)me.x, (int)me.z) != null) { awayFor += Time.deltaTime; if (awayFor > 8f) { awayFor = 0f; syncRegion = k; origin = new Vector3(RegionOX(), 0f, RegionOZ()); Spawn(); RequestSerialization(); } }
+                if (k != cur && EB() == null && world.RegionBlocks((int)me.x, (int)me.z) != null) { awayFor += Time.deltaTime; if (awayFor > 8f) { awayFor = 0f; syncRegion = k; origin = new Vector3(RegionOX(), 0f, RegionOZ()); Spawn(); RequestSerialization(); } }
                 else awayFor = 0f;
             }
             // 持ち主が鉱山にいない（鉱山を作っていないかもしれない）なら、鉱山にいる自分が引き受ける
@@ -535,7 +561,7 @@ namespace BlockWorld
             if (hitter != null && world != null && world.IsReady())
             {
                 Vector3 away = pos[slot] - ToLocal(hitter.GetPosition()); away.y = 0f;
-                if (away.sqrMagnitude > 0.01f && EB() != null) Move(slot, t, EB(), pos[slot], away.normalized, 0.4f, 0.1f, Rank());
+                if (away.sqrMagnitude > 0.01f) Move(slot, t, EB(), pos[slot], away.normalized, 0.4f, 0.1f, Rank());
             }
             if (t == EnemyMath.GRABBER && hp > 0)
             {
@@ -602,7 +628,7 @@ namespace BlockWorld
             if (state != null && kind != EnemyMath.NOISE_BLAST && state.HasModule(BackpackMath.MOD_SILENCER)) kind += 10;   // 防音材：音が半分の距離
             if (world == null || !world.IsReady()) return;
             Vector3 nl = ToLocal(worldPos);
-            int packed = Mathf.Clamp((int)nl.x, 0, MineGen.SX - 1) + Mathf.Clamp((int)nl.z, 0, MineGen.SZ - 1) * MineGen.SX + Mathf.Clamp((int)nl.y, 0, MineGen.SY - 1) * MineGen.SX * MineGen.SZ;
+            int packed = MineWorld.Pack(Mathf.Clamp((int)(nl.x + origin.x), 0, MineWorld.WX - 1), Mathf.Clamp((int)nl.y, 0, MineGen.SY - 1), Mathf.Clamp((int)(nl.z + origin.z), 0, MineWorld.WZ - 1));
             int pid = Networking.LocalPlayer != null ? Networking.LocalPlayer.playerId : 0;
             if (Networking.IsOwner(gameObject)) NetNoise(packed, kind, pid);
             else SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(NetNoise), packed, kind, pid);
@@ -612,8 +638,7 @@ namespace BlockWorld
         public void NetNoise(int packed, int kind, int playerId)
         {
             if (info == null || info[0] < 0) return;
-            int y = packed / (MineGen.SX * MineGen.SZ), rem = packed % (MineGen.SX * MineGen.SZ);
-            Vector3 p = new Vector3(rem % MineGen.SX + 0.5f, y, rem / MineGen.SX + 0.5f);
+            Vector3 p = new Vector3((packed >> 18) - origin.x + 0.5f, packed & 127, ((packed >> 7) & 2047) - origin.z + 0.5f);   // 世界の座標 → 敵の区域の座標
             float r = EnemyMath.NoiseRadius(kind % 10, Rank()) * (kind >= 10 ? GadgetMath.SILENCER_MUL : 1f);
             if (Vector3.Distance(p, pos[0]) > r || (blindUntil != null && Time.time < blindUntil[0])) return;
             int t = TypeOf(info[0]);
@@ -624,8 +649,7 @@ namespace BlockWorld
         // ---- 考える（持ち主だけ）----
         void Think(float dt)
         {
-            byte[] b = EB();
-            if (b == null) return;
+            byte[] b = EB();   // 足場は WFree（世界の座標）で読む。b は渡すだけ
             int rank = Rank();
             for (int i = 0; i < EnemyMath.SLOTS; i++)
             {
@@ -664,7 +688,7 @@ namespace BlockWorld
                     {
                         if (ps[k] == null) continue;
                         Vector3 lpos = ToLocal(ps[k].GetPosition());
-                        if (lpos.x < 0 || lpos.z < 0 || lpos.x > MineGen.SX || lpos.z > MineGen.SZ || lpos.y < 0 || lpos.y > MineGen.SY) continue;
+                        if (!InWorldLocal(lpos)) continue;
                         float d = Vector3.Distance(lpos, p);
                         if (d < best) { best = d; tp = ps[k]; goal = lpos; }
                     }
@@ -774,7 +798,7 @@ namespace BlockWorld
                     Vector3 step = Mathf.Abs(p.y - goal.y) > 0.3f ? new Vector3(p.x, goal.y, p.z) : goal;   // まっすぐ下へ落ちてから寄る（斜めに壁へ当たらない）
                     Vector3 np = Vector3.MoveTowards(p, step, EnemyMath.ChaseSpeed(EnemyMath.GRABBER) * dt);
                     // 岩の中へは入らない・3 秒で届かなければあきらめて天井へ戻る
-                    if (EB() == null || !EnemyMath.Free(EB(), Mathf.FloorToInt(np.x), Mathf.FloorToInt(np.y), Mathf.FloorToInt(np.z), 1) || Time.time > nextBreak[i])
+                    if (!WFree(Mathf.FloorToInt(np.x), Mathf.FloorToInt(np.y), Mathf.FloorToInt(np.z), 1) || Time.time > nextBreak[i])
                     { st = EnemyMath.S_WANDER; target[i] = -1; stunUntil[i] = Time.time + 4f; }
                     else
                     {
@@ -793,8 +817,7 @@ namespace BlockWorld
 
         bool InMineBounds(Vector3 worldPos)
         {
-            Vector3 l = ToLocal(worldPos);
-            return l.x >= 0 && l.z >= 0 && l.x <= MineGen.SX && l.z <= MineGen.SZ && l.y >= 0 && l.y <= MineGen.SY;
+            return InWorldLocal(ToLocal(worldPos));
         }
 
         /// <summary>天井つかみ p の真下が、高さ toY まで空いているか（別の坑道の人はつかまない）。</summary>
@@ -812,10 +835,10 @@ namespace BlockWorld
             Vector3 np = p + dir * stepLen;
             if (EnemyMath.Flies(t))
             {
-                if (EnemyMath.Free(b, Mathf.FloorToInt(np.x), Mathf.FloorToInt(np.y), Mathf.FloorToInt(np.z), 1)) pos[i] = np;
+                if (WFree(Mathf.FloorToInt(np.x), Mathf.FloorToInt(np.y), Mathf.FloorToInt(np.z), 1)) pos[i] = np;
                 return;
             }
-            float ny = EnemyMath.StepHeight(b, p.x, p.y, p.z, np.x, np.z, h);
+            float ny = WStep(p.x, p.y, p.z, np.x, np.z, h);
             if (ny > -900f) { pos[i] = new Vector3(np.x, ny, np.z); return; }
             // ふさがれた：ハンターは壊して進む、ほかは横へよける
             if (t == EnemyMath.NUSHI && StateOf(info[i]) == EnemyMath.S_CHASE)
@@ -833,7 +856,7 @@ namespace BlockWorld
             {
                 Vector3 side = Quaternion.Euler(0f, 70f * s, 0f) * dir;
                 Vector3 sp = p + side * stepLen;
-                float sy = EnemyMath.StepHeight(b, p.x, p.y, p.z, sp.x, sp.z, h);
+                float sy = WStep(p.x, p.y, p.z, sp.x, sp.z, h);
                 if (sy > -900f) { pos[i] = new Vector3(sp.x, sy, sp.z); return; }
             }
             nextThink[i] = 0f;   // 行き止まり：別の所へ
@@ -843,7 +866,7 @@ namespace BlockWorld
         {
             Vector3 p = pos[i];
             int x = Mathf.FloorToInt(p.x), y = Mathf.FloorToInt(p.y + 0.01f), z = Mathf.FloorToInt(p.z);
-            if (y > 1 && EnemyMath.Free(b, x, y - 1, z, 1)) pos[i] = new Vector3(p.x, y - 1, p.z);
+            if (y > 1 && WFree(x, y - 1, z, 1)) pos[i] = new Vector3(p.x, y - 1, p.z);
         }
 
         bool IsDowned(int playerId)

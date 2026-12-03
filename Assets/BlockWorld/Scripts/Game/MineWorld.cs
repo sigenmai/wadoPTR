@@ -14,7 +14,7 @@ namespace BlockWorld
     ///   ・小物は読み込んだ区域の中から、自分に近い順にモデルごとのプールへ割り当てる
     /// 座標は mineRoot の中のブロック単位（世界全体の座標）。区域 (rx, rz) は x = rx*128 から。
     /// </summary>
-    [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
+    [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
     public class MineWorld : UdonSharpBehaviour
     {
         public MeshFilter[] chunkFilters;
@@ -70,6 +70,13 @@ namespace BlockWorld
         int[] blastAt = new int[16]; int blastN;
         bool hot; int hotSlot = -1, hotY;
         bool replaying;
+
+        // ---- 途中から入った人へ、掘った記録を送る（持ち主が 256 個ずつ）----
+        [UdonSynced] int pSeed, pBase, pTotal, pN;
+        [UdonSynced] int[] pData = new int[256];
+        int sendCursor = -1; float sendNext;
+        bool catching, catchInit;
+        int[] preLog = new int[0]; int preN, preSeed = -1;
 
         // ---- 表示 ----
         float[] u0, v0, u1, v1;
@@ -140,6 +147,7 @@ namespace BlockWorld
             evN = RunRules.DrawEvents(seed, rank, ev);
             for (int s = 0; s < RS; s++) { key[s] = -1; ready[s] = false; spropN[s] = 0; }
             lastKey = -2; genSlot = -1; digN = 0; blastN = 0; hot = false; hotSlot = -1;
+            if (preSeed == seed && preN > 0) { for (int i = 0; i < preN; i++) Log(preLog[i]); preN = 0; preSeed = -1; }   // 作る前に届いていた記録
             for (int s2 = 0; s2 < chunkOfSlot.Length; s2++)
             {
                 int c = chunkOfSlot[s2];
@@ -168,11 +176,19 @@ namespace BlockWorld
         // ================================================================
         void Update()
         {
+            if (!catchInit) { catchInit = true; catching = !Networking.IsOwner(gameObject); }
+            SendLogPage();
             if (phase == PH_IDLE || buf == null) return;
             sw.Reset(); sw.Start();
-            // 1) 区域を作る（予算の中で）
+            // 1) 区域を作る（予算の中で。自分のいる区域・入口の区域を作っている時は多めに）
             if (genSlot < 0) PickRegion();
-            while (genSlot >= 0 && sw.Elapsed.TotalMilliseconds < frameBudgetMs) Work();
+            float budget = frameBudgetMs;
+            if (genSlot >= 0)
+            {
+                Vector3 c = Center();
+                if (genRX == Mathf.Clamp((int)c.x >> 7, 0, WR - 1) && genRZ == Mathf.Clamp((int)c.z >> 7, 0, WR - 1)) budget = frameBudgetMs * 1.75f;
+            }
+            while (genSlot >= 0 && sw.Elapsed.TotalMilliseconds < budget) Work();
             // 2) 表示
             Stream(false);
             int done = 0;
@@ -352,6 +368,48 @@ namespace BlockWorld
                 nextProps = 0f;
                 return;
             }
+        }
+
+        // ---- 掘った記録の受け渡し ----
+        public override void OnPlayerJoined(VRCPlayerApi p)
+        {
+            if (p == null || p.isLocal || !Networking.IsOwner(gameObject)) return;
+            sendCursor = 0; sendNext = Time.time + 1f;   // 入った人の準備を少し待つ
+        }
+
+        void SendLogPage()
+        {
+            if (sendCursor < 0 || Time.time < sendNext || !Networking.IsOwner(gameObject) || digLog == null) return;
+            int n = digN - sendCursor; if (n > pData.Length) n = pData.Length; if (n < 0) n = 0;
+            if (n > 0) System.Array.Copy(digLog, sendCursor, pData, 0, n);
+            pSeed = currentSeed; pBase = sendCursor; pTotal = digN; pN = n;
+            RequestSerialization();
+            sendCursor += n;
+            if (sendCursor >= digN) sendCursor = -1;
+            sendNext = Time.time + 0.25f;
+        }
+
+        public override void OnDeserialization()
+        {
+            if (!catching || pData == null) return;
+            if (pSeed == currentSeed && buf != null)
+            {
+                for (int i = 0; i < pN; i++)
+                {
+                    int v = pData[i];
+                    Log(v);
+                    if (v >= 0) ApplyDigPacked(v, false);
+                    else { int code = -v - 1; int s = SlotOfKey(code / MineDeco.MAX_PILLARS); if (s >= 0 && ready[s]) Collapse(s, code % MineDeco.MAX_PILLARS, false); }
+                }
+            }
+            else
+            {
+                // まだその種の世界を作っていない：取っておいて、作るときに当てる
+                if (preSeed != pSeed) { preSeed = pSeed; preN = 0; }
+                if (preN + pN > preLog.Length) { int[] nl = new int[(preN + pN) * 2]; System.Array.Copy(preLog, nl, preN); preLog = nl; }
+                System.Array.Copy(pData, 0, preLog, preN, pN); preN += pN;
+            }
+            if (pBase + pN >= pTotal) catching = false;
         }
 
         // ================================================================
