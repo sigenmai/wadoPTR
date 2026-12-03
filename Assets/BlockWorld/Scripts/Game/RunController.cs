@@ -131,9 +131,13 @@ namespace BlockWorld
             for (int i = 0; i < evCount; i++) ev += (i > 0 ? "・" : "") + MineEvents.Name(evs[i]);
             string rs = RestrictionsText();
             hud.Celebrate("QUOTA " + quota);
+            if (world.biome != MineBiome.NONE) hud.PopIcon(hud.biomeIcons, world.biome, MineBiome.Name(world.biome));
             if (world.biome != MineBiome.NONE) hud.Message("<size=170%>" + MineBiome.Name(world.biome) + "</size>", 4f);   // ★6：鉱山の姿の名前を題字で   // 着いた：ノルマの数だけ大きく。できごと・縛りは名前だけ下に
             if (world.season == MapCycle.S_COLLAPSE) hud.Message("<color=#ffb070>崩落シーズン：脱出地点が変わった</color>", 4f);
-            if (ev.Length > 0 || rs.Length > 0) hud.Message("<color=#ffd24a>" + ev + "</color>" + (rs.Length > 0 ? (ev.Length > 0 ? "\n" : "") + "<color=#ff8a7a>" + rs + "</color>" : ""), 4f);
+            // シーズン・イベント・縛りは絵で（知らせの列に並べる）
+            if (world.season != MapCycle.S_NORMAL) hud.PopIcon(hud.seasonIcons, world.season, MapCycle.SeasonName(world.season));
+            for (int i = 0; i < evCount; i++) hud.PopIcon(hud.evIcons, evs[i], MineEvents.Name(evs[i]));
+            for (int i = 0; i < restrCount; i++) hud.PopIcon(hud.rsIcons, restr[i], RestrictionName(restr[i]));
         }
 
         // ノルマ（その回。着いたときに決まる）

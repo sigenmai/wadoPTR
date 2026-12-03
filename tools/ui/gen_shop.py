@@ -293,6 +293,9 @@ def main():
     for k, f in enumerate(artifact_icons()):   # 遺物：持っている絵と、まだの影
         c = simple_icon(f); put('art_%d' % k, c)
         d = C(c.w, c.h); m = c.a[..., 3] > 0; d.a[m] = (58, 50, 44, 255); d.a[m & (c.a[..., :3].sum(-1) < 60)] = (30, 25, 22, 255); put('art_%d_dim' % k, d)
+    from icons_extra import all_extra
+    for n, c in all_extra().items():
+        if n not in sprites: put(n, c)   # 足りなかったアイコン（最後に足す）
     os.makedirs(out, exist_ok=True)
     Image.fromarray(atlas, 'RGBA').save(os.path.join(out, 'shop_atlas.png'))
     names = list(sprites)

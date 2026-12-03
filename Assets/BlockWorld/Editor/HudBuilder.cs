@@ -104,6 +104,8 @@ namespace BlockWorld.EditorTools
             // アイコン
             hud.oreIcons = new Mesh[MineGen.BLOCK_TYPES];
             for (int o = 0; o < MineGen.BLOCK_TYPES; o++) if (Has("ore_" + o)) hud.oreIcons[o] = SpriteMesh("ore_" + o, false);
+            hud.evIcons = Set("ev_", 12); hud.rsIcons = Set("rs_", RunRules.RESTRICTION_TYPES); hud.seasonIcons = Set("season_", MapCycle.SEASONS);
+            hud.biomeIcons = Set("biome_", 4); hud.fragIcons = Set("frag_", ArtifactMath.COUNT); hud.modIcons = Set("mod_", GadgetMath.MODULES);
             hud.itemIcons = new Mesh[BackpackMath.ITEM_KINDS];
             for (int k = 0; k < BackpackMath.ITEM_KINDS; k++) if (Has("item_" + k)) hud.itemIcons[k] = SpriteMesh("item_" + k, false);
             hud.pickIcons = new Mesh[PickaxeMath.TIERS];
@@ -267,6 +269,13 @@ namespace BlockWorld.EditorTools
         }
 
         /// <summary>アトラスの切り抜きの板（大きさ = ピクセル × px メートル）。left なら左端が原点（ゲージ）。</summary>
+        static Mesh[] Set(string prefix, int n)
+        {
+            var a = new Mesh[n];
+            for (int i = 0; i < n; i++) if (Has(prefix + i)) a[i] = SpriteMesh(prefix + i, false);
+            return a;
+        }
+
         static Mesh SpriteMesh(string name, bool left)
         {
             string key = name + (left ? "_l" : "");

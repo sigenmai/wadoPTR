@@ -45,6 +45,7 @@ namespace BlockWorld
         public Renderer flashQuad;
 
         [Header("アイコン（HudBuilder が作るメッシュ）")]
+        public Mesh[] evIcons, rsIcons, seasonIcons, biomeIcons, fragIcons, modIcons;   // イベント・縛り・シーズン・★6 の姿・遺物のかけら・モジュール
         public Mesh[] oreIcons;                     // ブロックの番号ごと（鉱石だけ）
         public Mesh[] itemIcons;                    // BackpackMath.ITEM_* ごと
         public Mesh[] pickIcons;                    // ツルハシ 12 段階
@@ -145,6 +146,7 @@ namespace BlockWorld
         }
 
         public void PopOre(int ore, string s) { Feed(oreIcons != null && ore >= 0 && ore < oreIcons.Length ? oreIcons[ore] : gemIcon, s); }
+        public void PopIcon(Mesh[] set, int i, string s) { Feed(set != null && i >= 0 && i < set.Length && set[i] != null ? set[i] : gemIcon, s); }
         public void PopCoin(string s) { Feed(coinIcon, s); }
         public void Pop(string s) { Feed(gemIcon, s); }
 

@@ -449,6 +449,9 @@ def main():
     for o, col in ORES.items(): put('ore_%d' % o, hot_ore_icon() if o == 66 else ore_icon(col))
     slot('slot_hud', light=True); slot('slot_hud_sel', gold=True, light=True)   # 最後に足す（前の絵の場所を変えない）
     for k, f in enumerate(artifact_icons()): put('art_%d' % k, simple_icon(f))
+    from icons_extra import all_extra
+    for n, c in all_extra().items():
+        if n not in sprites: put(n, c)   # 足りなかったアイコン（最後に足す）
     os.makedirs(out, exist_ok=True)
     Image.fromarray(atlas, 'RGBA').save(os.path.join(out, 'hud_atlas.png'))
     # 確認画面用（辞書・配列）と Unity の JsonUtility 用（名前の配列・物の配列）を両方

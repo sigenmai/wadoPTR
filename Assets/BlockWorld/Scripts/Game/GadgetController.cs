@@ -38,7 +38,8 @@ namespace BlockWorld
         public Rigidbody[] nuggetBodies;
         public MeshFilter[] nuggetFilters;
         public MeshRenderer[] nuggetRenderers;
-        public Mesh[] oreChunkMeshes;    // 鉱石ごとの小さなブロック（ブロックのアトラス）
+        public Mesh[] oreChunkMeshes;
+        public Material[] oreChunkMats;  // 鉱石ごとの形のモデルの材質（無ければ oreChunkMat）    // 鉱石ごとの小さなブロック（ブロックのアトラス）
         public Mesh itemChunkMesh;       // 鉱石でない物（道具の袋）
         public Material oreChunkMat, itemChunkMat;
         public Mesh[] itemChunkMeshes;   // 物の種類ごとの見た目（部品・道具。無ければ itemChunkMesh）
@@ -588,7 +589,7 @@ namespace BlockWorld
             Mesh im = itemChunkMesh; Material imat = itemChunkMat;
             if (!isOre && itemChunkMeshes != null && kind >= 0 && kind < itemChunkMeshes.Length && itemChunkMeshes[kind] != null) { im = itemChunkMeshes[kind]; imat = itemChunkMats[kind]; }
             if (nuggetFilters != null && k < nuggetFilters.Length && nuggetFilters[k] != null) nuggetFilters[k].sharedMesh = isOre ? oreChunkMeshes[ore] : im;
-            if (nuggetRenderers != null && k < nuggetRenderers.Length && nuggetRenderers[k] != null) nuggetRenderers[k].sharedMaterial = isOre ? oreChunkMat : imat;
+            if (nuggetRenderers != null && k < nuggetRenderers.Length && nuggetRenderers[k] != null) nuggetRenderers[k].sharedMaterial = isOre ? (oreChunkMats != null && ore < oreChunkMats.Length && oreChunkMats[ore] != null ? oreChunkMats[ore] : oreChunkMat) : imat;
             nuggets[k].localScale = Vector3.one * (isOre || BackpackMath.IsPart(kind) ? 1f : 0.45f);   // 道具のモデルは大きいので小さく
             nuggets[k].position = at;
             nuggets[k].rotation = Quaternion.Euler(Random.Range(0f, 360f), Random.Range(0f, 360f), 0f);

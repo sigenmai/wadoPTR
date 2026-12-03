@@ -141,9 +141,16 @@ namespace BlockWorld.EditorTools
                 gc.itemChunkMats[k] = AssetDatabase.LoadAssetAtPath<Material>("Assets/BlockWorld/Materials/Props/" + mdl + ".mat");
                 if (gc.itemChunkMeshes[k] == null || gc.itemChunkMats[k] == null) { gc.itemChunkMeshes[k] = null; gc.itemChunkMats[k] = null; }
             }
-            gc.oreChunkMeshes = new Mesh[MineGen.BLOCK_TYPES];
+            gc.oreChunkMeshes = new Mesh[MineGen.BLOCK_TYPES]; gc.oreChunkMats = new Material[MineGen.BLOCK_TYPES];
             for (int o = 0; o < MineGen.BLOCK_TYPES; o++)
-                if (MineGen.IsOreBlock(o) || o == MineGen.HOT_ORE) gc.oreChunkMeshes[o] = ChunkMesh(o, S);
+            {
+                if (!MineGen.IsOreBlock(o) && o != MineGen.HOT_ORE) continue;
+                // 鉱石ごとの結晶の形のモデル（無ければブロックの箱）
+                var pm = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/BlockWorld/Generated/Lobby/Prop_ore_item_" + o + ".asset");
+                var pmat = AssetDatabase.LoadAssetAtPath<Material>("Assets/BlockWorld/Materials/Props/ore_item_" + o + ".mat");
+                if (pm != null && pmat != null) { gc.oreChunkMeshes[o] = pm; gc.oreChunkMats[o] = pmat; }
+                else gc.oreChunkMeshes[o] = ChunkMesh(o, S);
+            }
             gc.nuggets = new Transform[N]; gc.nuggetPickups = new VRC.SDKBase.VRC_Pickup[N]; gc.nuggetBodies = new Rigidbody[N];
             gc.nuggetFilters = new MeshFilter[N]; gc.nuggetRenderers = new MeshRenderer[N];
             for (int i = 0; i < N; i++)
@@ -229,6 +236,23 @@ namespace BlockWorld.EditorTools
                 si.label = text(root.transform, "Label_" + kind, w + new Vector3(0.35f, -0.08f, 0f), 0.9f);
                 si.label.transform.rotation = face; si.label.rectTransform.sizeDelta = new Vector2(0.7f, 0.25f);
                 SetInteract(si, "道具：" + GadgetMath.ItemName(kind));
+            }
+            // 遺物の飾り棚（持っている遺物だけ並ぶ）
+            {
+                var shelfGo = new GameObject("ArtifactShelf"); shelfGo.transform.SetParent(root.transform, false);
+                var shelf = UdonSharpUndo.AddComponent<ArtifactShelf>(shelfGo);
+                shelf.state = state; shelf.items = new GameObject[ArtifactMath.COUNT];
+                var board = Prop(lobbyRoot, "bar_shelf", "ArtifactShelfBoard");
+                board.transform.localPosition = TABLE + new Vector3(0f, 0f, 2.4f); board.transform.localRotation = Quaternion.Euler(0f, 270f, 0f);
+                for (int k = 0; k < ArtifactMath.COUNT; k++)
+                {
+                    var a = Prop(lobbyRoot, "artifact_" + k, "Artifact_" + k);
+                    a.transform.localPosition = TABLE + new Vector3(0.1f, 1.0f + (k / 6) * 0.55f, 1.6f + (k % 6) * 0.3f);
+                    a.transform.localRotation = Quaternion.Euler(0f, 270f, 0f); a.transform.localScale = Vector3.one * 0.6f;
+                    a.SetActive(false);
+                    shelf.items[k] = a;
+                }
+                UdonSharpEditorUtility.CopyProxyToUdon(shelf); EditorUtility.SetDirty(shelf);
             }
             // モジュールの棚
             var mrack = Prop(lobbyRoot, "gadget_rack", "ModuleRack");

@@ -2315,3 +2315,126 @@ def sword(tier):
 
 
 MODELS.update({('sword_%d' % t): (lambda t=t: sword(t)) for t in range(1, 7)})
+
+
+# ---------------------------------------------------------------------------
+# 拾った鉱石（鉱石ごとに結晶の形を変える）：石の台に、その鉱石らしい形のかたまり。前 = -Z、床の中心が原点
+# ---------------------------------------------------------------------------
+def _ore_base(dark='#5a5662'):
+    return [P('base', (-4, 0, -3), (4, 3, 3), stone(dark), ao={'bottom': 1}), P('base2', (-3, 3, -2), (2, 4, 2), stone(dark))]
+
+
+def _spike(n, x, z, w, h, col, core='#ffffff', y0=3, rot=0):
+    r = ('z', rot, (x, y0, z)) if rot else None
+    return P(n, (x - w / 2, y0, z - w / 2), (x + w / 2, y0 + h, z + w / 2), glow(col, core, core_size=0.4), rot=r, outline=False)
+
+
+def ore_item(ore):
+    """鉱石ごとの形：石炭は黒い塊、銅は丸い粒、鉄は角ばった塊、銀は薄い板、青緑は六角の柱の束、金は丸い大粒、
+    赤い結晶はとがった針、ダイヤは段になった八面体、虹色は色ちがいの柱、星の鉄は青い隕石に光る点、高活性鉱石はピンクに光るとげ。"""
+    p = _ore_base()
+    if ore == 6:    # 石炭
+        p += [P('lumpA', (-3, 3, -2), (1, 6, 2), solid('#26262a')), P('lumpB', (0, 3, -1), (3, 5, 2), solid('#1e1e22')), P('lumpC', (-2, 6, -1), (0, 7, 1), solid('#34343a'))]
+    elif ore == 7:  # 銅
+        p += [P('n1', (-3, 3, -2), (-1, 5, 0), metal('#e07a3a', rivets=False)), P('n2', (0, 3, -1), (2, 5, 1), metal('#c8642a', rivets=False)),
+              P('n3', (-1, 5, -1), (1, 6, 1), metal('#f09a5a', rivets=False))]
+    elif ore == 8:  # 鉄
+        p += [P('blk', (-2, 3, -2), (2, 7, 2), metal('#c8beb4', rivets=False)), P('blk2', (1, 3, -1), (4, 5, 2), metal('#a89e94', rivets=False))]
+    elif ore == 9:  # 銀
+        p += [P('f1', (-3, 3, -1), (1, 8, 0), metal('#e8ecf4', rivets=False), rot=('z', 22.5, (-1, 3, 0))), P('f2', (0, 3, 0), (3, 7, 1), metal('#d0d6e0', rivets=False), rot=('z', -22.5, (1, 3, 0)))]
+    elif ore == 10: # 青緑の結晶
+        p += [_spike('c1', 0, 0, 2, 7, '#4fd8c8'), _spike('c2', -2, -1, 2, 5, '#3ab8a8', rot=22.5), _spike('c3', 2, 1, 2, 4, '#6ae8d8', rot=-22.5)]
+    elif ore == 11: # 金
+        p += [P('g1', (-2, 3, -2), (2, 6, 2), metal('#ffd24a', rivets=False)), P('g2', (-1, 6, -1), (1, 7, 1), metal('#fff0a0', rivets=False)),
+              P('g3', (2, 3, 0), (4, 4, 2), metal('#e0b040', rivets=False))]
+    elif ore == 12: # 赤い結晶
+        p += [_spike('r1', 0, 0, 1, 9, '#ff5a4a'), _spike('r2', -2, 0, 1, 6, '#e0402a', rot=22.5), _spike('r3', 2, -1, 1, 7, '#ff7a6a', rot=-22.5), _spike('r4', 1, 2, 1, 5, '#c8302a', rot=-22.5)]
+    elif ore == 13: # ダイヤ
+        p += [_spike('d1', 0, 0, 4, 2, '#6ae0f0'), _spike('d2', 0, 0, 3, 2, '#9af0ff', y0=5), _spike('d3', 0, 0, 2, 2, '#c8f8ff', y0=7), _spike('d4', 0, 0, 1, 1, '#ffffff', y0=9)]
+    elif ore == 14: # 虹色の宝石
+        for i, (x, col, h) in enumerate(((-3, '#ff5a4a', 4), (-1.5, '#ffd24a', 6), (0, '#7dff8a', 8), (1.5, '#4fb0e0', 6), (3, '#a07aff', 4))):
+            p.append(_spike('rb%d' % i, x, 0, 1, h, col))
+    elif ore == 25: # 星の鉄
+        p = [P('met', (-4, 0, -3), (4, 6, 3), solid('#3a4060'), ao={'bottom': 1}), P('met2', (-3, 6, -2), (2, 7, 2), solid('#4a5278'))]
+        for i, (x, y, z) in enumerate(((-2, 4, -3), (1, 2, -3), (3, 5, -1), (-1, 7, 0))):
+            p.append(P('star%d' % i, (x, y, z - 0.5), (x + 1, y + 1, z), glow('#e0f0ff', '#ffffff'), outline=False))
+    elif ore == 66: # 高活性鉱石
+        p = _ore_base('#3a3640')
+        p += [_spike('h1', 0, 0, 2, 9, '#ff5ad8', '#ffe0f8'), _spike('h2', -2, 0, 1, 6, '#e03ab8', '#ffe0f8', rot=22.5),
+              _spike('h3', 2, -1, 1, 7, '#ff7ae4', '#ffe0f8', rot=-22.5), _spike('h4', 1, 2, 1, 5, '#c02a9a', '#ffe0f8', rot=-22.5)]
+    return p
+
+
+for _o in (6, 7, 8, 9, 10, 11, 12, 13, 14, 25, 66):
+    MODELS['ore_item_%d' % _o] = (lambda o=_o: ore_item(o))
+
+
+# ---------------------------------------------------------------------------
+# 遺物 12 種（見つけたとき・飾り棚に置く）。前 = -Z、床の中心が原点
+# ---------------------------------------------------------------------------
+def artifact(k):
+    G, BR = metal('#c89a2a', rivets=False), metal('#8a5a2a', rivets=False)
+    if k == 0:   # 古い坑夫のランプ
+        return [P('base', (-3, 0, -3), (3, 1, 3), BR), P('glass', (-2, 1, -2), (2, 6, 2), glass('#ffd24a')), P('flame', (-1, 2, -1), (1, 4, 1), glow('#ffb04a'), outline=False),
+                P('top', (-3, 6, -3), (3, 7, 3), BR), P('ring', (-1, 7, -0.5), (1, 9, 0.5), BR)]
+    if k == 1:   # 苔むした歯車
+        p = [P('hub', (-4, 0, -1), (4, 8, 1), metal('#6a7060')), P('moss', (-4, 6, -1.5), (1, 8, 1.5), solid('#4a7a3a'))]
+        for i, (x, y) in enumerate(((-5, 3), (4, 3), (-1, -1), (-1, 8))):
+            p.append(P('tooth%d' % i, (x, max(0, y), -1), (x + 2, max(0, y) + 2, 1), metal('#5a6050', rivets=False)))
+        return p
+    if k == 2:   # 青緑の羅針盤
+        return [P('case', (-4, 0, -4), (4, 2, 4), G), P('face', (-3, 2, -3), (3, 2.5, 3), solid('#e8f8f4'), outline=False),
+                P('needle', (-0.5, 2, -3), (0.5, 3, 3), glow('#4fd8c8'), outline=False), P('lid', (-4, 2, 4), (4, 9, 5), G)]
+    if k == 3:   # 地底湖の真珠
+        return [P('shell', (-4, 0, -3), (4, 2, 3), solid('#d8c8b8')), P('pearl', (-2, 2, -2), (2, 6, 2), glow('#f0f4ff', '#ffffff', core_size=0.6), outline=False)]
+    if k == 4:   # 溶岩の心臓
+        return [P('heart', (-3, 0, -2), (3, 5, 2), glow('#ff5a2a', '#ffd0a0')), P('lobeL', (-4, 4, -2), (-0.5, 7, 2), glow('#ff4a1a', '#ffb070')),
+                P('lobeR', (0.5, 4, -2), (4, 7, 2), glow('#ff4a1a', '#ffb070')), P('crust', (-3, 2, -2.5), (3, 3, 2.5), solid('#3a2a26'))]
+    if k == 5:   # 熱の層の金槌
+        return [P('handle', (-1, 0, -1), (1, 10, 1), wood('#6a4428')), P('head', (-4, 10, -2), (4, 14, 2), metal('#5a5e6a')),
+                P('glowband', (-4, 11, -2.5), (4, 12, 2.5), glow('#ff7a2a'), outline=False)]
+    if k == 6:   # 深淵の目
+        return [P('orb', (-3, 0, -3), (3, 6, 3), solid('#1a1028')), P('iris', (-2, 1, -3.5), (2, 5, -3), glow('#a07aff', '#ffffff'), outline=False),
+                P('pupil', (-0.5, 2, -4), (0.5, 4, -3.5), solid('#000000'), outline=False)]
+    if k == 7:   # 星の鉄の欠片
+        return [P('shard', (-2, 0, -2), (2, 8, 2), solid('#3a4060'), rot=('z', 22.5, (0, 0, 0))), P('spark', (-1, 3, -2.5), (1, 5, -2), glow('#e0f0ff'), outline=False)]
+    if k == 8:   # 古代の歯車の王冠
+        p = [P('band', (-4, 0, -4), (4, 3, 4), G)]
+        for i, (x, z) in enumerate(((-4, -4), (2, -4), (-4, 2), (2, 2))):
+            p.append(P('pt%d' % i, (x, 3, z), (x + 2, 6, z + 2), G))
+        p.append(P('gem', (-1, 1, -4.5), (1, 3, -4), glow('#ff5a4a'), outline=False))
+        return p
+    if k == 9:   # 地底帝国の印章
+        return [P('grip', (-1.5, 4, -1.5), (1.5, 9, 1.5), metal('#3a3e48')), P('stamp', (-4, 0, -4), (4, 4, 4), G),
+                P('mark', (-2, 4, -4.5), (2, 4.5, -4), solid('#c8343a'), outline=False)]
+    if k == 10:  # 虹の羽根
+        p = [P('quill', (-0.5, 0, -0.5), (0.5, 12, 0.5), solid('#f0f0f4'))]
+        for i, col in enumerate(('#ff5a4a', '#ffd24a', '#7dff8a', '#4fb0e0', '#a07aff')):
+            p.append(P('vane%d' % i, (-3, 3 + i * 2, -0.25), (3, 5 + i * 2, 0.25), solid(col), outline=False))
+        return p
+    # 11 ハンターの涙
+    return [P('drop', (-2, 0, -2), (2, 5, 2), glass('#9ad8f0')), P('tip', (-1, 5, -1), (1, 8, 1), glass('#9ad8f0')),
+            P('core', (-1, 1, -1), (1, 3, 1), glow('#c8f0ff'), outline=False)]
+
+
+for _k in range(12):
+    MODELS['artifact_%d' % _k] = (lambda k=_k: artifact(k))
+
+
+def elevator_cage():
+    """施設：エレベーター（鉄の枠のかご・格子の扉・上の滑車と鎖・横の操作盤とランプ）。前 = -Z、床の中心が原点。"""
+    F = metal('#4a4e56'); L = metal('#6a7486', rivets=False)
+    p = [P('floor', (-14, 0, -14), (14, 2, 14), metal('#3a3e48')), P('roof', (-14, 40, -14), (14, 42, 14), F)]
+    for i, (x, z) in enumerate(((-14, -14), (12, -14), (-14, 12), (12, 12))):
+        p.append(P('post%d' % i, (x, 2, z), (x + 2, 40, z + 2), F))
+    for i in range(6):
+        p.append(P('bar%d' % i, (-12 + i * 4.5, 2, -13.5), (-11 + i * 4.5, 38, -12.5), L))
+    p += [P('gate_top', (-12, 36, -14), (12, 38, -12), F), P('gate_mid', (-12, 18, -14), (12, 20, -12), F),
+          P('pulley', (-4, 44, -4), (4, 50, 4), metal('#c89a2a', rivets=False)), P('beam', (-16, 42, -1), (16, 44, 1), F),
+          P('chainL', (-3, 42, -0.5), (-2, 64, 0.5), metal('#8a8e9a', rivets=False)), P('chainR', (2, 42, -0.5), (3, 64, 0.5), metal('#8a8e9a', rivets=False)),
+          P('panel', (14, 14, -6), (17, 26, 0), metal('#3a3e48')), P('lampG', (17, 22, -5), (18, 24, -3), glow('#7dff8a'), outline=False),
+          P('lampR', (17, 17, -5), (18, 19, -3), glow('#ff5a4a'), outline=False), P('lever', (17, 19, -2), (19, 21, -1), metal('#c8343a', rivets=False))]
+    return p
+
+
+MODELS['elevator_cage'] = elevator_cage
