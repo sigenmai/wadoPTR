@@ -90,13 +90,38 @@ namespace BlockWorld
             float t = Mathf.Clamp01(d / WORLD_H);
             float baseR = R_TOP + (R_BOTTOM - R_TOP) * t;
             // 角度 6 区切り・深さ 512 の格子でゆらぐ（壁が丸すぎないように）
-            float w = Noise2(seed ^ 0x1F3, a * 0.9549f, d / 512f) - 0.5f;   // a * 6/(2π)
-            float w2 = Noise2(seed ^ 0x2C7, a * 2.546f, d / 96f) - 0.5f;   // 細かい凹凸
+            // 角度の方向は一周でつながる（継ぎ目で壁と坂が段違いにならないように）
+            float w = NoiseRing(seed ^ 0x1F3, a * 0.9549297f, 6, d / 512f) - 0.5f;   // 一周 6 区切り
+            float w2 = NoiseRing(seed ^ 0x2C7, a * 2.5464790f, 16, d / 96f) - 0.5f;  // 一周 16 区切り（細かい凹凸）
             return baseR * (1f + 0.22f * w) + 10f * w2;
         }
 
-        /// <summary>角度 a でのらせんの坂の床の深さ（その角度で通る最初の周。周ごとに pitch ずつ深い）。</summary>
+        /// <summary>半径 r で 1 周したときに下る深さ（傾き 1:RAMP_SLOPE）。</summary>
         public static float RampPitch(float r) { return 2f * Mathf.PI * r / RAMP_SLOPE; }
+
+        /// <summary>深さ d での縦穴の基本の半径（ゆらぎ無し）。上から下へまっすぐ細くなる。</summary>
+        public static float BaseRadius(float d) { return R_TOP + (R_BOTTOM - R_TOP) * Mathf.Clamp01(d / WORLD_H); }
+
+        /// <summary>
+        /// 地表から深さ d までに、坂が何周するか。半径が細くなるので 1 周で下る深さも減る：
+        /// T(d) = ∫ dd / pitch = 3/(2π c) · ln(R0 / (R0 - c d))、c = (R_TOP - R_BOTTOM) / WORLD_H。
+        /// 坂の面は「T(d) − 角度/2π が整数」になる所（深くても段差がずれない）。
+        /// </summary>
+        public static float RampTurns(float d)
+        {
+            float c = (R_TOP - R_BOTTOM) / WORLD_H;
+            float dd = Mathf.Clamp(d, 0f, WORLD_H);
+            return RAMP_SLOPE / (2f * Mathf.PI * c) * Mathf.Log(R_TOP / (R_TOP - c * dd));
+        }
+
+        /// <summary>坂の面からの深さ（負 = 面より上。範囲 −pitch/2..pitch/2）。</summary>
+        public static float RampOffset(int d, float a, float turns, float pitch)
+        {
+            float ph = turns - a / (2f * Mathf.PI);
+            float f = ph - Mathf.Floor(ph);          // 0..1（周の中のどこか）
+            float u = f * pitch;                     // 面からの深さ
+            return u > pitch * 0.5f ? u - pitch : u;
+        }
 
         // ---- ノイズ（整数ハッシュの値ノイズ）----
         public static float Hash(int seed, int x, int y, int z)
@@ -104,6 +129,17 @@ namespace BlockWorld
             int h = seed ^ (x * 0x27D4EB2D) ^ (y * 0x165667B1) ^ (z * 0x1B873593);
             h ^= (h >> 15) & 0x1FFFF; h *= 0x2C1B3C6D; h ^= (h >> 12) & 0xFFFFF; h *= 0x297A2D39; h ^= (h >> 15) & 0x1FFFF;
             return (h & 0xFFFFFF) / 16777216f;
+        }
+
+        /// <summary>x の方向が period で一周する値ノイズ（x は 0..period）。</summary>
+        public static float NoiseRing(int seed, float x, int period, float y)
+        {
+            int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
+            float fx = x - x0, fy = y - y0;
+            fx = fx * fx * (3f - 2f * fx); fy = fy * fy * (3f - 2f * fy);
+            int xa = ((x0 % period) + period) % period, xb = (xa + 1) % period;
+            float a = Hash(seed, xa, y0, 0), b = Hash(seed, xb, y0, 0), c = Hash(seed, xa, y0 + 1, 0), e = Hash(seed, xb, y0 + 1, 0);
+            return Mathf.Lerp(Mathf.Lerp(a, b, fx), Mathf.Lerp(c, e, fx), fy);
         }
 
         public static float Noise2(int seed, float x, float y)
@@ -158,7 +194,7 @@ namespace BlockWorld
                 int l = LayerOf(d);
                 byte rock = RockOf(l);
                 float ty = (float)(CS - 1 - y) / (CS - 1);   // 0 = 上の半径、1 = 下の半径
-                float pitchRow = RampPitch(R_TOP + (R_BOTTOM - R_TOP) * Mathf.Clamp01((float)d / WORLD_H));
+                float pitchRow = RampPitch(BaseRadius(d)), turnsRow = RampTurns(d);
                 float fy = ((y0 + y) & 31) / 32f, gy6 = ((y0 + y) & 63) / 64f;
                 for (int z = 0; z < CS; z++)
                 {
@@ -176,10 +212,7 @@ namespace BlockWorld
                             v = MineGen.AIR;
                             if (dist > r - RAMP_WIDTH)
                             {
-                                float pitch = pitchRow;   // 深さで決まる（角度でゆらがない：坂がつながるように）
-                                float along = d - a / (2f * Mathf.PI) * pitch;   // この角度での坂の床からの深さ（周ごと）
-                                float m = along - Mathf.Floor(along / pitch) * pitch;
-                                float mm = m > pitch * 0.5f ? m - pitch : m;     // 床の面からの深さ（負 = 面より上）
+                                float mm = RampOffset(d, a, turnsRow, pitchRow);   // 床の面からの深さ（負 = 面より上）
                                 if (mm > -1f && mm <= 0f) v = -mm < 0.5f ? FloorOf(l) : (l < L_ANCIENT ? MineGen.SLAB_PLANKS : MineGen.SLAB_DARK);   // 面のマス：半分より下なら半ブロック（段差 0.5 で登れる）
                                 else if (mm > 0f && mm < RAMP_THICK) v = rock;
                             }
@@ -232,10 +265,7 @@ namespace BlockWorld
             if (dist < r)
             {
                 if (dist <= r - RAMP_WIDTH) return MineGen.AIR;
-                float pitch = RampPitch(R_TOP + (R_BOTTOM - R_TOP) * Mathf.Clamp01((float)d / WORLD_H));
-                float along = d - a / (2f * Mathf.PI) * pitch;
-                float m = along - Mathf.Floor(along / pitch) * pitch;
-                float mm = m > pitch * 0.5f ? m - pitch : m;
+                float mm = RampOffset(d, a, RampTurns(d), RampPitch(BaseRadius(d)));
                 if (mm > -1f && mm <= 0f) return -mm < 0.5f ? FloorOf(l) : (l < L_ANCIENT ? MineGen.SLAB_PLANKS : MineGen.SLAB_DARK);
                 if (mm > 0f && mm < RAMP_THICK) return rock;
                 return MineGen.AIR;
