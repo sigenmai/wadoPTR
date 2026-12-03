@@ -66,7 +66,19 @@ solid |= xs < wallL[None].transpose(0, 1, 2)[0][None].repeat(1, 0) if False else
 solid |= xs > wallR[None, :, :]
 # 奥の壁（z の終わり）：滝の落ち口がある大きな壁
 back = Z - 18 - noise((X, Y), 16, 3) * 6 - np.sin(np.arange(X) * 2 * np.pi / 9)[:, None] * 1.2
-solid |= zs > back[:, :, None]
+AMC = (88, Z + 30)
+STEP = 24
+def amphR(y):
+    k = np.floor(y / STEP)
+    return 56 + k * 7 + np.clip((y % STEP) - (STEP - 5), 0, None) * 2.6
+damph = np.sqrt((xs - AMC[0]) ** 2 + (zs - AMC[1]) ** 2) + noise((X, Y, Z), 12, 33, 2) * 3
+back_solid = (damph > amphR(ys)) & (zs > 70)
+solid |= back_solid
+back = np.full((X, Y), Z - 1.0)
+for x in range(X):
+    for y in range(Y):
+        col = np.nonzero(back_solid[x, y, 70:])[0]
+        back[x, y] = 70 + col[0] if len(col) else Z - 1
 edge = noise((X, Y), 10, 31) * 3
 solid |= (xs < 3 + edge[:, :, None]) | (xs > X - 4 - edge[:, :, None]) | (zs < 2)
 
@@ -154,7 +166,7 @@ for y in range(WATER_Y, 186):
     for x in range(fx - 4 + int(2 * np.sin(y / 9)), fx + 5 + int(2 * np.sin(y / 9))):
         zb = int(back[x, y]) if y < Y else Z - 1
         for z in range(zb - 2, zb + 1):
-            if 0 <= z < Z: solid[x, y, z] = False; B[x, y, z] = ID['fall']
+            if 0 <= z < Z and solid[x, y, min(Z - 1, z + 3)]: solid[x, y, z] = False; B[x, y, z] = ID['fall']
 # 落ち口の上は川（棚）
 B[fx - 5:fx + 6, 182:186, int(back[fx, 185]) - 2:Z] = 0
 B[fx - 5:fx + 6, 181, int(back[fx, 185]) - 2:Z] = ID['water']
@@ -168,23 +180,27 @@ for y0 in range(104, Y - 20, 26):
     win = wy & (np.abs(cell - 4) <= 2) & ((ys < y0 + 9) | (arch_top < 9))
     surf = isb & ~ndimage.binary_erosion(solid, iterations=2)
     B[win & surf] = 0
-# ---- 細い滝：棚の縁から何本も落ちる ----
-for (fx2, fz2) in [(30, 60), (150, 100), (40, 125), (140, 30), (120, 125)]:
-    cols = np.nonzero(B[fx2, :, fz2] == 0)[0]
-    hits = [y for y in range(Y - 2, 10, -1) if B[fx2, y, fz2] != 0 and B[fx2, y + 1, fz2] == 0]
-    if not hits: continue
-    # 壁の外側へ 1 マス出したところから下へ
-    for (dx, dz) in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-        x, z = fx2, fz2
-        while 0 < x < X - 1 and 0 < z < Z - 1 and solid[x, 140, z]: x += dx; z += dz
-        if 0 < x < X - 1 and 0 < z < Z - 1: break
-    for y in range(140, 2, -1):
-        if B[x, y, z] not in (0, ID['vine']): break
-        B[x, y, z] = ID['fall']
+# ---- 段々の壁をつたって落ちる滝：段ごとに縁からこぼれ、下の段の壁を流れる ----
+fallcols = []
+for ang in np.linspace(np.pi * 1.12, np.pi * 1.88, 9):
+    if rng.random() < 0.3: continue
+    ytop = int(rng.integers(90, Y - 10)); wid = int(rng.integers(1, 4))
+    tx, tz = -np.sin(ang), np.cos(ang)
+    for y in range(ytop, 2, -1):
+        for w in range(-wid, wid + 1):
+            x = z = -1
+            for rr in np.arange(20, 140, 0.5):   # 中心から外へ進み、最初の岩の手前
+                qx = int(round(AMC[0] + np.cos(ang) * rr + tx * w * 0.9)); qz = int(round(AMC[1] + np.sin(ang) * rr + tz * w * 0.9))
+                if not (1 <= qx < X - 1 and 1 <= qz < Z - 1): break
+                if solid[qx, y, qz] and B[qx, y, qz] != ID['fall']: break
+                x, z = qx, qz
+            if x < 0 or z >= Z - 1 or z < 72: continue
+            if B[x, y, z] in (0, ID['vine']): B[x, y, z] = ID['fall']; solid[x, y, z] = False
+            if y == ground[x, z] + 1: fallcols.append((x, z))
 # 滝つぼのしぶき
-for (cx, cz) in [(96, int(back[96, 10]) - 3)]:
-    for _ in range(500):
-        x = int(cx + rng.normal(0, 4)); y = int(WATER_Y + abs(rng.normal(0, 4))); z = int(cz + rng.normal(0, 4))
+for (cx, cz) in fallcols[::3]:
+    for _ in range(25):
+        x = int(cx + rng.normal(0, 4)); y = int(ground[min(X-1,max(0,cx)), min(Z-1,max(0,cz))] + abs(rng.normal(0, 3))); z = int(cz + rng.normal(0, 4))
         if 0 <= x < X and 0 <= y < Y and 0 <= z < Z and B[x, y, z] in (0, ID['water']): B[x, y, z] = ID['fall']
 # ---- 木（段々の上に）----
 solidB = np.isin(B, [ID[n] for n in ('rock', 'rock2', 'rock3', 'moss', 'brick', 'brick_red', 'brick_moss', 'brick_big', 'gravel', 'dirt')])
@@ -241,5 +257,6 @@ if __name__ == '__main__':
         {'name': 'v2_arch', 'eye': [140, 160, 10], 'look': [70, 140, 90], 'fov': 65},
         {'name': 'v3_high', 'eye': [90, 228, 4], 'look': [80, 60, 110], 'fov': 70},
         {'name': 'v4_fall', 'eye': [80, 60, 30], 'look': [96, 110, 140], 'fov': 70},
+        {'name': 'v5_amph', 'eye': [88, 90, 12], 'look': [88, 110, 140], 'fov': 80},
     ]
     mesh.build(B, KINDS, atlas, out, {'views': views, 'sky': [0.78, 0.85, 0.90], 'fogDensity': 0.0032, 'ambI': 1.5, 'sunI': 3.4, 'sun': [-0.5, 0.75, -0.2]})
