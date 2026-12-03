@@ -59,6 +59,10 @@ namespace BlockWorld
         [UdonSynced] public int cartSeed;       // 帰りのトロッコを呼んだ回の種（呼んでいなければ別の値）
         [UdonSynced] public Vector3 cartPos;    // 呼んだ所
         [UdonSynced] public int cartCaller;     // 呼んだ人（笛を使うのはこの人だけ）
+        [UdonSynced] public int mapEpoch = int.MinValue;   // 今の地図の期（誰も潜っていない時だけ進む）
+        [UdonSynced] public int salt;           // インスタンスの塩（最初の持ち主が決める）
+        public MineWorld world;                 // 地図を作り終えるまで出発できない
+        float hostSent;
         [UdonSynced] public int day;            // 出発のときの隊長の日付（相場の良い鉱石。全員同じ鉱山を作るため）
 
         int[] riders;                           // 席 i に座っている人の playerId（-1 = 空き）
@@ -126,7 +130,7 @@ namespace BlockWorld
         /// <summary>ランクの台（★の結晶）を触ったとき。乗り込み中ならだれでも選べ、出発のときに隊長の拠点レベルで確かめる。</summary>
         public void SelectRank(int r)
         {
-            if (state != TrainMath.STATE_BOARDING || r < 1 || r > RunRules.RANKS) return;
+            return;   // ランクはインスタンスの主の拠点レベルで決まる（選べない）
             // 持ち主だけが変える（ほかの人が持ち主を取ると、同時に引いたレバーの出発を取り消してしまう）
             if (Networking.IsOwner(gameObject)) NetSelectRank(r);
             else SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.Owner, nameof(NetSelectRank), r);
@@ -163,6 +167,15 @@ namespace BlockWorld
         /// <summary>今の回の賭けの倍率（ノルマと払い）。</summary>
         public float BetMul() { return runBet == 3 ? 3f : 1f + 0.5f * runBet; }
         public static string BetText(int b) { return b == 0 ? "" : b == 1 ? "賭け ×1.5" : b == 2 ? "賭け ×2" : "賭け ×3"; }
+
+        [NetworkCallable(5)]
+        public void NetHostRank(int r)
+        {
+            if (!Networking.IsOwner(gameObject) || state != TrainMath.STATE_BOARDING || r < 1 || r > RunRules.RANKS) return;
+            rank = r;
+            if (bet == 3 && rank < 4) bet = 2;
+            RequestSerialization();
+        }
 
         [NetworkCallable(10)]
         public void NetSelectRank(int r)
@@ -232,12 +245,11 @@ namespace BlockWorld
                 if (player != null && player.hud != null) player.hud.Deny();
                 return;
             }
-            int maxRank = player != null ? player.MaxRank() : 1;
-            if (rank > maxRank)
+            // 大地がうごめいている間（地図を作っている間）は出ない
+            if (world != null && (!world.IsReady() || world.currentSeed != nextSeed))
             {
-                rank = maxRank;
-                if (bet == 3 && rank < 4) bet = 2;
-                if (player != null && player.hud != null) player.hud.Deny();
+                if (player != null && player.hud != null) { player.hud.Deny(); player.hud.Message("大地がうごめいている…", 2f); }
+                return;
             }
             if (TrainMath.RiderCount(riders) <= 0) return;
             Networking.SetOwner(Networking.LocalPlayer, gameObject);
@@ -260,10 +272,28 @@ namespace BlockWorld
         void Update()
         {
             // 持ち主：乗り場にいる間、次の種が無い（または今の回で使った）なら新しく決める
-            if (state == TrainMath.STATE_BOARDING && Networking.IsOwner(gameObject) && (nextSeed == 0 || nextSeed == seed))
+            // 持ち主：60 分ごとに地図の期を進める（誰も潜っていない時だけ）。ランクはインスタンスの主の拠点レベル
+            if (Networking.IsOwner(gameObject))
             {
-                nextSeed = (Networking.GetServerTimeInMilliseconds() ^ 0x2545F491) | 1;
-                RequestSerialization();
+                bool changed = false;
+                if (salt == 0) { salt = (Networking.GetServerTimeInMilliseconds() ^ 0x2545F491) | 1; changed = true; }
+                int now = MapCycle.Epoch(Networking.GetServerTimeInMilliseconds());
+                if (state == TrainMath.STATE_BOARDING && (mapEpoch == int.MinValue || MapCycle.CanAdvance(mapEpoch, now, MinersInMine() > 0)))
+                {
+                    mapEpoch = now; changed = true;
+                }
+                if (state == TrainMath.STATE_BOARDING && mapEpoch != int.MinValue && nextSeed != MapCycle.SeedOf(mapEpoch, salt)) { nextSeed = MapCycle.SeedOf(mapEpoch, salt); changed = true; }
+                if (changed) RequestSerialization();
+            }
+            if (Networking.IsMaster && player != null && state == TrainMath.STATE_BOARDING && Time.time > hostSent)
+            {
+                int hr = MapCycle.RankOf(player.MaxRank());
+                if (hr != rank)
+                {
+                    hostSent = Time.time + 2f;
+                    if (Networking.IsOwner(gameObject)) NetHostRank(hr);
+                    else SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.Owner, nameof(NetHostRank), hr);
+                }
             }
             float since = state == TrainMath.STATE_BOARDING ? 0f : Since();
             int st = state;
@@ -382,7 +412,8 @@ namespace BlockWorld
                 int busy = MinersInMine();
                 if (busy > 0) { board.text = stars + "\n<color=#ff8a7a>IN MINE  " + busy + "</color>\n" + Haul() + " / " + CurrentQuota(); return; }
                 string seats = ""; for (int i = 0; i < TrainMath.SEATS; i++) seats += i < n ? "●" : "○";   // 乗っている人を点で
-                string bio = rank >= 6 && nextSeed != 0 ? "  <color=#d070ff>" + MineBiome.Name(MineBiome.Of(nextSeed, rank)) + "</color>" : "";
+                string bio = nextSeed != 0 ? "\n<size=70%><color=#d070ff>" + MapCycle.SeasonName(MapCycle.Season(nextSeed, rank)) + (MineBiome.Of(nextSeed, rank) != MineBiome.NONE ? "・" + MineBiome.Name(MineBiome.Of(nextSeed, rank)) : "") + "</color>"
+                    + (world != null && !world.IsReady() ? "\n<color=#ff9a6a>大地がうごめいている…</color>" : "") + "</size>" : "";
                 board.text = stars + bio + (bet > 0 ? "  <color=#ffb04a>×" + (bet == 1 ? "1.5" : bet == 2 ? "2" : "3") + "</color>" : "") + "\n" + seats;
                 return;
             }

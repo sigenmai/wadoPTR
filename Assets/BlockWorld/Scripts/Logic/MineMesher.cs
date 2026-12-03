@@ -110,6 +110,7 @@ namespace BlockWorld
             if (block == MineGen.SCULK) return 71;
             if (block == MineGen.SOUL_LANTERN) return 72;
             if (block == MineGen.DEEP_WATER) return 73;
+            if (block == MineGen.HOT_ORE) return 74;
             return 3;
         }
 

@@ -298,6 +298,10 @@
   "deep_water": [
    9,
    4
+  ],
+  "hot_ore": [
+   10,
+   4
   ]
  },
  "blocks": {

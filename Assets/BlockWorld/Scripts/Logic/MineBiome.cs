@@ -15,7 +15,7 @@ namespace BlockWorld
 
         public static int Of(int seed, int rank)
         {
-            if (rank < 6) return NONE;
+            if (MapCycle.Season(seed, rank) != MapCycle.S_ANOMALY) return NONE;   // 異変シーズン（★6）のときだけ
             return 1 + ((seed >> 4) & 0x0FFFFFFF) % 3;   // Udon は uint の % が使えない
         }
 

@@ -36,7 +36,7 @@ namespace BlockWorld.Tests
                 if (any) withDanger++;
                 for (int k = 0; k < 40000; k++)
                 {
-                    int x = (k * 37) % MineGen.SX, y = (k * 53) % MineGen.SY, z = (k * 71) % MineGen.SZ;
+                    var rnd = new System.Random(seed * 1000 + k); int x = rnd.Next(MineGen.SX), y = rnd.Next(MineGen.SY), z = rnd.Next(MineGen.SZ);
                     int bl = b[MineGen.Index(x, y, z)];
                     if (MineGen.IsOreBlock(bl)) farValue += MarketMath.BasePrice(bl);
                     farCells++;

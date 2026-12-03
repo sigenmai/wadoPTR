@@ -68,6 +68,7 @@ namespace BlockWorld
                 case MineGen.HARDSTONE: case MineGen.GOLD: case MineGen.TEAL: return 3;
                 case MineGen.DIAMOND: case MineGen.RED: case MineGen.STAR: return 4;
                 case MineGen.BLACKROCK: case MineGen.RAINBOW: return 5;
+                case MineGen.HOT_ORE: return 2;
             }
             return 0;
         }
@@ -82,7 +83,7 @@ namespace BlockWorld
                 case MineGen.IRON: return 1.5f; case MineGen.SILVER: return 1.6f; case MineGen.HARDSTONE: return 2.0f;
                 case MineGen.GOLD: return 2.2f; case MineGen.TEAL: return 2.2f; case MineGen.RED: return 2.8f;
                 case MineGen.DIAMOND: return 3.0f; case MineGen.BLACKROCK: return 4.0f; case MineGen.RAINBOW: return 4.0f;
-                case MineGen.MOSS: return 0.8f; case MineGen.BRICK: return 2.4f; case MineGen.MAGMA: return 2.6f;
+                case MineGen.HOT_ORE: return 1.6f; case MineGen.MOSS: return 0.8f; case MineGen.BRICK: return 2.4f; case MineGen.MAGMA: return 2.6f;
                 case MineGen.STAR: return 3.2f; case MineGen.DARK_BRICK: return 2.8f; case MineGen.POLISHED: return 2.4f; case MineGen.BONE: return 1.4f; case MineGen.SILK: return 0.4f;
             }
             return 0f;

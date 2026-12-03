@@ -126,7 +126,12 @@ namespace BlockWorld.EditorTools
         /// <summary>鉱山の区画 128 個（空のメッシュ・材質・当たり判定）を parent の下に作る。ゲームのシーンでも使う。</summary>
         public static void MakeChunks(Transform parent, Material mat, out MeshFilter[] filters, out MeshCollider[] colliders)
         {
-            int n = MineGen.CX * MineGen.CY * MineGen.CZ;
+            MakeChunks(parent, mat, out filters, out colliders, MineGen.CX * MineGen.CY * MineGen.CZ);
+        }
+
+        /// <summary>n 個の枠だけ作る（ゲームでは近くの区画だけ表示するので MineWorld.POOL 個）。</summary>
+        public static void MakeChunks(Transform parent, Material mat, out MeshFilter[] filters, out MeshCollider[] colliders, int n)
+        {
             filters = new MeshFilter[n];
             colliders = new MeshCollider[n];
             for (int i = 0; i < n; i++)

@@ -27,16 +27,22 @@ namespace BlockWorld
         int[] rng;
         float[] u0, v0, u1, v1;
         Vector3[] sv; Vector2[] suv; Color[] scol; int[] stri;
-        int[] order, affected;
+        int[] affected;
+        int[] slotOf, chunkOfSlot, buildQ; int buildN, viewR, lastCol = int.MinValue;
         System.Diagnostics.Stopwatch sw;
 
         public const int PH_IDLE = 0, PH_LAYERS = 1, PH_WORMS = 2, PH_ROOMS = 3, PH_GRAVEL = 4, PH_VEINS = 5, PH_MESH = 6, PH_READY = 7,
-                         PH_STRUCTURES = 8, PH_ATMOSPHERE = 9, PH_PROPS = 10, PH_EVENTS = 11, PH_BIOME = 12;
+                         PH_STRUCTURES = 8, PH_ATMOSPHERE = 9, PH_PROPS = 10, PH_EVENTS = 11, PH_BIOME = 12, PH_SEASON = 13;
+        byte[] baseBlocks; bool baseReady;   // 基本地形（虫の穴・空洞。いつも同じ）を一度作ったら取っておく
+        int[] trng;
+        [System.NonSerialized] public int season;
+        int hotY = -1;                       // 高活性鉱石に変えている途中の高さ（-1 は無し）
         int[] props, propCount, placed, centers;
         bool[] dirty;                    // 作り直しを待っている区画（1 フレームに少しずつ）
         int[] pending; int pendingN;     // 作っている途中に届いた「掘った」知らせ（できあがってから当てる）
         const int MAX_PENDING = 1024;
         public int rebuildsPerFrame = 3;
+        public const int POOL = 648;     // 表示する区画の枠（自分のまわり 9×9 列 × 高さ 8）
         public int Rank() { return rank; }
         [Header("崩れる柱")]
         public AudioSource collapseSound;
@@ -63,7 +69,7 @@ namespace BlockWorld
         {
             if (blocks != null) return;
             blocks = new byte[MineGen.SX * MineGen.SY * MineGen.SZ];
-            rng = new int[1];
+            rng = new int[1]; trng = new int[1];
             int bt = MineGen.BLOCK_TYPES;
             u0 = new float[bt * 2]; v0 = new float[bt * 2]; u1 = new float[bt * 2]; v1 = new float[bt * 2];   // 後ろ半分は上と下の面
             MineMesher.BuildUvTable(u0, v0, u1, v1);
@@ -74,22 +80,13 @@ namespace BlockWorld
             pending = new int[MAX_PENDING];
             props = new int[MineDeco.MAX_PROPS * MineDeco.PROP_STRIDE]; propCount = new int[1]; placed = new int[MineDeco.STRUCTURES]; centers = new int[MineDeco.CENTERS_LEN];
             sw = new System.Diagnostics.Stopwatch();
-            // 入口に近い区画から作る
+            // 近くの区画だけ表示する（プールの枠を区画に割り当てる）
             int n = MineGen.CX * MineGen.CY * MineGen.CZ;
-            order = new int[n]; float[] dist = new float[n];
-            float ex = MineGen.ENTRY_X / (float)MineGen.CS - 0.5f, ey = MineGen.ENTRY_FLOOR_Y / (float)MineGen.CS - 0.5f, ez = MineGen.ENTRY_Z / (float)MineGen.CS - 0.5f;
-            for (int i = 0; i < n; i++)
-            {
-                order[i] = i;
-                float dx = MineMesher.ChunkX(i) - ex, dy = MineMesher.ChunkY(i) - ey, dz = MineMesher.ChunkZ(i) - ez;
-                dist[i] = dx * dx + dy * dy + dz * dz;
-            }
-            for (int i = 0; i < n - 1; i++)
-            {
-                int best = i;
-                for (int j = i + 1; j < n; j++) if (dist[order[j]] < dist[order[best]]) best = j;
-                int tmp = order[i]; order[i] = order[best]; order[best] = tmp;
-            }
+            slotOf = new int[n]; for (int k = 0; k < n; k++) slotOf[k] = -1;
+            int pool = chunkFilters != null ? chunkFilters.Length : 0;
+            chunkOfSlot = new int[pool]; for (int k = 0; k < pool; k++) chunkOfSlot[k] = -1;
+            buildQ = new int[pool]; buildN = 0;
+            viewR = 0; while ((2 * (viewR + 1) + 1) * (2 * (viewR + 1) + 1) * MineGen.CY <= pool) viewR++;
         }
 
         /// <summary>種 seed の鉱山を作り始める（もう同じ種なら何もしない）。</summary>
@@ -103,7 +100,9 @@ namespace BlockWorld
             Init();
             if (seed == currentSeed && runRank == rank && runDay == genDay && phase != PH_IDLE) return;   // 同じ鉱山を作り始めている・できている
             currentSeed = seed; rank = runRank < 1 ? 1 : runRank; genDay = runDay;
+            season = MapCycle.Season(seed, rank);
             biome = MineBiome.Of(seed, rank);
+            hotY = -1;
             for (int k = 0; k < MineGen.BLOCK_TYPES; k++) tint[k] = MineBiome.Tint(biome, k);
             blastN = 0;
             if (safetyFloor != null) safetyFloor.SetActive(true);
@@ -111,6 +110,8 @@ namespace BlockWorld
             for (int i = 0; i < dirty.Length; i++) dirty[i] = false;
             HideProps();
             MineGen.Seed(rng, seed);
+            MineGen.Seed(trng, MapCycle.TERRAIN_SEED);
+            if (baseReady && biome != MineBiome.MAZE) { System.Array.Copy(baseBlocks, blocks, blocks.Length); phase = PH_STRUCTURES; step = 0; return; }
             phase = PH_LAYERS; step = 0;
         }
 
@@ -140,7 +141,7 @@ namespace BlockWorld
             if (phase == PH_EVENTS) return 0.2f;
             if (phase >= PH_STRUCTURES) return 0.12f;
             if (phase < PH_MESH) return 0.2f * phase / PH_MESH;
-            return 0.2f + 0.8f * step / (float)order.Length;
+            return 0.2f + 0.8f * (1f - buildN / (float)(buildQ.Length > 0 ? buildQ.Length : 1));
         }
 
         void Update()
@@ -149,8 +150,11 @@ namespace BlockWorld
             {
                 // 掘った所の区画を、1 フレームに rebuildsPerFrame 個まで作り直す（爆薬でもカクつかない）
                 int done = 0;
+                Stream(false);
                 for (int i = 0; i < dirty.Length && done < rebuildsPerFrame; i++)
                     if (dirty[i]) { dirty[i] = false; Rebuild(i); done++; }
+                while (buildN > 0 && done < rebuildsPerFrame) { Rebuild(buildQ[--buildN]); done++; }
+                if (hotY >= 0) HotSlab();
                 return;
             }
             if (phase == PH_IDLE) return;
@@ -170,13 +174,13 @@ namespace BlockWorld
                 if (++step >= MineGen.SY + MineBiome.Floors()) { MineGen.CarveEntry(blocks); propCount[0] = 0; centers[MineDeco.MAX_CENTERS * 4] = 0; for (int i = 0; i < placed.Length; i++) placed[i] = 0; phase = PH_ATMOSPHERE; step = 0; }
                 return;
             }
-            if (phase == PH_WORMS) { MineGen.CarveWorm(blocks, rng, step++); if (step >= MineGen.WORMS) { phase = PH_ROOMS; step = 0; } return; }
-            if (phase == PH_ROOMS) { if (step < MineGen.ROOMS) MineGen.CarveRoom(blocks, rng); else MineGen.CarveGiantRoom(blocks, rng); if (++step >= MineGen.ROOMS + MineGen.GIANT_ROOMS) { phase = PH_STRUCTURES; step = 0; } return; }
+            if (phase == PH_WORMS) { MineGen.CarveWorm(blocks, trng, step++); if (step >= MineGen.WORMS) { phase = PH_ROOMS; step = 0; } return; }
+            if (phase == PH_ROOMS) { if (step < MineGen.ROOMS) MineGen.CarveRoom(blocks, trng); else MineGen.CarveGiantRoom(blocks, trng); if (++step >= MineGen.ROOMS + MineGen.GIANT_ROOMS) { if (baseBlocks == null) baseBlocks = new byte[blocks.Length]; System.Array.Copy(blocks, baseBlocks, blocks.Length); baseReady = true; phase = PH_STRUCTURES; step = 0; } return; }
             // 生成物と層の雰囲気（MineGen.GenerateAll と同じ順）
             if (phase == PH_STRUCTURES) { propCount[0] = 0; for (int i = 0; i < centers.Length; i++) centers[i] = 0; MineDeco.PlaceStructures(blocks, rng, rank, props, propCount, placed, centers); phase = PH_ATMOSPHERE; return; }
             if (phase == PH_ATMOSPHERE) { MineDeco.PlaceAtmosphere(blocks, rng, props, propCount, centers); phase = PH_GRAVEL; step = 0; return; }
             if (phase == PH_GRAVEL) { MineGen.PlaceGravel(blocks, rng); if (++step >= MineGen.GRAVEL_BLOBS) { phase = PH_VEINS; step = 0; } return; }
-            if (phase == PH_VEINS) { MineGen.PlaceVein(blocks, rng); if (++step >= MineGen.VEINS) { phase = PH_EVENTS; step = 0; } return; }
+            if (phase == PH_VEINS) { MineGen.PlaceVein(blocks, rng); if (++step >= MineGen.VEINS * MapCycle.VeinPercent(season) / 100) { phase = PH_EVENTS; step = 0; } return; }
             if (phase == PH_EVENTS)
             {
                 int[] ev = new int[4];
@@ -187,7 +191,13 @@ namespace BlockWorld
                 MineDeco.StairLights(blocks, props, propCount);
                 MineDeco.DangerVeins(blocks, centers);   // 危ない所のそばに高い鉱脈
                 if (biome == MineBiome.NONE) PlacePillars();   // ★6 は姿を作り替えたあと（柱が削られないように）
-                phase = biome != MineBiome.NONE ? PH_BIOME : PH_MESH; step = 0; return;
+                phase = PH_SEASON; step = 0; return;
+            }
+            if (phase == PH_SEASON)
+            {
+                MineSeason.ApplySlab(blocks, season, currentSeed, step);   // 採掘シーズン：1 枚ずつ
+                if (++step >= MineGen.SY) { MineGen.CarveEntry(blocks); phase = biome != MineBiome.NONE ? PH_BIOME : PH_MESH; step = 0; }
+                return;
             }
             if (phase == PH_BIOME)
             {
@@ -195,7 +205,12 @@ namespace BlockWorld
                 if (++step >= MineGen.SY) { MineGen.CarveEntry(blocks); PlacePillars(); phase = PH_MESH; step = 0; }
                 return;
             }
-            if (phase == PH_MESH) { Rebuild(order[step++]); if (step >= order.Length) { phase = PH_PROPS; step = 0; } return; }
+            if (phase == PH_MESH)
+            {
+                if (step == 0) { Stream(true); step = 1; }
+                if (buildN > 0) { Rebuild(buildQ[--buildN]); return; }
+                phase = PH_PROPS; step = 0; return;
+            }
             if (phase == PH_PROPS)
             {
                 ShowProps();
@@ -215,9 +230,11 @@ namespace BlockWorld
 
         void Rebuild(int ci)
         {
+            int slot = slotOf[ci];
+            if (slot < 0) return;   // 遠くて表示していない区画（近づいたら作る）
             int q = MineMesher.BuildChunk(blocks, MineMesher.ChunkX(ci), MineMesher.ChunkY(ci), MineMesher.ChunkZ(ci), u0, v0, u1, v1, sv, suv, scol, stri, tint);
             if (q < 0) q = MineMesher.MAX_QUADS;
-            Mesh m = chunkFilters[ci].mesh;
+            Mesh m = chunkFilters[slot].mesh;
             m.Clear();
             if (q > 0)
             {
@@ -229,9 +246,65 @@ namespace BlockWorld
                 m.vertices = v; m.uv = uv; m.colors = c; m.triangles = t;
                 m.RecalculateNormals(); m.RecalculateBounds();
             }
-            MeshCollider mc = chunkColliders[ci];
+            MeshCollider mc = chunkColliders[slot];
             mc.sharedMesh = null;
             if (q > 0) mc.sharedMesh = m;
+        }
+
+        /// <summary>自分のまわり（鉱山にいなければ入口）の区画をプールに割り当てる。列が変わった時だけ。</summary>
+        void Stream(bool force)
+        {
+            if (chunkOfSlot == null || chunkOfSlot.Length == 0) return;
+            int px = MineGen.ENTRY_X, pz = MineGen.ENTRY_Z;
+            VRCPlayerApi lp = Networking.LocalPlayer;
+            if (lp != null && run != null && run.InMine())
+            {
+                Vector3 l = mineRoot.InverseTransformPoint(lp.GetPosition());
+                px = (int)l.x; pz = (int)l.z;
+            }
+            int ccx = Mathf.Clamp(px / MineGen.CS, 0, MineGen.CX - 1), ccz = Mathf.Clamp(pz / MineGen.CS, 0, MineGen.CZ - 1);
+            int col = ccx + ccz * MineGen.CX;
+            if (!force && col == lastCol) return;
+            lastCol = col;
+            // 範囲の外の枠を空ける
+            for (int s2 = 0; s2 < chunkOfSlot.Length; s2++)
+            {
+                int c = chunkOfSlot[s2];
+                if (c < 0) continue;
+                int dx = MineMesher.ChunkX(c) - ccx, dz = MineMesher.ChunkZ(c) - ccz;
+                if (dx < -viewR || dx > viewR || dz < -viewR || dz > viewR)
+                {
+                    slotOf[c] = -1; chunkOfSlot[s2] = -1;
+                    chunkFilters[s2].mesh.Clear(); chunkColliders[s2].sharedMesh = null;
+                }
+            }
+            if (force) { buildN = 0; for (int s2 = 0; s2 < chunkOfSlot.Length; s2++) { int c = chunkOfSlot[s2]; if (c >= 0) buildQ[buildN++] = c; } }
+            else
+            {
+                // まだ作っていない古い順番から、空けた区画を外す
+                int w = 0;
+                for (int k = 0; k < buildN; k++) if (slotOf[buildQ[k]] >= 0) buildQ[w++] = buildQ[k];
+                buildN = w;
+            }
+            // 近い輪から順に割り当てる（作る順は buildQ の後ろから＝最後に足した遠い物が先にならないよう、遠い輪から積む）
+            int free = 0;
+            for (int r = viewR; r >= 0; r--)
+                for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++)
+                {
+                    if (dx != -r && dx != r && dz != -r && dz != r) continue;   // 輪の上だけ
+                    int x = ccx + dx, z = ccz + dz;
+                    if (x < 0 || x >= MineGen.CX || z < 0 || z >= MineGen.CZ) continue;
+                    for (int y = 0; y < MineGen.CY; y++)
+                    {
+                        int c = MineMesher.ChunkIndex(x, y, z);
+                        if (slotOf[c] >= 0) continue;
+                        while (free < chunkOfSlot.Length && chunkOfSlot[free] >= 0) free++;
+                        if (free >= chunkOfSlot.Length) return;
+                        slotOf[c] = free; chunkOfSlot[free] = c;
+                        chunkFilters[free].transform.localPosition = new Vector3(x * MineGen.CS, y * MineGen.CS, z * MineGen.CS);
+                        if (buildN < buildQ.Length) buildQ[buildN++] = c;
+                    }
+                }
         }
 
         // ---- 小物（プールから出して置く）----
@@ -255,6 +328,26 @@ namespace BlockWorld
                 t.localPosition = new Vector3(props[i * 5 + 1] / 16f, props[i * 5 + 2] / 16f, props[i * 5 + 3] / 16f);
                 t.localRotation = Quaternion.Euler(0f, 90f * props[i * 5 + 4], 0f);
                 propPool[k].SetActive(true);
+            }
+        }
+
+        // ---- 期を越えて洞窟にいた：鉱石の一部が高活性鉱石に（全員同じ場所。1 フレーム 2 枚ずつ）----
+        public void BeginHot() { if (phase == PH_READY && hotY < 0) hotY = 0; }
+        public bool Hotting() { return hotY >= 0; }
+
+        void HotSlab()
+        {
+            for (int n = 0; n < 2 && hotY >= 0; n++)
+            {
+                int y = hotY, row = y * MineGen.LAYER;
+                for (int z = 1; z < MineGen.SZ - 1; z++) for (int x = 1; x < MineGen.SX - 1; x++)
+                {
+                    int i = row + z * MineGen.SX + x;
+                    if (!MineGen.IsOreBlock(blocks[i]) || !MapCycle.TurnsHot(x, y, z, currentSeed)) continue;
+                    blocks[i] = MineGen.HOT_ORE;
+                    dirty[MineMesher.ChunkIndex(x / MineGen.CS, y / MineGen.CS, z / MineGen.CS)] = true;
+                }
+                hotY++; if (hotY >= MineGen.SY) hotY = -1;
             }
         }
 

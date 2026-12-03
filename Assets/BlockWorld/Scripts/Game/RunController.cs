@@ -83,6 +83,7 @@ namespace BlockWorld
         public const float MINE_JUMP = 5.2f;   // 約 1.35m（1 ブロックの段を上がれる）
 
         public bool InMine() { return inMine; }
+        int runEpoch = int.MinValue; bool hotDone, wasGenerating;
 
         /// <summary>トロッコの秒読みが始まった（DepartureTrain から、全員の手元で）。</summary>
         public void OnTrainDepart()
@@ -91,6 +92,7 @@ namespace BlockWorld
             lastDepart = train.departMs;
             if (inMine) return;   // 潜っている間に次の出発（起きないはずの保険）：自分の鉱山は作り直さない
             world.BeginGenerate(train.seed, train.rank, train.day);
+            runEpoch = train.mapEpoch; hotDone = false;
             if (gadgets != null) gadgets.HidePlaced();   // 鉱石のかたまりは消さない（着いた人だけ倉庫へ送る）
             restrCount = RunRules.DrawRestrictions(train.seed, train.rank, restr);
             evCount = RunRules.DrawEvents(train.seed, train.rank, evs);
@@ -310,6 +312,17 @@ namespace BlockWorld
 
             VRCPlayerApi lp = Networking.LocalPlayer;
             if (lp == null) return;
+            // 期を越えて洞窟にいた：鉱石の一部が高活性鉱石に（ピンクに光る）
+            if (inMine && !hotDone && runEpoch != int.MinValue && world.IsReady() && MapCycle.Epoch(Networking.GetServerTimeInMilliseconds()) != runEpoch)
+            {
+                hotDone = true; world.BeginHot();
+                if (hud != null) { hud.Alert("鉱石が活性化した！"); hud.Shake(0.4f); }
+            }
+            // 地図の作り直し：うごめく → 静まる
+            bool gen = !inMine && world != null && train != null && train.state == TrainMath.STATE_BOARDING && train.nextSeed != 0 && !world.IsReady();
+            if (gen && !wasGenerating && hud != null && world.currentSeed != -1) hud.Message("大地がうごめいている…", 4f);
+            if (!gen && wasGenerating && hud != null) hud.Message("大地が静まった", 3f);
+            wasGenerating = gen;
             // 拠点にいる間に、次の鉱山を先に作っておく（乗り場で ★ を変えたら作り直す。出発のときにできていればすぐ遊べる）
             if (!inMine && train != null && world != null && train.state == TrainMath.STATE_BOARDING && train.nextSeed != 0)
                 world.BeginGenerate(train.nextSeed, train.rank, PlayerState.Today());

@@ -19,7 +19,7 @@ namespace BlockWorld
     public class MineGen : UdonSharp.UdonSharpBehaviour
     {
         // ---- 大きさ ----
-        public const int SX = 192, SY = 128, SZ = 192;  // 横は 192 × 192（大きな空洞が入る広さ）、深さ 128
+        public const int SX = 320, SY = 128, SZ = 320;  // 横は 320 × 320（近くの区画だけ表示する）、深さ 128
         public const int CS = 16;                       // 区画の 1 辺
         public const int CX = SX / CS, CY = SY / CS, CZ = SZ / CS;   // 8 x 8 x 8 = 512 区画
         public const int AREA = (SX * SZ) / (64 * 64);  // 64×64 のときを 1 とした広さ（洞窟・部屋・鉱脈・生成物・小物の数に掛ける）
@@ -81,11 +81,16 @@ namespace BlockWorld
         public const byte DEEP_STAIRS_N = 60, DEEP_STAIRS_S = 61, DEEP_STAIRS_E = 62, DEEP_STAIRS_W = 63;
         public const byte DEEP_COLUMN = 64;    // 細い柱（10×10）
         public const byte DEEP_WATER = 65;     // 深く暗い水（古都・墓地の谷。歩ける床として）
-        public const int BLOCK_TYPES = 66;
+        public const byte HOT_ORE = 66;        // 高活性鉱石（期を越えて洞窟にいると鉱石が変わる。ピンクに光る。その深さの一番良い鉱石が 2 個）
+        public const int BLOCK_TYPES = 67;
         public static bool IsShaped(int b) { return (b >= SLAB_DARK && b <= LANTERN) || (b >= SOUL_LANTERN && b <= DEEP_COLUMN); }
 
         /// <summary>掘ると鉱石になるブロック（石炭〜虹色の宝石・星の鉄）。</summary>
         public static bool IsOreBlock(int b) { return (b >= COAL && b <= RAINBOW) || b == STAR; }
+
+        /// <summary>掘ると落ちる鉱石（高活性鉱石はその深さの一番良い鉱石）。</summary>
+        public static int DropOf(int block, int y) { return block == HOT_ORE ? OreFor(DepthOf(y), 99) : block; }
+        public static int DropCount(int block) { return block == HOT_ORE ? 2 : 1; }
 
         // ---- 層（深さ = SY-1-y）----
         public const int DEPTH_LAKE = 32, DEPTH_HEAT = 64, DEPTH_ABYSS = 96;
@@ -487,14 +492,16 @@ namespace BlockWorld
             }
             else
             {
-                for (int i = 0; i < WORMS; i++) CarveWorm(b, rng, i);
-                for (int i = 0; i < ROOMS; i++) CarveRoom(b, rng);
-                for (int i = 0; i < GIANT_ROOMS; i++) CarveGiantRoom(b, rng);
+                int[] trng = new int[1]; Seed(trng, MapCycle.TERRAIN_SEED);   // 基本地形はいつも同じ
+                for (int i = 0; i < WORMS; i++) CarveWorm(b, trng, i);
+                for (int i = 0; i < ROOMS; i++) CarveRoom(b, trng);
+                for (int i = 0; i < GIANT_ROOMS; i++) CarveGiantRoom(b, trng);
                 MineDeco.PlaceStructures(b, rng, rank, props, count, placed, centers);
             }
             MineDeco.PlaceAtmosphere(b, rng, props, count, centers);
             for (int i = 0; i < GRAVEL_BLOBS; i++) PlaceGravel(b, rng);
-            for (int i = 0; i < VEINS; i++) PlaceVein(b, rng);
+            int season = MapCycle.Season(seed, rank);
+            for (int i = 0; i < VEINS * MapCycle.VeinPercent(season) / 100; i++) PlaceVein(b, rng);
             int[] ev = new int[4];
             int ne = RunRules.DrawEvents(seed, rank, ev);
             MineEvents.Apply(b, rng, rank, ev, ne, bestOre, props, count, placed, centers);
@@ -502,6 +509,8 @@ namespace BlockWorld
             CarveEntry(b);
             MineDeco.StairLights(b, props, count);
             MineDeco.DangerVeins(b, centers);   // 危ない所のそばに高い鉱脈
+            for (int y = 0; y < SY; y++) MineSeason.ApplySlab(b, season, seed, y);
+            CarveEntry(b);
             if (biome != MineBiome.NONE) { for (int y = 0; y < SY; y++) MineBiome.TransformSlab(b, biome, seed, y); CarveEntry(b); }   // ★6：鉱山全体の姿
             if (biome != MineBiome.MAZE) { MineDeco.Pillars(b, seed, new int[MineDeco.MAX_PILLARS * 4]); MineDeco.GiantOres(b, seed); }   // 崩れる柱・巨大な鉱石
         }

@@ -737,6 +737,6 @@ namespace BlockWorld
             return "";
         }
 
-        public static bool IsOre(int b) { return MineGen.IsOreBlock(b); }
+        public static bool IsOre(int b) { return MineGen.IsOreBlock(b) || b == MineGen.HOT_ORE; }
     }
 }

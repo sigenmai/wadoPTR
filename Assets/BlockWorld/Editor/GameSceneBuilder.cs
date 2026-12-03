@@ -37,7 +37,7 @@ namespace BlockWorld.EditorTools
             mineRoot.transform.position = MINE_ORIGIN + new Vector3(0f, 0f, MineGen.SZ);
             mineRoot.transform.localScale = new Vector3(1f, 1f, -1f);
             MeshFilter[] filters; MeshCollider[] colliders;
-            PerfTestBuilder.MakeChunks(mineRoot.transform, PerfTestBuilder.EnsureMaterial(), out filters, out colliders);
+            PerfTestBuilder.MakeChunks(mineRoot.transform, PerfTestBuilder.EnsureMaterial(), out filters, out colliders, MineWorld.POOL);
             Vector3 entryLocal = new Vector3(MineGen.ENTRY_X + 0.5f, MineGen.ENTRY_FLOOR_Y, MineGen.ENTRY_Z + 0.5f);
             var floor = new GameObject("EntrySafetyFloor");                   // 入口の板の床ができるまで落ちないように
             floor.transform.SetParent(mineRoot.transform, false);
@@ -229,7 +229,7 @@ namespace BlockWorld.EditorTools
             if (train != null)
             {
                 train.onArrive = run; train.onArriveEvent = "OnTrainArrived"; train.arrival = null;   // 鉱山の入口へは RunController が送る
-                train.player = state;
+                train.player = state; train.world = world;
                 UdonSharpEditorUtility.CopyProxyToUdon(train); EditorUtility.SetDirty(train);
             }
 

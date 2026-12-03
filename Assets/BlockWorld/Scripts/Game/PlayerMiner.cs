@@ -202,7 +202,7 @@ namespace BlockWorld
                 }
                 if (world.Unbreakable(block) || PickaxeMath.MineSeconds(state.tier, block, 1f, true) < 0f)
                     hud.progressLine = "<color=#ff6a5a>✕</color>";
-                else hud.progressLine = PlayerState.IsOre(block) ? PlayerState.OreName(block) : "";
+                else hud.progressLine = block == MineGen.HOT_ORE ? "高活性鉱石" : PlayerState.IsOre(block) ? PlayerState.OreName(block) : "";
                 hud.digProgress = progress > 0f ? progress : -1f;
             }
             else
@@ -423,17 +423,18 @@ namespace BlockWorld
                 Burst(sparks, face, 18);
                 if (digSource != null && oreCrackClip != null) digSource.PlayOneShot(oreCrackClip, 0.9f);   // 鉱石は「キン」（割れる音より上に）
                 // 鉱石は物理のかたまりになって転がる（持って Use でバックパックへ。OreChunk）
+                int drop = MineGen.DropOf(block, y);
                 if (gadgets != null)
                 {
-                    gadgets.DropOre(block, world.BlockCenter(x, y, z));
+                    for (int k = 0; k < MineGen.DropCount(block); k++) gadgets.DropOre(drop, world.BlockCenter(x, y, z));
                     if (Random.value < jackpotChance)   // 大当たり：まれに鉱脈の芯（かたまりが 3 個多く）
                     {
-                        for (int k = 0; k < 3; k++) gadgets.DropOre(block, world.BlockCenter(x, y, z));
+                        for (int k = 0; k < 3; k++) gadgets.DropOre(drop, world.BlockCenter(x, y, z));
                         Burst(sparks, face, 60); Burst(chips, face, 30);   // 大当たり：文字は出さず、火花の量と音で
                         hud.SfxCoin(); hud.Shake(0.25f);
                     }
                 }
-                else if (state.AddOre(block)) { hud.PopOre(block, "+1 " + PlayerState.OreName(block)); hud.SfxOre(); }
+                else if (state.AddOre(drop)) { hud.PopOre(drop, "+1 " + PlayerState.OreName(drop)); hud.SfxOre(); }
             }
             world.Dig(x, y, z);
             if (digSource != null && breakClip != null) { digSource.transform.position = world.BlockCenter(x, y, z); digSource.pitch = 1f; digSource.PlayOneShot(breakClip); }

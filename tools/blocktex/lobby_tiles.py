@@ -547,7 +547,20 @@ def t_deep_water(rng):
 
 LOBBY_BLOCKS += [('deep_water', t_deep_water)]
 
+def t_hot_ore(rng):
+    """高活性鉱石：暗い岩に、ピンクに脈打つ結晶の粒（光る）。"""
+    pal = ramp('#1a1420', '#2a2030', '#5a2850', '#b0408e', '#ff6ad0', '#ffd0f4')
+    idx = speck(rng, 0, 1, 0.5)
+    for _ in range(7):
+        cx, cy = int(rng.integers(1, N - 2)), int(rng.integers(1, N - 2))
+        for dx, dy, v in ((0, 0, 5), (1, 0, 4), (0, 1, 4), (-1, 0, 3), (0, -1, 3), (1, 1, 2)):
+            idx[(cy + dy) % N, (cx + dx) % N] = max(idx[(cy + dy) % N, (cx + dx) % N], v)
+    return paint(idx, pal)
+
+LOBBY_BLOCKS += [('hot_ore', t_hot_ore)]
+
 EMISSIVE = {
+    'hot_ore': lambda img: img[..., 0].astype(int) > 150,
     'magma': lambda img: (img[..., 0].astype(int) > 180) & (img[..., 1].astype(int) > 80),
     'star_iron': lambda img: img[..., 2].astype(int) > 180,
     'lava': lambda img: np.ones(img.shape[:2], bool),
