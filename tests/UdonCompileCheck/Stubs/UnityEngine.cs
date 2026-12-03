@@ -118,7 +118,7 @@ namespace UnityEngine
 
     public enum QueryTriggerInteraction { UseGlobal = 0, Ignore = 1, Collide = 2 }
 
-    public enum KeyCode { None = 0, Space = 32, A = 97, D = 100, E = 101, F = 102, Q = 113, R = 114, Tab = 9, Delete = 127, Insert = 277, Home = 278, End = 279, PageUp = 280, PageDown = 281, LeftShift = 304, RightShift = 303, Alpha1 = 49, Alpha2 = 50, T = 116 }
+    public enum KeyCode { None = 0, Space = 32, A = 97, D = 100, E = 101, F = 102, Q = 113, R = 114, Tab = 9, Delete = 127, Insert = 277, Home = 278, End = 279, PageUp = 280, PageDown = 281, LeftShift = 304, RightShift = 303, Alpha1 = 49, Alpha2 = 50, Alpha3 = 51, T = 116 }
 
     public partial class Object
     {
@@ -312,6 +312,7 @@ namespace UnityEngine
     public partial class LineRenderer : Renderer
     {
         public int positionCount { get; set; }
+        public float widthMultiplier { get; set; }
         public void SetPosition(int index, Vector3 position) { }
     }
 

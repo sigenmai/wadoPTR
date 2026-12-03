@@ -335,7 +335,7 @@ def artifact_icons():
 OUT_HOLE = '#120c0a'
 
 
-ORES = {6: '#2a2a2e', 7: '#e07a3a', 8: '#d8c8b8', 9: '#e8ecf4', 10: '#4fd8c8', 11: '#ffd24a', 12: '#ff5a4a', 13: '#6ae0f0', 14: '#ff7aff', 25: '#9ac0ff'}
+ORES = {6: '#2a2a2e', 7: '#e07a3a', 8: '#d8c8b8', 9: '#e8ecf4', 10: '#4fd8c8', 11: '#ffd24a', 12: '#ff5a4a', 13: '#6ae0f0', 14: '#ff7aff', 25: '#9ac0ff', 66: '#ff5ad8'}
 
 
 def ore_icon(col):
@@ -343,6 +343,17 @@ def ore_icon(col):
     c.rect(2, 5, 13, 13, hx('#6a6670')); c.rect(3, 4, 12, 4, hx('#7a7680')); c.rect(2, 13, 13, 13, hx('#4a4852'))
     for (x, y) in ((4, 6), (8, 7), (10, 10), (5, 10), (11, 6)):
         c.rect(x, y, x + 1, y + 1, hx(col)); c.px(x, y, np.minimum(hx(col).astype(int) + 60, 255).astype(np.uint8))
+    c.outline()
+    return c
+
+
+def hot_ore_icon():
+    """高活性鉱石：暗い岩から突き出たピンクの光る結晶（ほかの鉱石と形で見分ける）。"""
+    c = C(16, 16)
+    c.rect(2, 10, 13, 13, hx('#4a4852')); c.rect(3, 9, 12, 10, hx('#5a5662'))
+    for (x0, y0, x1, y1, col) in ((7, 2, 8, 9, '#ff5ad8'), (4, 5, 5, 9, '#d83ab0'), (10, 4, 11, 9, '#ff7ae4'), (12, 7, 12, 9, '#c02a9a')):
+        c.rect(x0, y0, x1, y1, hx(col))
+    for (x, y) in ((7, 2), (7, 3), (10, 4), (4, 5)): c.px(x, y, hx('#ffe0f8'))
     c.outline()
     return c
 
@@ -423,7 +434,7 @@ def main():
             c.rect(3, 9, 7, 10, hx('#e0b040') if t >= 4 else hx('#4a4e56'))
             c.rect(2, 11, 4, 13, hx('#3a2414')); c.px(1, 14, hx('#e0b040') if t >= 4 else hx('#4a4e56'))
         put('sword_%d' % t, simple_icon(sw))
-    for o, col in ORES.items(): put('ore_%d' % o, ore_icon(col))
+    for o, col in ORES.items(): put('ore_%d' % o, hot_ore_icon() if o == 66 else ore_icon(col))
     slot('slot_hud', light=True); slot('slot_hud_sel', gold=True, light=True)   # 最後に足す（前の絵の場所を変えない）
     for k, f in enumerate(artifact_icons()): put('art_%d' % k, simple_icon(f))
     os.makedirs(out, exist_ok=True)

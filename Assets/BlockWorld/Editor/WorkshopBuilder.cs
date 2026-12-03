@@ -143,7 +143,7 @@ namespace BlockWorld.EditorTools
             }
             gc.oreChunkMeshes = new Mesh[MineGen.BLOCK_TYPES];
             for (int o = 0; o < MineGen.BLOCK_TYPES; o++)
-                if (MineGen.IsOreBlock(o)) gc.oreChunkMeshes[o] = ChunkMesh(o, S);
+                if (MineGen.IsOreBlock(o) || o == MineGen.HOT_ORE) gc.oreChunkMeshes[o] = ChunkMesh(o, S);
             gc.nuggets = new Transform[N]; gc.nuggetPickups = new VRC.SDKBase.VRC_Pickup[N]; gc.nuggetBodies = new Rigidbody[N];
             gc.nuggetFilters = new MeshFilter[N]; gc.nuggetRenderers = new MeshRenderer[N];
             for (int i = 0; i < N; i++)

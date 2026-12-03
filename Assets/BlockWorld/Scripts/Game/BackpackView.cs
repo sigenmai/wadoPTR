@@ -405,7 +405,7 @@ namespace BlockWorld
                     storageCounts[i].text = have > 0 ? "" + have : "<color=#8a7a6a>0</color>";
                     storageSlots[i].localScale = storageSlots[0].localScale.x * Vector3.one;
                 }
-                if (storageTitle != null) storageTitle.text = hoverStorage >= 0 && hoverStorage < 10 ? PlayerState.OreName(SlotOre(hoverStorage)) : "";
+                if (storageTitle != null) storageTitle.text = hoverStorage >= 0 && hoverStorage < 10 ? PlayerState.OreName(SlotOre(hoverStorage)) : (state.storage[MineGen.HOT_ORE] > 0 ? "<color=#ff6ad8>高活性鉱石 " + state.storage[MineGen.HOT_ORE] + "</color>" : "");
             }
             if (titleText != null)
             {

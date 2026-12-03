@@ -40,6 +40,19 @@ namespace BlockWorld
             return 1.0f;
         }
 
+        // ---- 採掘レーザー（ダイヤのドリルの次に買える別の道具。遠くまで届くが、掘る力はドリルより弱い。燃料は高活性鉱石）----
+        public const float LASER_REACH = 16f;
+        public const float LASER_SPEED = 3.0f;
+        public const int LASER_BLOCKS_PER_ORE = 5;      // 高活性鉱石 1 個で掘れる数
+        public const int LASER_MONEY = 120000, LASER_ORE = MineGen.DIAMOND, LASER_ORE_COUNT = 30, LASER_HOT_COUNT = 10;
+        /// <summary>レーザーで掘る秒（掘れないなら -1）。硬さは一番上まで掘れる。</summary>
+        public static float LaserSeconds(int block)
+        {
+            int h = BlockHardness(block);
+            if (h <= 0 || h > 5) return -1f;
+            return Toughness(block) / LASER_SPEED;
+        }
+
         public static bool IsReinforced(int tier) { return tier >= FIRST_REINFORCED && tier < FIRST_DRILL; }
         public static bool IsDrill(int tier) { return tier >= FIRST_DRILL && tier < TIERS; }
 

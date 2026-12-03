@@ -192,7 +192,13 @@ namespace BlockWorld
             tCur.text = PlayerState.PickaxeName(c) + "\n速さ ×" + F1(PickaxeMath.Speed(c)) + "\n硬さ " + PickaxeMath.Hardness(c);
             if (t >= PickaxeMath.TIERS)
             {
-                nextIcon.sharedMesh = null; tNext.text = "MAX"; tCost.text = ""; SetButton(false); return;
+                if (state.hasLaser) { nextIcon.sharedMesh = null; tNext.text = "MAX"; tCost.text = ""; SetButton(false); return; }
+                nextIcon.sharedMesh = At(pickIcons, c);
+                tNext.text = "採掘レーザー\n届く " + (int)PickaxeMath.LASER_REACH + "m\n速さ ×" + F1(PickaxeMath.LASER_SPEED);
+                int hot = state.storage[MineGen.HOT_ORE];
+                tCost.text = Money(PickaxeMath.LASER_MONEY) + "   " + Have(PickaxeMath.LASER_ORE, PickaxeMath.LASER_ORE_COUNT) + "   " + Col("高活性鉱石 " + hot + "/" + PickaxeMath.LASER_HOT_COUNT, hot >= PickaxeMath.LASER_HOT_COUNT);
+                SetButton(state.money >= PickaxeMath.LASER_MONEY && state.storage[PickaxeMath.LASER_ORE] >= PickaxeMath.LASER_ORE_COUNT && hot >= PickaxeMath.LASER_HOT_COUNT);
+                return;
             }
             nextIcon.sharedMesh = At(pickIcons, t);
             tNext.text = PlayerState.PickaxeName(t) + "\n速さ ×" + F1(PickaxeMath.Speed(t)) + "\n硬さ " + PickaxeMath.Hardness(t);

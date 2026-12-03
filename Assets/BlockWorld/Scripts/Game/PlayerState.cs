@@ -17,6 +17,8 @@ namespace BlockWorld
 
         [System.NonSerialized] public int money;
         [System.NonSerialized] public int tier;            // ツルハシ 0〜11
+        [System.NonSerialized] public bool hasLaser;        // 採掘レーザー
+        [System.NonSerialized] public int laserCharge;      // 高活性鉱石から入れた、あと掘れる数
         [System.NonSerialized] public int weaponTier;      // 剣 0（なし）〜6
         [System.NonSerialized] public int packLevel = 1;    // バックパック 1〜6
         [System.NonSerialized] public int[] storage;        // 倉庫の鉱石（ブロックの番号ごとの数）
@@ -44,7 +46,7 @@ namespace BlockWorld
         [System.NonSerialized] public int[] facility;        // 施設のレベル（RunRules.F_*、1 から）
 
         const string K_MONEY = "bw.money", K_TIER = "bw.tier", K_PACK = "bw.pack", K_STORE = "bw.store.", K_ART = "bw.art.", K_FRAG = "bw.frag.",
-                     K_GAD = "bw.gad", K_MODS = "bw.mods", K_MODR = "bw.modR", K_MODL = "bw.modL", K_FAC = "bw.fac.", K_WEAPON = "bw.weapon", K_UNL = "bw.unlock";
+                     K_GAD = "bw.gad", K_MODS = "bw.mods", K_MODR = "bw.modR", K_MODL = "bw.modL", K_FAC = "bw.fac.", K_WEAPON = "bw.weapon", K_UNL = "bw.unlock", K_LASER = "bw.laser";
 
         void Start() { Ensure(); }
 
@@ -77,6 +79,7 @@ namespace BlockWorld
             }
             for (int f = 0; f < RunRules.FACILITIES; f++)
                 if (PlayerData.TryGetInt(player, K_FAC + f, out v)) facility[f] = Mathf.Clamp(v, 1, RunRules.FACILITY_MAX);
+            if (PlayerData.TryGetInt(player, K_LASER, out v)) hasLaser = v != 0;
             if (PlayerData.TryGetInt(player, K_WEAPON, out v)) weaponTier = Mathf.Clamp(v, 0, WeaponMath.TIERS - 1);
             if (PlayerData.TryGetInt(player, K_GAD, out v)) ownedGadgets = v;
             if (PlayerData.TryGetInt(player, K_UNL, out v)) unlockedGadgets = v;
@@ -93,10 +96,11 @@ namespace BlockWorld
             PlayerData.SetInt(K_MONEY, money);
             PlayerData.SetInt(K_TIER, tier);
             PlayerData.SetInt(K_PACK, packLevel);
-            for (int o = 0; o < MineGen.BLOCK_TYPES; o++) if (MineGen.IsOreBlock(o)) PlayerData.SetInt(K_STORE + o, storage[o]);
+            for (int o = 0; o < MineGen.BLOCK_TYPES; o++) if (IsOre(o)) PlayerData.SetInt(K_STORE + o, storage[o]);
             for (int a = 0; a < ArtifactMath.COUNT; a++) { PlayerData.SetInt(K_ART + a, artifacts[a]); PlayerData.SetInt(K_FRAG + a, fragments[a]); }
             for (int f = 0; f < RunRules.FACILITIES; f++) PlayerData.SetInt(K_FAC + f, facility[f]);
             PlayerData.SetInt(K_WEAPON, weaponTier);
+            PlayerData.SetInt(K_LASER, hasLaser ? 1 : 0);
             PlayerData.SetInt(K_UNL, unlockedGadgets);
             PlayerData.SetInt(K_GAD, ownedGadgets); PlayerData.SetInt(K_MODS, ownedMods); PlayerData.SetInt(K_MODR, modR); PlayerData.SetInt(K_MODL, modL);
         }
@@ -287,10 +291,13 @@ namespace BlockWorld
         }
 
         /// <summary>鉱石だけを取り出す（売る・預ける）。道具は残す。</summary>
-        void RemoveOres()
+        void RemoveOres() { RemoveOres(false); }
+
+        /// <summary>鉱石を全部出す。keepHot：高活性鉱石は残す（売れない・ノルマに数えない。倉庫へだけ）。</summary>
+        void RemoveOres(bool keepHot)
         {
             for (int i = 0; i < MAX_ITEMS; i++)
-                if (itemKind[i] >= 0 && IsOreKind(itemKind[i])) { BackpackMath.Remove(cells, i); itemKind[i] = -1; itemOre[i] = 0; itemCount[i] = 0; }
+                if (itemKind[i] >= 0 && IsOreKind(itemKind[i]) && !(keepHot && itemOre[i] == MineGen.HOT_ORE)) { BackpackMath.Remove(cells, i); itemKind[i] = -1; itemOre[i] = 0; itemCount[i] = 0; }
             Reblock();
         }
 
@@ -493,7 +500,7 @@ namespace BlockWorld
             for (int i = 0; i < MAX_ITEMS; i++)
                 if (itemKind[i] >= 0 && IsOreKind(itemKind[i])) sum += MarketMath.Price(itemOre[i], day) * itemCount[i];
             money += sum;
-            RemoveOres();
+            RemoveOres(true);
             Save();
             return sum;
         }
@@ -512,7 +519,7 @@ namespace BlockWorld
                     price += MarketMath.Price(itemOre[i], day) * itemCount[i];
                 }
             lastDeliverPrice = price;
-            if (units > 0) { RemoveOres(); Save(); }
+            if (units > 0) { RemoveOres(true); Save(); }
             return units;
         }
 
@@ -531,6 +538,24 @@ namespace BlockWorld
         }
 
         /// <summary>鍛冶屋：次のツルハシに上げる（お金 ＋ 倉庫の鉱石。遺物の要る段階は、遺物を集められるようになるまで止める）。</summary>
+        /// <summary>鍛冶屋：採掘レーザーを買う（ダイヤのドリルの次）。</summary>
+        public bool TryBuyLaser()
+        {
+            if (hasLaser || tier < PickaxeMath.TIERS - 1) return false;
+            if (money < PickaxeMath.LASER_MONEY || storage[PickaxeMath.LASER_ORE] < PickaxeMath.LASER_ORE_COUNT || storage[MineGen.HOT_ORE] < PickaxeMath.LASER_HOT_COUNT) return false;
+            money -= PickaxeMath.LASER_MONEY; storage[PickaxeMath.LASER_ORE] -= PickaxeMath.LASER_ORE_COUNT; storage[MineGen.HOT_ORE] -= PickaxeMath.LASER_HOT_COUNT;
+            hasLaser = true; Save();
+            return true;
+        }
+
+        /// <summary>レーザーの燃料：高活性鉱石を 1 個使う（バックパック → 倉庫の順）。</summary>
+        public bool UseHotOre()
+        {
+            if (TakeOre(MineGen.HOT_ORE)) { laserCharge += PickaxeMath.LASER_BLOCKS_PER_ORE; return true; }
+            if (storage[MineGen.HOT_ORE] > 0) { storage[MineGen.HOT_ORE]--; laserCharge += PickaxeMath.LASER_BLOCKS_PER_ORE; Save(); return true; }
+            return false;
+        }
+
         public string TryUpgradePickaxe(int shopLevel)
         {
             int t = tier + 1;
@@ -721,7 +746,7 @@ namespace BlockWorld
             {
                 case MineGen.COAL: return "石炭"; case MineGen.COPPER: return "銅"; case MineGen.IRON: return "鉄"; case MineGen.SILVER: return "銀";
                 case MineGen.TEAL: return "青緑の結晶"; case MineGen.GOLD: return "金"; case MineGen.RED: return "赤い結晶"; case MineGen.DIAMOND: return "ダイヤ";
-                case MineGen.RAINBOW: return "虹色の宝石"; case MineGen.STAR: return "星の鉄";
+                case MineGen.RAINBOW: return "虹色の宝石"; case MineGen.STAR: return "星の鉄"; case MineGen.HOT_ORE: return "高活性鉱石";
             }
             return "";
         }

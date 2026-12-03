@@ -81,7 +81,7 @@ namespace BlockWorld
         public const byte DEEP_STAIRS_N = 60, DEEP_STAIRS_S = 61, DEEP_STAIRS_E = 62, DEEP_STAIRS_W = 63;
         public const byte DEEP_COLUMN = 64;    // 細い柱（10×10）
         public const byte DEEP_WATER = 65;     // 深く暗い水（古都・墓地の谷。歩ける床として）
-        public const byte HOT_ORE = 66;        // 高活性鉱石（期を越えて洞窟にいると鉱石が変わる。ピンクに光る。その深さの一番良い鉱石が 2 個）
+        public const byte HOT_ORE = 66;        // 高活性鉱石（期を越えて洞窟にいると鉱石が変わる。ピンクに光る。採掘レーザーの燃料）
         public const int BLOCK_TYPES = 67;
         public static bool IsShaped(int b) { return (b >= SLAB_DARK && b <= LANTERN) || (b >= SOUL_LANTERN && b <= DEEP_COLUMN); }
 
@@ -89,8 +89,8 @@ namespace BlockWorld
         public static bool IsOreBlock(int b) { return (b >= COAL && b <= RAINBOW) || b == STAR; }
 
         /// <summary>掘ると落ちる鉱石（高活性鉱石はその深さの一番良い鉱石）。</summary>
-        public static int DropOf(int block, int y) { return block == HOT_ORE ? OreFor(DepthOf(y), 99) : block; }
-        public static int DropCount(int block) { return block == HOT_ORE ? 2 : 1; }
+        public static int DropOf(int block, int y) { return block; }   // 高活性鉱石は高活性鉱石のまま（倉庫に貯めて採掘レーザーの燃料に）
+        public static int DropCount(int block) { return 1; }
 
         // ---- 層（深さ = SY-1-y）----
         public const int DEPTH_LAKE = 32, DEPTH_HEAT = 64, DEPTH_ABYSS = 96;

@@ -57,7 +57,8 @@ namespace BlockWorld
         float vrCooldown, swingPath;
         const float MIN_SWING = 0.3f;
         bool swordOut;
-        public const int TOOL_NONE = 0, TOOL_PICK = 1, TOOL_SWORD = 2;
+        public const int TOOL_NONE = 0, TOOL_PICK = 1, TOOL_SWORD = 2, TOOL_LASER = 3;
+        public LineRenderer laserBeam;          // レーザーの光（無くても動く）
         int drawn = TOOL_NONE;
         bool hintShown;   // 初めて鉱山に入った時、道具を出す操作だけ見せる
         public float hipReach = 0.28f;          // VR：腰のこの距離の中で引き金を引くと出す・しまう
@@ -96,6 +97,7 @@ namespace BlockWorld
             Vector3 right = head.rotation * Vector3.right; right.y = 0f; right = right.sqrMagnitude > 1e-4f ? right.normalized : Vector3.right;
             if (Vector3.Distance(hand, hips + right * 0.2f) < hipReach) return TOOL_PICK;
             if (Vector3.Distance(hand, hips - right * 0.2f) < hipReach) return TOOL_SWORD;
+            if (state.hasLaser && Vector3.Distance(hand, head.position + Vector3.down * 0.35f) < hipReach) return TOOL_LASER;   // 胸の前で引き金：レーザー
             return TOOL_NONE;
         }
 
@@ -104,6 +106,7 @@ namespace BlockWorld
         {
             if (tool == drawn) drawn = TOOL_NONE;
             else if (tool == TOOL_SWORD && state.weaponTier <= 0) { hud.Deny(); return; }
+            else if (tool == TOOL_LASER && !state.hasLaser) { hud.Deny(); return; }
             else
             {
                 drawn = tool;
@@ -119,7 +122,7 @@ namespace BlockWorld
             if (toolRoot == null) return;
             if (toolRoot.gameObject.activeSelf != on) toolRoot.gameObject.SetActive(on);
             if (!on) return;
-            int p = sword ? -1 : Mathf.Clamp(state.tier, 0, pickModels != null ? pickModels.Length - 1 : 0);
+            int p = sword ? -1 : Mathf.Clamp(drawn == TOOL_LASER ? PickaxeMath.TIERS - 1 : state.tier, 0, pickModels != null ? pickModels.Length - 1 : 0);
             int w = sword ? Mathf.Clamp(state.weaponTier, 0, swordModels != null ? swordModels.Length - 1 : 0) : -1;
             if (p != shownPick && pickModels != null)
             {
@@ -135,6 +138,7 @@ namespace BlockWorld
 
         void Hide()
         {
+            if (laserBeam != null) laserBeam.enabled = false;
             ShowTool(false, false);
             if (highlight != null) highlight.gameObject.SetActive(false);
             if (hud != null) { hud.progressLine = ""; hud.digProgress = -1f; }
@@ -159,6 +163,7 @@ namespace BlockWorld
             {
                 if (Input.GetKeyDown(KeyCode.Alpha1)) Draw(TOOL_PICK);
                 if (Input.GetKeyDown(KeyCode.Alpha2)) Draw(TOOL_SWORD);
+                if (Input.GetKeyDown(KeyCode.Alpha3)) Draw(TOOL_LASER);
             }
             if (drawn == TOOL_SWORD && state.weaponTier <= 0) drawn = TOOL_NONE;
             if (!hintShown) { hintShown = true; hud.Message(vr ? "腰の右で引き金 ツルハシ / 腰の左で引き金 剣\n左手で壁をたたく 合図" : "1 ツルハシ / 2 剣 / T 合図", 4f); }
@@ -183,7 +188,7 @@ namespace BlockWorld
 
             // 狙っているブロック（枠と、デスクトップの当たる所）
             RaycastHit hit;
-            bool found = Physics.Raycast(td.position, dir, out hit, reach, MINE_MASK, QueryTriggerInteraction.Ignore) && hit.collider != null;
+            bool found = Physics.Raycast(td.position, dir, out hit, drawn == TOOL_LASER ? PickaxeMath.LASER_REACH : reach, MINE_MASK, QueryTriggerInteraction.Ignore) && hit.collider != null;
             if (found)
             {
                 world.ToBlock(hit.point - hit.normal * 0.05f, b3);
@@ -212,7 +217,9 @@ namespace BlockWorld
                 hud.progressLine = ""; hud.digProgress = -1f;
             }
 
+            if (laserBeam != null && drawn != TOOL_LASER) laserBeam.enabled = false;
             if (drawn == TOOL_NONE) return;
+            if (drawn == TOOL_LASER) { LaserUpdate(found, toolRoot != null ? toolRoot.position : td.position, found ? hit.point : td.position + dir * PickaxeMath.LASER_REACH); return; }
             if (Drill() && !swordOut) { DrillUpdate(found); return; }
             if (vr) VrSwing();
             else DesktopSwing(found, td.position, dir);
@@ -370,6 +377,36 @@ namespace BlockWorld
                 int b2 = world.BlockAt(x + dx, y + dy, z + dz);
                 if (b2 != MineGen.AIR && !MineGen.IsBorder(x + dx, y + dy, z + dz) && !world.Unbreakable(b2) && PickaxeMath.CanMine(state.tier, b2)) Mined(b2, x + dx, y + dy, z + dz);
             }
+            tx = -1;
+        }
+
+        // ---- 採掘レーザー：押している間、遠くのブロックを焼き切る（高活性鉱石を使う）----
+        float laserDeny;
+        void LaserUpdate(bool found, Vector3 from, Vector3 to)
+        {
+            bool on = holding;
+            if (laserBeam != null)
+            {
+                laserBeam.enabled = on;
+                if (on) { laserBeam.SetPosition(0, from); laserBeam.SetPosition(1, to); laserBeam.widthMultiplier = 0.035f + 0.015f * Mathf.Sin(Time.time * 40f); }
+            }
+            if (!on || !found) return;
+            int block = world.BlockAt(tx, ty, tz);
+            float secs = world.Unbreakable(block) ? -1f : PickaxeMath.LaserSeconds(block);
+            if (secs < 0f) return;
+            if (state.laserCharge <= 0 && !state.UseHotOre())
+            {
+                if (laserBeam != null) laserBeam.enabled = false;
+                if (Time.time > laserDeny) { laserDeny = Time.time + 1f; hud.Deny(); }   // 高活性鉱石が無い
+                return;
+            }
+            progress += Time.deltaTime / Mathf.Max(secs, 0.05f);
+            digTick -= Time.deltaTime;
+            if (digTick <= 0f) { digTick = 0.1f; Burst(sparks, to, 2); if (digSource != null && digClip != null) { digSource.transform.position = to; digSource.pitch = 2.0f; digSource.PlayOneShot(digClip, 0.35f); } }
+            if (progress < 1f) return;
+            progress = 0f;
+            state.laserCharge--;
+            Mined(block, tx, ty, tz);
             tx = -1;
         }
 

@@ -17,7 +17,7 @@ import json, os, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gen_hud import C, hx, ORES, ore_icon, pickaxe_icon, PICK, item_icons, simple_icon, artifact_icons
+from gen_hud import C, hx, ORES, ore_icon, hot_ore_icon, pickaxe_icon, PICK, item_icons, simple_icon, artifact_icons
 
 W, H = 512, 1024
 PX = 0.01          # 1 ピクセル = 1cm（板 160px = 1.6m）
@@ -274,7 +274,7 @@ def main():
     c = C(6, 6); c.rect(0, 0, 5, 5, hx('#e8f0ff')); c.rect(1, 1, 4, 4, hx('#4f7ac0')); put('cell', c)
     c = C(6, 6); c.rect(0, 0, 5, 5, hx('#7dff8a')); c.rect(1, 1, 4, 4, hx('#2f7d3a')); put('cell_new', c)
     c = C(16, 16); c.disc(8, 8, 6.5, hx('#b5821c')); c.disc(8, 8, 5, hx('#f0c247')); c.rect(7, 5, 8, 10, hx('#b5821c')); c.outline(); put('coin', c)
-    for o, col in ORES.items(): put('ore_%d' % o, ore_icon(col))
+    for o, col in ORES.items(): put('ore_%d' % o, hot_ore_icon() if o == 66 else ore_icon(col))
     for t in range(12):
         head = PICK[min(t, 4)] if t < 5 else PICK[(t - 4) % 5 if t < 9 else 2 + (t - 9)]
         put('pick_%d' % t, pickaxe_icon(head, drill=t >= 9, reinforced=5 <= t < 9))

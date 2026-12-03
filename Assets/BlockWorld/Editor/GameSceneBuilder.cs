@@ -368,6 +368,15 @@ namespace BlockWorld.EditorTools
                 m.SetActive(false);
                 miner.pickModels[t] = m;
             }
+            // 採掘レーザーの光（ピンク、自分の手元だけ）
+            var beam = new GameObject("LaserBeam"); beam.transform.SetParent(game, false);
+            var lr = beam.AddComponent<LineRenderer>();
+            lr.positionCount = 2; lr.useWorldSpace = true; lr.widthMultiplier = 0.04f;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; lr.receiveShadows = false;
+            var bm = new Material(Shader.Find("Sprites/Default")); bm.color = new Color(1f, 0.35f, 0.85f, 0.9f);
+            AssetDatabase.CreateAsset(bm, "Assets/BlockWorld/Generated/laser_beam.mat");
+            lr.sharedMaterial = bm; lr.enabled = false;
+            miner.laserBeam = lr;
             miner.swordModels = new GameObject[WeaponMath.TIERS];
             for (int t = 1; t < WeaponMath.TIERS; t++)
             {
