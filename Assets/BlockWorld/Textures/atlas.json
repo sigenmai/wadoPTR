@@ -270,6 +270,30 @@
   "carved_stone": [
    2,
    4
+  ],
+  "deep_bricks": [
+   3,
+   4
+  ],
+  "deep_tiles": [
+   4,
+   4
+  ],
+  "deep_cracked": [
+   5,
+   4
+  ],
+  "deep_chiseled": [
+   6,
+   4
+  ],
+  "sculk": [
+   7,
+   4
+  ],
+  "soul_lantern": [
+   8,
+   4
   ]
  },
  "blocks": {

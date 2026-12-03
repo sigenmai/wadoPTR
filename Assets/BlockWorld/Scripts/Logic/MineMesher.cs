@@ -103,6 +103,12 @@ namespace BlockWorld
             if (block == MineGen.FENCE_X || block == MineGen.FENCE_Z) return 30;
             if (block == MineGen.CHAIN) return 46;
             if (block == MineGen.LANTERN) return 47;
+            if (block == MineGen.DEEP_BRICK || block == MineGen.DEEP_SLAB || (block >= MineGen.DEEP_STAIRS_N && block <= MineGen.DEEP_STAIRS_W)) return 67;
+            if (block == MineGen.DEEP_TILES) return 68;
+            if (block == MineGen.DEEP_CRACKED) return 69;
+            if (block == MineGen.DEEP_CHISELED || block == MineGen.DEEP_COLUMN) return 70;
+            if (block == MineGen.SCULK) return 71;
+            if (block == MineGen.SOUL_LANTERN) return 72;
             return 3;
         }
 
@@ -111,7 +117,8 @@ namespace BlockWorld
         {
             if (block == MineGen.LOG_DARK || block == MineGen.POST) return 32;   // log_dark_top
             if (block == MineGen.WINDOW_LIT) return 30;
-            if (block == MineGen.LANTERN) return 40;                            // 金属の上ぶた
+            if (block == MineGen.LANTERN || block == MineGen.SOUL_LANTERN) return 40;   // 金属の上ぶた
+            if (block == MineGen.DEEP_COLUMN || block == MineGen.DEEP_SLAB) return 68;
             return TileOf(block);
         }
 
@@ -119,8 +126,9 @@ namespace BlockWorld
         public static int BoxCount(int b)
         {
             if (b >= MineGen.STAIRS_N && b <= MineGen.ROOF_W) return 2;
+            if (b >= MineGen.DEEP_STAIRS_N && b <= MineGen.DEEP_STAIRS_W) return 2;
             if (b == MineGen.FENCE_X || b == MineGen.FENCE_Z) return 3;
-            if (b == MineGen.LANTERN) return 2;
+            if (b == MineGen.LANTERN || b == MineGen.SOUL_LANTERN) return 2;
             return MineGen.IsShaped(b) ? 1 : 0;
         }
 
@@ -128,10 +136,11 @@ namespace BlockWorld
         public static void Box(int b, int k, int[] o)
         {
             int x0 = 0, y0 = 0, z0 = 0, x1 = 16, y1 = 16, z1 = 16;
-            if (b == MineGen.SLAB_DARK || b == MineGen.SLAB_PLANKS) y1 = 8;
-            else if (b >= MineGen.STAIRS_N && b <= MineGen.ROOF_W)
+            if (b == MineGen.SLAB_DARK || b == MineGen.SLAB_PLANKS || b == MineGen.DEEP_SLAB) y1 = 8;
+            else if (b == MineGen.DEEP_COLUMN) { x0 = 3; z0 = 3; x1 = 13; z1 = 13; }
+            else if ((b >= MineGen.STAIRS_N && b <= MineGen.ROOF_W) || (b >= MineGen.DEEP_STAIRS_N && b <= MineGen.DEEP_STAIRS_W))
             {
-                int d = (b - MineGen.STAIRS_N) % 4;   // 0 n・1 s・2 e・3 w（上る向き）
+                int d = b >= MineGen.DEEP_STAIRS_N ? b - MineGen.DEEP_STAIRS_N : (b - MineGen.STAIRS_N) % 4;   // 0 n・1 s・2 e・3 w（上る向き）
                 if (k == 0) y1 = 8;
                 else { y0 = 8; if (d == 0) z1 = 8; else if (d == 1) z0 = 8; else if (d == 2) x0 = 8; else x1 = 8; }
             }
@@ -148,7 +157,7 @@ namespace BlockWorld
                 }
             }
             else if (b == MineGen.CHAIN) { x0 = 6; z0 = 6; x1 = 10; z1 = 10; }
-            else if (b == MineGen.LANTERN)
+            else if (b == MineGen.LANTERN || b == MineGen.SOUL_LANTERN)
             {
                 if (k == 0) { x0 = 4; z0 = 4; x1 = 12; z1 = 12; y0 = 2; y1 = 11; }
                 else { x0 = 7; z0 = 7; x1 = 9; z1 = 9; y0 = 11; y1 = 16; }   // 上の吊り金具
@@ -156,7 +165,7 @@ namespace BlockWorld
             o[0] = x0; o[1] = y0; o[2] = z0; o[3] = x1; o[4] = y1; o[5] = z1;
             int side = TileOf(b), top = TileTop(b);
             if (b == MineGen.FENCE_X || b == MineGen.FENCE_Z) { if (k == 0) { side = 31; top = 32; } }
-            if (b == MineGen.LANTERN && k == 1) { side = 46; top = 40; }
+            if ((b == MineGen.LANTERN || b == MineGen.SOUL_LANTERN) && k == 1) { side = 46; top = 40; }
             o[6] = side; o[7] = top;
         }
 

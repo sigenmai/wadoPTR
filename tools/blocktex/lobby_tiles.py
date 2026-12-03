@@ -470,6 +470,71 @@ def t_carved_stone(rng):
 
 LOBBY_BLOCKS += [('cracked_bricks', t_cracked_bricks), ('vein_stone', t_vein_stone), ('mossy_bricks', t_mossy_bricks), ('carved_stone', t_carved_stone)]
 
+# ---- 古都（深い所の、冷たい青灰の石の都。67〜72）----
+P_DEEP = ramp('#15191d', '#1c2126', '#232a30', '#2b333a', '#343d45', '#3f4951')
+P_DEEPT = ramp('#14181c', '#1b2025', '#22282e', '#2a3138', '#333b43')
+
+def t_deep_bricks(rng):
+    """古都の石レンガ：冷たい青灰の小さめのレンガ（4 段・幅 4）、角が少し欠ける。"""
+    img = bricks(rng, P_DEEP, rows=4, bw=8)
+    for _ in range(3):
+        y, x = int(rng.integers(0, N)), int(rng.integers(0, N)); img[y, x, :3] = P_DEEP[0]
+    return img
+
+def t_deep_tiles(rng):
+    """古都の石タイル：4×4 の四角いタイルの目地（床・壁）。"""
+    idx = speck(rng, 2, 3, 0.6)
+    for k in range(0, N, 4): idx[k, :] = 0; idx[:, k] = 0
+    for k in range(1, N, 4): idx[k, :] = np.where(idx[k, :] == 0, 0, 4)
+    return paint(idx, P_DEEPT)
+
+def t_deep_cracked(rng):
+    img = t_deep_bricks(rng)
+    for _ in range(3):
+        y, x = int(rng.integers(0, N)), int(rng.integers(0, N))
+        for k in range(int(rng.integers(6, 11))):
+            img[(y + k) % N, (x + (k // 2) * (1 if k % 3 else -1)) % N, :3] = np.array(P_DEEP[0]) * 0.5
+    return img
+
+def t_deep_chiseled(rng):
+    """古都の彫った石：同心の四角と、真ん中の目のような紋（光らない）。"""
+    idx = speck(rng, 2, 3, 0.7)
+    for r, v in ((7, 4), (5, 1), (3, 4), (1, 0)):
+        for k in range(8 - r, 8 + r):
+            idx[8 - r, k] = v; idx[7 + r, k] = v; idx[k, 8 - r] = v; idx[k, 7 + r] = v
+    return paint(idx, P_DEEP)
+
+def t_sculk(rng):
+    """光る侵食（古都の床と壁に広がる）：ほとんど黒い青緑の地に、青緑に光る点と筋（光る）。"""
+    pal = ramp('#03090b', '#061316', '#0a1d21', '#0f282c')
+    img = paint(speck(rng, 0, 3, 0.5), pal)
+    glow = ramp('#0b7a96', '#16b4d4', '#5ae4fa', '#c4f8ff')
+    for _ in range(9):
+        y, x = int(rng.integers(0, N)), int(rng.integers(0, N))
+        img[y, x, :3] = glow[int(rng.integers(1, 4))]
+        if rng.random() < 0.5: img[y, (x + 1) % N, :3] = glow[0]
+    for _ in range(2):
+        y, x = int(rng.integers(0, N)), int(rng.integers(0, N))
+        for k in range(int(rng.integers(3, 7))):
+            img[(y + (k if k % 2 else 0)) % N, (x + k) % N, :3] = glow[1]
+    return img
+
+def t_soul_lantern(rng):
+    """青い炎のランタン：黒い鉄の枠、中は冷たい青い炎（光る）。"""
+    img = np.zeros((N, N, 4), np.uint8)
+    img[2:14, 3:13, :3] = P_IRONB[0]; img[2:14, 3:13, 3] = 255
+    fire = ramp('#0a5a7a', '#1490c0', '#3ec8f0', '#a8f0ff', '#e8fcff')
+    for y in range(4, 12):
+        for x in range(5, 11):
+            r = abs(x - 7.5) / 3 + abs(y - 7.5) / 4
+            img[y, x, :3] = fire[int(np.clip(4 - r * 3, 0, 4))]
+    img[2, 3:13, :3] = P_IRONB[2]; img[13, 3:13, :3] = P_IRONB[0]
+    img[0:2, 6:10, :3] = P_IRONB[2]; img[0:2, 6:10, 3] = 255
+    return img
+
+LOBBY_BLOCKS += [('deep_bricks', t_deep_bricks), ('deep_tiles', t_deep_tiles), ('deep_cracked', t_deep_cracked),
+                 ('deep_chiseled', t_deep_chiseled), ('sculk', t_sculk), ('soul_lantern', t_soul_lantern)]
+
 EMISSIVE = {
     'magma': lambda img: (img[..., 0].astype(int) > 180) & (img[..., 1].astype(int) > 80),
     'star_iron': lambda img: img[..., 2].astype(int) > 180,
@@ -478,5 +543,7 @@ EMISSIVE = {
     'lantern': _hot,
     'crystal_lamp': _purple,
     'window_lit': lambda img: (img[..., 0].astype(int) > 190) & (img[..., 1].astype(int) > 100),
+    'sculk': lambda img: (img[..., 2].astype(int) > 120) & (img[..., 1].astype(int) > 90),
+    'soul_lantern': lambda img: img[..., 2].astype(int) > 150,
     'vein_stone': lambda img: (img[..., 2].astype(int) > 150) & (img[..., 1].astype(int) > 120),
 }

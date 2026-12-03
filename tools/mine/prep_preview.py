@@ -19,7 +19,7 @@ GLOW = {'wall_lantern': ((1.0, 0.72, 0.42), 8, 1.0, 1.5), 'campfire_set': ((1.0,
         'throne': ((0.75, 0.35, 1.0), 6, 0.8, 3.2), 'cocoon': ((1.0, 0.8, 0.3), 3, 0.4, -1.3), 'rope_post': ((1.0, 0.72, 0.42), 7, 0.9, 2.1),
         'anvil': ((1.0, 0.45, 0.2), 3, 0.4, 1.4), 'egg_sacs': ((0.75, 0.35, 1.0), 4, 0.5, 0.5)}
 # 大・特大の生成物（MineDeco の Radius と同じ）：カメラを広く引く
-BIG_R = {10: 18, 11: 16, 12: 14, 13: 13, 14: 15, 15: 8, 16: 10, 17: 12, 18: 12, 19: 12, 20: 14}
+BIG_R = {10: 18, 11: 16, 12: 14, 13: 22, 14: 15, 15: 8, 16: 10, 17: 12, 18: 12, 19: 12, 20: 14}
 NAMES_JP = ['浅い坑道', '地底湖', '熱の層', '深淵']
 
 
@@ -135,6 +135,7 @@ def main():
          2: dict({n: (0.82, 0.5, 0.42) for n in rock}, gravel=(0.55, 0.5, 0.5)),
          3: dict({n: (0.6, 0.66, 0.8) for n in rock}, dark_brick=(0.7, 0.78, 0.95))}
     if bio in T: out['tint'] = {n: c for n, c in T[bio].items() if n in raw['names']}
+    if os.environ.get('BW_AMBIENT'): out['ambient'] = float(os.environ['BW_AMBIENT'])   # 形を確かめる確認画像だけ明るく
     json.dump(out, open(sys.argv[2], 'w'), ensure_ascii=False)
     print('lights', len(lights), 'locations', [l['title'] for l in locs])
 

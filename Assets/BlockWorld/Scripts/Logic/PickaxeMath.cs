@@ -59,6 +59,9 @@ namespace BlockWorld
                 case MineGen.ROOF_N: case MineGen.ROOF_S: case MineGen.ROOF_E: case MineGen.ROOF_W: return 1;
                 case MineGen.DARK_TILES: case MineGen.CRACKED_BRICK: case MineGen.MOSSY_BRICK: case MineGen.CARVED: case MineGen.VEIN_STONE: case MineGen.GOLD_BLOCK:
                 case MineGen.SLAB_DARK: case MineGen.STAIRS_N: case MineGen.STAIRS_S: case MineGen.STAIRS_E: case MineGen.STAIRS_W: return 3;
+                case MineGen.DEEP_BRICK: case MineGen.DEEP_TILES: case MineGen.DEEP_CRACKED: case MineGen.DEEP_CHISELED: case MineGen.DEEP_SLAB: case MineGen.DEEP_COLUMN:
+                case MineGen.DEEP_STAIRS_N: case MineGen.DEEP_STAIRS_S: case MineGen.DEEP_STAIRS_E: case MineGen.DEEP_STAIRS_W: return 4;
+                case MineGen.SCULK: case MineGen.SOUL_LANTERN: return 1;
                 case MineGen.BONE: return 2;
                 case MineGen.MAGMA: return 4;
                 case MineGen.IRON: case MineGen.SILVER: return 2;

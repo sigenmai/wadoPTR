@@ -73,8 +73,15 @@ namespace BlockWorld
         public const byte FENCE_X = 49, FENCE_Z = 50; // 手すり
         public const byte CHAIN = 51;          // 鎖（細い）
         public const byte LANTERN = 52;        // 吊りランタン（光る）
-        public const int BLOCK_TYPES = 53;
-        public static bool IsShaped(int b) { return b >= SLAB_DARK && b <= LANTERN; }
+        // ---- 古都（深淵の古い都。冷たい青灰の石と、光る侵食）----
+        public const byte DEEP_BRICK = 53, DEEP_TILES = 54, DEEP_CRACKED = 55, DEEP_CHISELED = 56;
+        public const byte SCULK = 57;          // 光る侵食（床と壁に広がる青緑の光）
+        public const byte SOUL_LANTERN = 58;   // 青い炎のランタン（形のあるブロック）
+        public const byte DEEP_SLAB = 59;
+        public const byte DEEP_STAIRS_N = 60, DEEP_STAIRS_S = 61, DEEP_STAIRS_E = 62, DEEP_STAIRS_W = 63;
+        public const byte DEEP_COLUMN = 64;    // 細い柱（10×10）
+        public const int BLOCK_TYPES = 65;
+        public static bool IsShaped(int b) { return (b >= SLAB_DARK && b <= LANTERN) || (b >= SOUL_LANTERN && b <= DEEP_COLUMN); }
 
         /// <summary>掘ると鉱石になるブロック（石炭〜虹色の宝石・星の鉄）。</summary>
         public static bool IsOreBlock(int b) { return (b >= COAL && b <= RAINBOW) || b == STAR; }
