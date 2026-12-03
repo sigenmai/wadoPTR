@@ -278,4 +278,18 @@ if __name__ == '__main__':
         {'name': 'v4_fall', 'eye': [80, 60, 30], 'look': [96, 110, 140], 'fov': 70},
         {'name': 'v5_amph', 'eye': [88, 90, 12], 'look': [88, 110, 140], 'fov': 80},
     ]
-    mesh.build(B, KINDS, atlas, out, {'views': views, 'sky': [0.78, 0.85, 0.90], 'fogDensity': 0.0042, 'fog': [0.82, 0.86, 0.84], 'ambI': 1.5, 'sunI': 3.4, 'sun': [-0.5, 0.75, -0.2]})
+    # 色むら：岩は場所と高さで暖色・冷色・苔色に揺らす
+    n1 = noise((X, Y, Z), 22, 41, 2); n2 = noise((X, Y, Z), 9, 42, 2)
+    warm = np.stack([1.28, 1.0, 0.74]); cool = np.stack([0.80, 0.92, 1.12]); green = np.stack([0.72, 1.18, 0.66])
+    a = np.clip(n1 * 1.5, -1, 1)[..., None]; g = np.clip(n2 * 2.5 - 0.1, 0, 1)[..., None] * (1 - ys[..., None] / Y * 0.5)
+    tint = np.where(a > 0, 1 + (warm - 1) * a, 1 + (cool - 1) * -a)
+    tint = tint * (1 - g) + green * g * tint
+    tint = (tint * (0.92 + 0.16 * (ys[..., None] / Y))).astype(np.float32)
+    rocky = np.isin(B, [ID[n] for n in ('rock', 'rock2', 'rock3', 'brick', 'brick_red', 'brick_big')])
+    tint[~rocky] = 1.0
+    far = []
+    r2 = np.random.default_rng(5)
+    for i in range(18):
+        ang = np.pi * (0.15 + 0.7 * r2.random()); dist = r2.uniform(260, 700)
+        far.append([88 + np.cos(ang) * dist * 1.2 - 60, 75 + np.sin(ang) * dist, r2.uniform(14, 40), r2.uniform(160, 420)])
+    mesh.build(B, KINDS, atlas, out, tint=tint, extra=dict(farPillars=far, ** {'views': views, 'sky': [0.78, 0.85, 0.90], 'fogDensity': 0.0042, 'fog': [0.82, 0.86, 0.84], 'ambI': 1.5, 'sunI': 3.4, 'sun': [-0.5, 0.75, -0.2]}))

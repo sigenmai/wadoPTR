@@ -9,7 +9,7 @@ import numpy as np
 
 SHADE = {(1, 0, 0): 0.84, (-1, 0, 0): 0.84, (0, 1, 0): 1.0, (0, -1, 0): 0.58, (0, 0, 1): 0.74, (0, 0, -1): 0.74}
 
-def build(B, kinds, atlas, out, extra=None):
+def build(B, kinds, atlas, out, extra=None, tint=None):
     cols, rows = atlas['cols'], atlas['rows']
     def rect(name):
         c, r = atlas['tiles'][name]; e = 0.0008
@@ -40,7 +40,11 @@ def build(B, kinds, atlas, out, extra=None):
             xs, ys, zs = np.nonzero(vis)
             if len(xs) == 0: continue
             tex = top if dy > 0 else (bot if dy < 0 else side)
-            groups[g].append(face_quads(xs, ys, zs, d, rect(tex), OP, shp == 'cube' or shp == 'leaf', water=shp == 'water'))
+            q = face_quads(xs, ys, zs, d, rect(tex), OP, shp == 'cube' or shp == 'leaf', water=shp == 'water')
+            if tint is not None:
+                t = np.repeat(tint[xs, ys, zs], 4, axis=0)
+                q = (q[0], q[1], q[2], q[3] * t)
+            groups[g].append(q)
     meta = {'groups': [], 'size': [X, Y, Z]}
     if extra: meta.update(extra)
     blob = bytearray()

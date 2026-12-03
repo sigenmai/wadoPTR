@@ -12,7 +12,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, W / H, 0.3, 2000);
+const camera = new THREE.PerspectiveCamera(60, W / H, 0.3, 3000);
 function tex(url) {
   return new Promise(res => new THREE.TextureLoader().load(url, t => {
     t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter; t.generateMipmaps = true;
@@ -47,6 +47,12 @@ window.ready = (async () => {
   const c = sun.shadow.camera; const R = Math.max(X, Y, Z) * 0.85; c.left = -R; c.right = R; c.top = R; c.bottom = -R; c.near = 10; c.far = 1200;
   scene.add(sun); scene.add(sun.target);
   scene.add(new THREE.HemisphereLight(new THREE.Color(...(meta.skyLight || [0.75, 0.85, 1.0])), new THREE.Color(0.30, 0.26, 0.20), meta.ambI || 0.9));
+  // 遠景：霞んだ柱の影（奥行きの層）
+  for (const [fx, fz, fr, fh] of (meta.farPillars || [])) {
+    const geo = new THREE.CylinderGeometry(fr * 0.8, fr * 1.3, fh, 9, 1);
+    const mat = new THREE.MeshLambertMaterial({ color: new THREE.Color(0.42, 0.45, 0.42) });
+    const m = new THREE.Mesh(geo, mat); m.position.set(fx, fh / 2 - 20, fz); scene.add(m);
+  }
   window.meta = meta;
   return meta.views.length;
 })();
