@@ -26,6 +26,7 @@ KINDS = [None,
     ('log', 'cube', 'log_top', 'bark', 'log_top'),
     ('water', 'water', 'water', 'water', 'water'),
     ('fall', 'fall', 'fall', 'fall', 'fall'),
+    ('foam', 'fall', 'foam', 'foam', 'foam'),
     ('flowers', 'cross', 'flowers', 'flowers', 'flowers'),
     ('grass', 'cross', 'grass', 'grass', 'grass'),
     ('gravel', 'cube', 'gravel', 'gravel', 'gravel'),
@@ -202,6 +203,20 @@ for (cx, cz) in fallcols[::3]:
     for _ in range(25):
         x = int(cx + rng.normal(0, 4)); y = int(ground[min(X-1,max(0,cx)), min(Z-1,max(0,cz))] + abs(rng.normal(0, 3))); z = int(cz + rng.normal(0, 4))
         if 0 <= x < X and 0 <= y < Y and 0 <= z < Z and B[x, y, z] in (0, ID['water']): B[x, y, z] = ID['fall']
+# ---- 泡：滝の落ち口（上が空き）と、下が何かに当たるところ ----
+isf = B == ID['fall']
+above = np.roll(B, -1, 1); below = np.roll(B, 1, 1)
+lip = isf & (above != ID['fall'])
+hit = isf & (below != ID['fall']) & (below != 0)
+B[lip] = ID['foam']
+for k in range(0, 3):
+    h2 = np.roll(hit, k, 1) & isf
+    B[h2] = ID['foam']
+# 当たったところの周りに泡のしぶき
+for (x, y, z) in np.argwhere(hit):
+    for _ in range(3):
+        qx, qy, qz = x + rng.integers(-2, 3), y + rng.integers(0, 3), z + rng.integers(-2, 3)
+        if 0 <= qx < X and 0 <= qy < Y and 0 <= qz < Z and B[qx, qy, qz] == 0: B[qx, qy, qz] = ID['foam']
 # ---- 木（段々の上に）----
 solidB = np.isin(B, [ID[n] for n in ('rock', 'rock2', 'rock3', 'moss', 'brick', 'brick_red', 'brick_moss', 'brick_big', 'gravel', 'dirt')])
 cand = np.argwhere((B == ID['moss']) | (B == ID['brick_moss']))

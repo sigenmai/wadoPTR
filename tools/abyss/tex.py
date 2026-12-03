@@ -22,7 +22,7 @@ P_VINE   = R('#24401f', '#2f5226', '#3d672d', '#4e7c36', '#629141')
 P_BARK   = R('#3a2a1e', '#4a3526', '#5a4230', '#6b4f3a')
 P_DIRT   = R('#4a3525', '#5a422e', '#6b5038', '#7c5f43')
 P_WATER  = R('#173c3a', '#1d4a46', '#245853', '#2d6861', '#3c7c73')
-P_FALL   = R('#9fb9bd', '#bcd3d6', '#d6e7e9', '#eef7f8', '#ffffff')
+P_FALL   = R('#3f6f7c', '#5f93a0', '#8fbcc6', '#c4e0e5', '#eef7f8', '#ffffff')
 P_FLOWR  = R('#b23a2e', '#d4523c', '#ef7a52')
 P_GRAVEL = R('#5a5550', '#6a645e', '#7a746d', '#8b847c')
 
@@ -129,6 +129,13 @@ def fall(rng):
         if rng.random() < 0.15: a[:, x] = 0
     return paint(idx, P_FALL, a)
 
+def foam(rng):
+    """落ち口・滝つぼの白い泡。"""
+    v = smooth_noise(rng, 4) * 0.6 + noise(rng) * 0.4
+    idx = np.clip(quant(v, 3) + 3, 0, len(P_FALL) - 1)
+    a = np.where(noise(rng) > -1.2, 240, 0).astype(np.uint8)
+    return paint(idx, P_FALL, a)
+
 def flowers(rng):
     a = np.zeros((N, N), np.uint8); img = paint(np.zeros((N, N), int), P_FLOWR, a)
     st = paint(np.ones((N, N), int), P_VINE)
@@ -168,7 +175,7 @@ TILES = [
     ('brick', lambda r: bricks(r, P_BRICKW)), ('brick_red', lambda r: bricks(r, P_BRICKR)),
     ('brick_moss', lambda r: bricks(r, P_BRICKW, mossy=0.7)), ('brick_big', lambda r: bricks(r, P_BRICKW, rows=2)),
     ('leaves_d', lambda r: leaves(r, P_LEAFD)), ('leaves_l', lambda r: leaves(r, P_LEAFL)),
-    ('vine', vine), ('bark', bark), ('log_top', log_top), ('water', water), ('fall', fall),
+    ('vine', vine), ('bark', bark), ('log_top', log_top), ('water', water), ('fall', fall), ('foam', foam),
     ('flowers', flowers), ('grass', grass), ('gravel', gravel), ('dirt', dirt),
 ]
 
