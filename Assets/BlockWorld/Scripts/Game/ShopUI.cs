@@ -192,13 +192,7 @@ namespace BlockWorld
             tCur.text = PlayerState.PickaxeName(c) + "\n速さ ×" + F1(PickaxeMath.Speed(c)) + "\n硬さ " + PickaxeMath.Hardness(c);
             if (t >= PickaxeMath.TIERS)
             {
-                if (state.hasLaser) { nextIcon.sharedMesh = null; tNext.text = "MAX"; tCost.text = ""; SetButton(false); return; }
-                nextIcon.sharedMesh = At(pickIcons, c);
-                tNext.text = "採掘レーザー\n届く " + (int)PickaxeMath.LASER_REACH + "m\n速さ ×" + F1(PickaxeMath.LASER_SPEED);
-                int hot = state.storage[MineGen.HOT_ORE];
-                tCost.text = Money(PickaxeMath.LASER_MONEY) + "   " + Have(PickaxeMath.LASER_ORE, PickaxeMath.LASER_ORE_COUNT) + "   " + Col("高活性鉱石 " + hot + "/" + PickaxeMath.LASER_HOT_COUNT, hot >= PickaxeMath.LASER_HOT_COUNT);
-                SetButton(state.money >= PickaxeMath.LASER_MONEY && state.storage[PickaxeMath.LASER_ORE] >= PickaxeMath.LASER_ORE_COUNT && hot >= PickaxeMath.LASER_HOT_COUNT);
-                return;
+                nextIcon.sharedMesh = null; tNext.text = "MAX"; tCost.text = ""; SetButton(false); return;
             }
             nextIcon.sharedMesh = At(pickIcons, t);
             tNext.text = PlayerState.PickaxeName(t) + "\n速さ ×" + F1(PickaxeMath.Speed(t)) + "\n硬さ " + PickaxeMath.Hardness(t);
@@ -206,9 +200,11 @@ namespace BlockWorld
             if (t > PickaxeMath.MaxTierForShop(lv)) { tCost.text = Col("道具屋 Lv " + (lv + 1), false); SetButton(false); return; }
             int m = PickaxeMath.UpgradeMoney(t), ore = PickaxeMath.UpgradeOre(t), oc = PickaxeMath.UpgradeOreCount(t);
             int aa = ArtifactMath.PickaxeReqA(t), ac = ArtifactMath.PickaxeReqACount(t), ab = ArtifactMath.PickaxeReqB(t), bc = ArtifactMath.PickaxeReqBCount(t);
-            tCost.text = Money(m) + "   " + Have(ore, oc);
+            int hot = PickaxeMath.UpgradeHot(t), hv = state.storage[MineGen.HOT_ORE];
+            tCost.text = Money(m) + "   " + Have(ore, oc) + (hot > 0 ? "   " + Col("高活性鉱石 " + hv + "/" + hot, hv >= hot) : "");
+            if (PickaxeMath.IsLaser(t)) tNext.text += "\n届く " + (int)PickaxeMath.LASER_REACH + "m";
             Req(0, aa, ac); Req(1, ab, bc);
-            bool ok = state.money >= m && state.storage[ore] >= oc
+            bool ok = state.money >= m && state.storage[ore] >= oc && hv >= hot
                       && (aa == ArtifactMath.NONE || state.artifacts[aa] >= ac) && (ab == ArtifactMath.NONE || state.artifacts[ab] >= bc);
             SetButton(ok);
         }

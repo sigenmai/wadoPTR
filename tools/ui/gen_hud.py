@@ -197,6 +197,18 @@ ICON = {
 PICK = ['#8a5a34', '#c06a34', '#b8bcc4', '#e0b040', '#6ae0f0']
 
 
+def laser_icon():
+    """採掘レーザー：持ち手と銃身、先からピンクの光。"""
+    c = C(16, 16)
+    for i in range(6): c.px(3 + i, 13 - i, hx('#6a4428')); c.px(4 + i, 13 - i, hx('#8a5a34'))
+    c.rect(6, 4, 11, 8, hx('#4a4e56')); c.rect(7, 5, 10, 7, hx('#6ae0f0'))
+    c.rect(11, 5, 12, 7, hx('#2a2a30'))
+    for i in range(3): c.px(13 + i, 6 - i, hx('#ff5ad8'))
+    c.px(13, 6, hx('#ffe0f8'))
+    c.outline()
+    return c
+
+
 def pickaxe_icon(head, drill=False, reinforced=False):
     c = C(16, 16)
     for i in range(11): c.px(3 + i, 13 - i, hx('#6a4428')); c.px(4 + i, 13 - i, hx('#8a5a34'))
@@ -423,9 +435,9 @@ def main():
     t = C(16, 16); t.rect(0, 0, 15, 15, hx('#8a6a4a')); t.rect(1, 1, 14, 14, hx('#4a3628')); t.rect(1, 1, 14, 1, hx('#a07e5a')); put('tile', t)
     for name, (rows, pal) in ICON.items():
         c = C(16, 16); c.art(rows, pal); put(name, c)
-    for t in range(12):
-        head = PICK[min(t, 4)] if t < 5 else PICK[(t - 4) % 5 if t < 9 else 2 + (t - 9)]
-        put('pick_%d' % t, pickaxe_icon(head, drill=t >= 9, reinforced=5 <= t < 9))
+    for t in range(13):
+        head = PICK[min(t, 4)] if t < 5 else PICK[(t - 4) % 5 if t < 9 else min(4, 2 + (t - 9))]
+        put('pick_%d' % t, laser_icon() if t == 12 else pickaxe_icon(head, drill=t >= 9, reinforced=5 <= t < 9))
     for k, f in item_icons().items(): put('item_%d' % k, simple_icon(f))
     for t, col in ((1, '#9e7343'), (2, '#c06a34'), (3, '#b8bcc4'), (4, '#e0b040'), (5, '#6ae0f0'), (6, '#9ac0ff')):
         def sw(c, col=col, t=t):

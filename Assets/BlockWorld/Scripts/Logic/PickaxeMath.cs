@@ -7,8 +7,8 @@ namespace BlockWorld
     /// </summary>
     public class PickaxeMath : UdonSharp.UdonSharpBehaviour
     {
-        public const int TIERS = 12;
-        public const int FIRST_REINFORCED = 5, FIRST_DRILL = 9;
+        public const int TIERS = 13;
+        public const int FIRST_REINFORCED = 5, FIRST_DRILL = 9, LASER = 12;   // 12：採掘レーザー（ダイヤのドリルの次。遠くまで届くが掘る力は弱い。燃料は高活性鉱石）
         /// <summary>ドリルの燃料が切れたときの速さ（普通のツルハシ並み）。</summary>
         public const float DRILL_NO_FUEL_SPEED = 2.0f;
 
@@ -35,16 +35,16 @@ namespace BlockWorld
             {
                 case 0: return 1.0f; case 1: return 1.3f; case 2: return 1.6f; case 3: return 2.0f;
                 case 4: return 2.4f; case 5: return 2.8f; case 6: return 3.3f; case 7: return 3.9f;
-                case 8: return 4.6f; case 9: return 6.0f; case 10: return 7.5f; case 11: return 9.5f;
+                case 8: return 4.6f; case 9: return 6.0f; case 10: return 7.5f; case 11: return 9.5f; case 12: return LASER_SPEED;
             }
             return 1.0f;
         }
 
-        // ---- 採掘レーザー（ダイヤのドリルの次に買える別の道具。遠くまで届くが、掘る力はドリルより弱い。燃料は高活性鉱石）----
+        // ---- 採掘レーザー ----
         public const float LASER_REACH = 16f;
         public const float LASER_SPEED = 3.0f;
         public const int LASER_BLOCKS_PER_ORE = 5;      // 高活性鉱石 1 個で掘れる数
-        public const int LASER_MONEY = 120000, LASER_ORE = MineGen.DIAMOND, LASER_ORE_COUNT = 30, LASER_HOT_COUNT = 10;
+        public const int LASER_HOT_COUNT = 10;   // 買うのに要る高活性鉱石
         /// <summary>レーザーで掘る秒（掘れないなら -1）。硬さは一番上まで掘れる。</summary>
         public static float LaserSeconds(int block)
         {
@@ -54,7 +54,8 @@ namespace BlockWorld
         }
 
         public static bool IsReinforced(int tier) { return tier >= FIRST_REINFORCED && tier < FIRST_DRILL; }
-        public static bool IsDrill(int tier) { return tier >= FIRST_DRILL && tier < TIERS; }
+        public static bool IsDrill(int tier) { return tier >= FIRST_DRILL && tier < LASER; }
+        public static bool IsLaser(int tier) { return tier == LASER; }
 
         /// <summary>強化ツルハシは 1 回で奥のもう 1 個も掘れる（1×2）。</summary>
         public static int BlocksPerHit(int tier) { return IsReinforced(tier) ? 2 : 1; }
@@ -128,7 +129,7 @@ namespace BlockWorld
             switch (tier)
             {
                 case 1: return 80; case 2: return 300; case 3: return 1500; case 4: return 2500; case 5: return 4500;
-                case 6: return 9000; case 7: return 14000; case 8: return 22000; case 9: return 35000; case 10: return 55000; case 11: return 90000;
+                case 6: return 9000; case 7: return 14000; case 8: return 22000; case 9: return 35000; case 10: return 55000; case 11: return 90000; case 12: return 120000;
             }
             return 0;
         }
@@ -140,7 +141,7 @@ namespace BlockWorld
                 case 1: case 5: return MineGen.COPPER;
                 case 2: case 6: case 9: return MineGen.IRON;
                 case 3: case 7: case 10: return MineGen.GOLD;
-                case 4: case 8: case 11: return MineGen.DIAMOND;
+                case 4: case 8: case 11: case 12: return MineGen.DIAMOND;
             }
             return 0;
         }
@@ -150,18 +151,20 @@ namespace BlockWorld
             switch (tier)
             {
                 case 1: return 6; case 2: return 8; case 3: return 8; case 4: return 5; case 5: return 60;
-                case 6: return 50; case 7: return 30; case 8: return 20; case 9: return 120; case 10: return 60; case 11: return 40;
+                case 6: return 50; case 7: return 30; case 8: return 20; case 9: return 120; case 10: return 60; case 11: return 40; case 12: return 30;
             }
             return 0;
         }
 
         /// <summary>ダイヤのドリル（11）は虹色の宝石も 1 個要る。</summary>
         public static int UpgradeRainbow(int tier) { return tier == 11 ? 1 : 0; }
+        public static int UpgradeHot(int tier) { return tier == LASER ? LASER_HOT_COUNT : 0; }
 
         /// <summary>道具屋のレベルで買えるツルハシの上限（道具屋 Lv1 = 金まで、以後 1 レベルで 2 段階ずつ。Lv5 で全部）。</summary>
         public static int MaxTierForShop(int shopLevel)
         {
             int t = 3 + (shopLevel - 1) * 2;
+            if (shopLevel >= 5) t = TIERS - 1;   // Lv5 で全部（採掘レーザーまで）
             if (t < 2) t = 2; if (t > TIERS - 1) t = TIERS - 1;
             return t;
         }

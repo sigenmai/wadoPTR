@@ -176,7 +176,7 @@ namespace BlockWorld.Tests
             {
                 bool faster = PickaxeMath.Speed(t) >= PickaxeMath.Speed(t - 1) * 1.15f;
                 bool harder = PickaxeMath.Hardness(t) > PickaxeMath.Hardness(t - 1);
-                bool newVerb = PickaxeMath.IsReinforced(t) != PickaxeMath.IsReinforced(t - 1) || PickaxeMath.IsDrill(t) != PickaxeMath.IsDrill(t - 1);
+                bool newVerb = PickaxeMath.IsReinforced(t) != PickaxeMath.IsReinforced(t - 1) || PickaxeMath.IsDrill(t) != PickaxeMath.IsDrill(t - 1) || PickaxeMath.IsLaser(t);
                 Assert.IsTrue(faster || harder || newVerb, "tier " + t);
             }
         }

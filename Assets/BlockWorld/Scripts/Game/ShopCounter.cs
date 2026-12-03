@@ -43,11 +43,6 @@ namespace BlockWorld
             }
             else if (mode == PICKAXE)
             {
-                if (state.tier >= PickaxeMath.TIERS - 1)
-                {
-                    if (state.TryBuyLaser()) hud.Celebrate("採掘レーザー"); else hud.Deny();
-                    return;
-                }
                 int before = state.tier;
                 state.TryUpgradePickaxe(state.FacilityLevel(RunRules.F_SHOP));
                 if (state.tier > before) hud.Celebrate(PlayerState.PickaxeName(state.tier)); else hud.Deny();   // 足りない物は看板が赤で見せる

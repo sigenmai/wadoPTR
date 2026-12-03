@@ -358,8 +358,8 @@ namespace BlockWorld.EditorTools
             miner.pickModels = new GameObject[PickaxeMath.TIERS];
             for (int t = 0; t < PickaxeMath.TIERS; t++)
             {
-                var m = WorkshopBuilder.Prop(root.transform, "pickaxe_" + t, "Pick_" + t);
-                bool drill = PickaxeMath.IsDrill(t);
+                var m = WorkshopBuilder.Prop(root.transform, "pickaxe_" + (PickaxeMath.IsLaser(t) ? PickaxeMath.LASER - 1 : t), "Pick_" + t);   // レーザーはダイヤのドリルの形
+                bool drill = PickaxeMath.IsDrill(t) || PickaxeMath.IsLaser(t);
                 const float S = 0.2f;   // 4 ブロックの大きさのモデル → 80cm
                 m.transform.localScale = Vector3.one * S;
                 m.transform.localRotation = drill ? Quaternion.Euler(90f, 0f, 0f) : Quaternion.Euler(0f, 90f, 0f);   // 頭（モデルの -X）を前へ／ドリルは先（+Y）を前へ

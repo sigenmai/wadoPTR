@@ -17,7 +17,6 @@ namespace BlockWorld
 
         [System.NonSerialized] public int money;
         [System.NonSerialized] public int tier;            // ツルハシ 0〜11
-        [System.NonSerialized] public bool hasLaser;        // 採掘レーザー
         [System.NonSerialized] public int laserCharge;      // 高活性鉱石から入れた、あと掘れる数
         [System.NonSerialized] public int weaponTier;      // 剣 0（なし）〜6
         [System.NonSerialized] public int packLevel = 1;    // バックパック 1〜6
@@ -46,7 +45,7 @@ namespace BlockWorld
         [System.NonSerialized] public int[] facility;        // 施設のレベル（RunRules.F_*、1 から）
 
         const string K_MONEY = "bw.money", K_TIER = "bw.tier", K_PACK = "bw.pack", K_STORE = "bw.store.", K_ART = "bw.art.", K_FRAG = "bw.frag.",
-                     K_GAD = "bw.gad", K_MODS = "bw.mods", K_MODR = "bw.modR", K_MODL = "bw.modL", K_FAC = "bw.fac.", K_WEAPON = "bw.weapon", K_UNL = "bw.unlock", K_LASER = "bw.laser";
+                     K_GAD = "bw.gad", K_MODS = "bw.mods", K_MODR = "bw.modR", K_MODL = "bw.modL", K_FAC = "bw.fac.", K_WEAPON = "bw.weapon", K_UNL = "bw.unlock";
 
         void Start() { Ensure(); }
 
@@ -79,7 +78,6 @@ namespace BlockWorld
             }
             for (int f = 0; f < RunRules.FACILITIES; f++)
                 if (PlayerData.TryGetInt(player, K_FAC + f, out v)) facility[f] = Mathf.Clamp(v, 1, RunRules.FACILITY_MAX);
-            if (PlayerData.TryGetInt(player, K_LASER, out v)) hasLaser = v != 0;
             if (PlayerData.TryGetInt(player, K_WEAPON, out v)) weaponTier = Mathf.Clamp(v, 0, WeaponMath.TIERS - 1);
             if (PlayerData.TryGetInt(player, K_GAD, out v)) ownedGadgets = v;
             if (PlayerData.TryGetInt(player, K_UNL, out v)) unlockedGadgets = v;
@@ -100,7 +98,6 @@ namespace BlockWorld
             for (int a = 0; a < ArtifactMath.COUNT; a++) { PlayerData.SetInt(K_ART + a, artifacts[a]); PlayerData.SetInt(K_FRAG + a, fragments[a]); }
             for (int f = 0; f < RunRules.FACILITIES; f++) PlayerData.SetInt(K_FAC + f, facility[f]);
             PlayerData.SetInt(K_WEAPON, weaponTier);
-            PlayerData.SetInt(K_LASER, hasLaser ? 1 : 0);
             PlayerData.SetInt(K_UNL, unlockedGadgets);
             PlayerData.SetInt(K_GAD, ownedGadgets); PlayerData.SetInt(K_MODS, ownedMods); PlayerData.SetInt(K_MODR, modR); PlayerData.SetInt(K_MODL, modL);
         }
@@ -538,16 +535,6 @@ namespace BlockWorld
         }
 
         /// <summary>鍛冶屋：次のツルハシに上げる（お金 ＋ 倉庫の鉱石。遺物の要る段階は、遺物を集められるようになるまで止める）。</summary>
-        /// <summary>鍛冶屋：採掘レーザーを買う（ダイヤのドリルの次）。</summary>
-        public bool TryBuyLaser()
-        {
-            if (hasLaser || tier < PickaxeMath.TIERS - 1) return false;
-            if (money < PickaxeMath.LASER_MONEY || storage[PickaxeMath.LASER_ORE] < PickaxeMath.LASER_ORE_COUNT || storage[MineGen.HOT_ORE] < PickaxeMath.LASER_HOT_COUNT) return false;
-            money -= PickaxeMath.LASER_MONEY; storage[PickaxeMath.LASER_ORE] -= PickaxeMath.LASER_ORE_COUNT; storage[MineGen.HOT_ORE] -= PickaxeMath.LASER_HOT_COUNT;
-            hasLaser = true; Save();
-            return true;
-        }
-
         /// <summary>レーザーの燃料：高活性鉱石を 1 個使う（バックパック → 倉庫の順）。</summary>
         public bool UseHotOre()
         {
@@ -566,6 +553,9 @@ namespace BlockWorld
             int m = PickaxeMath.UpgradeMoney(t), ore = PickaxeMath.UpgradeOre(t), oc = PickaxeMath.UpgradeOreCount(t);
             if (money < m) return "お金が足りません（" + m + "）";
             if (storage[ore] < oc) return "倉庫の " + OreName(ore) + " が足りません（" + storage[ore] + " / " + oc + "）";
+            int hot = PickaxeMath.UpgradeHot(t);
+            if (storage[MineGen.HOT_ORE] < hot) return "倉庫の 高活性鉱石 が足りません（" + storage[MineGen.HOT_ORE] + " / " + hot + "）";
+            storage[MineGen.HOT_ORE] -= hot;
             money -= m; storage[ore] -= oc; tier = t; UseArt(aa, ac, ab, bc);
             Save();
             return "ツルハシを強化しました：" + PickaxeName(t);
@@ -757,7 +747,7 @@ namespace BlockWorld
             {
                 case 0: return "木のツルハシ"; case 1: return "銅のツルハシ"; case 2: return "鉄のツルハシ"; case 3: return "金のツルハシ";
                 case 4: return "ダイヤのツルハシ"; case 5: return "強化銅のツルハシ"; case 6: return "強化鉄のツルハシ"; case 7: return "強化金のツルハシ";
-                case 8: return "強化ダイヤのツルハシ"; case 9: return "鉄のドリル"; case 10: return "金のドリル"; case 11: return "ダイヤのドリル";
+                case 8: return "強化ダイヤのツルハシ"; case 9: return "鉄のドリル"; case 10: return "金のドリル"; case 11: return "ダイヤのドリル"; case 12: return "採掘レーザー";
             }
             return "";
         }

@@ -12,6 +12,7 @@ namespace BlockWorld.Tests
         {
             for (int t = 1; t < PickaxeMath.TIERS; t++)
             {
+                if (PickaxeMath.IsLaser(t)) { Assert.Less(PickaxeMath.Speed(t), PickaxeMath.Speed(t - 1), "レーザーは届く代わりに力が弱い"); continue; }
                 Assert.Greater(PickaxeMath.Speed(t), PickaxeMath.Speed(t - 1), "tier " + t);
                 Assert.GreaterOrEqual(PickaxeMath.Hardness(t), PickaxeMath.Hardness(t - 1), "tier " + t);
             }
