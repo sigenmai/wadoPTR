@@ -939,7 +939,7 @@ namespace BlockWorld
                 {
                     int ph = (z - z0) % 4;
                     for (int d = -2; d <= 0; d++) { Set(b, fx + sx * d, y0 - 1, z, MineGen.DEEP_TILES); Set(b, fx + sx * d, y0 + 5, z, MineGen.DEEP_BRICK); }
-                    for (int d = -1; d <= 0; d++) for (int y = y0; y < y0 + 5; y++) Set(b, fx + sx * d, y, z, MineGen.AIR);
+                    for (int d = -1; d <= 1; d++) for (int y = y0; y < y0 + 5; y++) Set(b, fx + sx * d, y, z, MineGen.AIR);
                     if (lvl > 0 && (z & 1) == 0) Set(b, fx - sx * 2, y0, z, MineGen.DEEP_SLAB);
                     if (ph == 0) { for (int y = y0; y < y0 + 5; y++) Set(b, fx - sx * 2, y, z, (y - y0) % 4 == 0 ? MineGen.DEEP_CHISELED : MineGen.DEEP_COLUMN); }
                     else
@@ -947,9 +947,10 @@ namespace BlockWorld
                         Set(b, fx - sx * 2, y0 + 4, z, ph == 2 ? MineGen.DEEP_BRICK : (ph == 1 ? MineGen.DEEP_STAIRS_N : MineGen.DEEP_STAIRS_S));
                         if (lvl > 0) for (int y = y0; y < y0 + 4; y++) Set(b, fx - sx * 2, y, z, MineGen.AIR);
                     }
-                    for (int y = y0; y < y0 + 5; y++) Set(b, fx + sx, y, z, (y - y0) == 4 ? MineGen.DEEP_CHISELED : MineGen.DEEP_TILES);
-                    if (ph == 2) for (int y = y0; y < y0 + 3; y++) for (int d = 1; d <= 3; d++) Set(b, fx + sx * d, y, z, MineGen.AIR);
-                    if (ph == 2 && ((z - z0) / 4) % 2 == lvl % 2) Set(b, fx, y0 + 4, z, MineGen.SOUL_LANTERN);
+                    for (int y = y0; y < y0 + 5; y++) Set(b, fx + sx * 2, y, z, (y - y0) == 4 ? MineGen.DEEP_CHISELED : MineGen.DEEP_TILES);
+                    for (int d = 0; d <= 1; d++) Set(b, fx + sx * d, y0 + 4, z, ph == 0 ? MineGen.DEEP_CHISELED : MineGen.DEEP_SLAB);
+                    if (ph == 2) for (int y = y0; y < y0 + 3; y++) for (int d = 2; d <= 4; d++) Set(b, fx + sx * d, y, z, MineGen.AIR);
+                    if (ph == 2) Set(b, fx, y0 + 3, z, MineGen.SOUL_LANTERN);
                     if (lvl == 2 && PropMath.Hash01(fx, z, y0, sx, 81) < 0.35f) { Set(b, fx - sx * 2, y0 + 5, z, MineGen.AIR); Set(b, fx - sx * 2, y0 + 4, z, MineGen.AIR); }
                 }
             }
