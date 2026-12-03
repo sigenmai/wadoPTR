@@ -96,6 +96,61 @@ namespace BlockWorld
             return baseR * (1f + 0.22f * w) + 10f * w2;
         }
 
+        // ---- 壁の起伏（段と棚）----
+        public const int STEP_H = 64;          // 段の高さ（この深さごとに壁が奥へ下がる）
+        public const float STEP_RECESS = 24f;  // 段の上端のくぼみの最大の深さ（縦穴が太いほど深い）
+        public const int SHELF_EVERY = 17, SHELF_THICK = 4;   // 張り出す岩棚の間隔と厚み
+        public const float HEADROOM = 5f;      // 坂の上はこの高さまで必ず空ける（棚で通れなくならないように）
+
+        /// <summary>
+        /// 壁の起伏：正 = 縦穴の半径より内へ張り出す（岩棚）、負 = 奥へくぼむ（段の上端）。
+        /// 段は深さ STEP_H ごとに、上がくぼみ下が張り出す「のこぎり」。棚は SHELF_EVERY ごとに厚さ SHELF_THICK で、張り出しの深さは高さで出たり引っ込んだりする。
+        /// </summary>
+        public static float Relief(int seed, int d, float a)
+        {
+            float k = BaseRadius(d) / R_TOP;   // 太い所ほど起伏も大きく（細い底で 1/3）
+            float ring = a * 0.9549297f;   // 一周 6
+            float st = d / (float)STEP_H + NoiseRing(seed ^ 0x3A1, ring, 6, d / 300f) * 0.8f;
+            float rel = -(1f - (st - Mathf.Floor(st))) * STEP_RECESS * k;
+            int band = d / SHELF_EVERY;
+            if (d - band * SHELF_EVERY < SHELF_THICK)
+            {
+                float n = NoiseRing(seed ^ (0x4B2 + band * 31), a * 3.8197186f, 24, 0f);   // 一周 24
+                if (n > 0.42f)
+                    rel += (2f + 14f * (0.5f + 0.5f * Mathf.Sin(band * 0.9f + 1.3f)) * Mathf.Min(1f, (n - 0.42f) * 6f)) * k;
+            }
+            return rel;
+        }
+
+        /// <summary>
+        /// 縦穴の内側から壁の際までのマスの中身（dist &lt; r の所と、くぼみ・棚）。r = その高さの縦穴の半径、rel = Relief。
+        /// 返り値 255 = 壁の中（洞窟のノイズで決める）。
+        /// </summary>
+        public static byte ShaftCell(int d, int l, float dist, float a, float r, float rel, float turns, float pitch)
+        {
+            float re = r - rel;   // 実際の壁の面
+            if (dist < r)
+            {
+                if (dist > r - RAMP_WIDTH - 1f)
+                {
+                    float mm = RampOffset(d, a, turns, pitch);   // 坂の面からの深さ（負 = 上）
+                    bool onRamp = dist > r - RAMP_WIDTH;
+                    if (onRamp && mm > -1f && mm <= 0f) return -mm < 0.5f ? FloorOf(l) : (l < L_ANCIENT ? MineGen.SLAB_PLANKS : MineGen.SLAB_DARK);
+                    if (onRamp && mm > 0f && mm < RAMP_THICK) return RockOf(l);
+                    if (mm > -HEADROOM && mm <= 0f) return MineGen.AIR;   // 坂の上の頭上は空ける
+                }
+                return dist >= re ? RockOf(l) : MineGen.AIR;
+            }
+            if (dist < re)
+            {
+                // くぼみ：坂のすぐ上下は壁のまま（坂が壁から離れないように）
+                float mm = RampOffset(d, a, turns, pitch);
+                if (mm > -HEADROOM - 1f && mm < RAMP_THICK + 2f) return 255;
+                return MineGen.AIR;
+            }
+            return 255;
+        }
+
         /// <summary>半径 r で 1 周したときに下る深さ（傾き 1:RAMP_SLOPE）。</summary>
         public static float RampPitch(float r) { return 2f * Mathf.PI * r / RAMP_SLOPE; }
 
@@ -179,7 +234,7 @@ namespace BlockWorld
                 }
             // 全部が縦穴の内側（坂にも届かない）：空気
             float rMax = R_TOP * 1.25f + 12f;
-            if (maxDist < R_BOTTOM * 0.7f - RAMP_WIDTH - 4f) { Fill(out16, MineGen.AIR); return 0; }
+            if (maxDist < R_BOTTOM * 0.7f - RAMP_WIDTH - 20f) { Fill(out16, MineGen.AIR); return 0; }
             // 全部が壁の奥（洞窟も無い）：岩
             int layerMid = LayerOf((dTop + dBot) / 2);
             if (minDist > rMax + WALL_BAND) { Fill(out16, RockOf(layerMid)); return 1; }
@@ -206,19 +261,12 @@ namespace BlockWorld
                         float r = work[k + 2] + (work[k + 3] - work[k + 2]) * ty;
                         byte v;
                         if (d < 0) v = MineGen.AIR;
-                        else if (dist < r)
-                        {
-                            // 縦穴の中：壁ぎわならせんの坂
-                            v = MineGen.AIR;
-                            if (dist > r - RAMP_WIDTH)
-                            {
-                                float mm = RampOffset(d, a, turnsRow, pitchRow);   // 床の面からの深さ（負 = 面より上）
-                                if (mm > -1f && mm <= 0f) v = -mm < 0.5f ? FloorOf(l) : (l < L_ANCIENT ? MineGen.SLAB_PLANKS : MineGen.SLAB_DARK);   // 面のマス：半分より下なら半ブロック（段差 0.5 で登れる）
-                                else if (mm > 0f && mm < RAMP_THICK) v = rock;
-                            }
-                        }
                         else if (dist > r + WALL_BAND) v = rock;
                         else
+                        {
+                            v = ShaftCell(d, l, dist, a, r, dist > r + STEP_RECESS + 1f ? 0f : Relief(seed, d, a), turnsRow, pitchRow);
+                        }
+                        if (v == 255)
                         {
                             float fx = ((x0 + x) & 31) / 32f, gx6 = ((x0 + x) & 63) / 64f;
                             float n1 = Tri(work, 0, fx, fy, fz), n2 = Tri(work, 8, fx, fy, fz), n3 = Tri(work, 16, gx6, gy6, gz6);
@@ -262,15 +310,9 @@ namespace BlockWorld
             int y0 = y - (y & (CS - 1)); int yl = y & (CS - 1);
             float rTop = ShaftRadius(seed, DepthOfY(y0 + CS - 1), a), rBot = ShaftRadius(seed, DepthOfY(y0), a);
             float r = rTop + (rBot - rTop) * ((float)(CS - 1 - yl) / (CS - 1));
-            if (dist < r)
-            {
-                if (dist <= r - RAMP_WIDTH) return MineGen.AIR;
-                float mm = RampOffset(d, a, RampTurns(d), RampPitch(BaseRadius(d)));
-                if (mm > -1f && mm <= 0f) return -mm < 0.5f ? FloorOf(l) : (l < L_ANCIENT ? MineGen.SLAB_PLANKS : MineGen.SLAB_DARK);
-                if (mm > 0f && mm < RAMP_THICK) return rock;
-                return MineGen.AIR;
-            }
             if (dist > r + WALL_BAND) return rock;
+            byte sc = ShaftCell(d, l, dist, a, r, dist > r + STEP_RECESS + 1f ? 0f : Relief(seed, d, a), RampTurns(d), RampPitch(BaseRadius(d)));
+            if (sc != 255) return sc;
             float[] w = new float[24];
             Corners(w, 0, seed ^ 0x5A17, x >> 5, y >> 5, z >> 5);
             Corners(w, 8, seed ^ 0x6B29, x >> 5, y >> 5, z >> 5);

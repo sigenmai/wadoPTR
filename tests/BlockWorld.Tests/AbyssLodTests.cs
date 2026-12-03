@@ -1,0 +1,55 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using UnityEngine;
+using BlockWorld;
+
+public class AbyssLodTests
+{
+    [Test]
+    public void SlabHasReasonableFaceCount()
+    {
+        var pos = new List<Vector3>(); var col = new List<Color>(); var idx = new List<int>();
+        int top = AbyssGen.WORLD_H / AbyssLodCore.CELL;
+        AbyssLodCore.BuildSlab(1, top - 16, top, pos, col, idx);
+        int quads = pos.Count / 4;
+        TestContext.WriteLine("top slab quads " + quads);
+        Assert.Greater(quads, 3000);
+        Assert.Less(quads, 120000);
+    }
+
+    /// <summary>ABYSS_LOD_DUMP=フォルダ で、上から gy 範囲の遠景を mesh.bin / mesh.json（tools/abyss/render.html 用）に書く。</summary>
+    [Test]
+    public void DumpLod()
+    {
+        string dir = Environment.GetEnvironmentVariable("ABYSS_LOD_DUMP");
+        if (string.IsNullOrEmpty(dir)) Assert.Ignore("ABYSS_LOD_DUMP not set");
+        int slabs = int.Parse(Environment.GetEnvironmentVariable("ABYSS_LOD_SLABS") ?? "8");
+        var pos = new List<Vector3>(); var col = new List<Color>(); var idx = new List<int>();
+        int top = AbyssGen.WORLD_H / AbyssLodCore.CELL;
+        for (int k = 0; k < slabs; k++) AbyssLodCore.BuildSlab(1, top - 16 * (k + 1), top - 16 * k, pos, col, idx);
+        Directory.CreateDirectory(dir);
+        using (var f = new BinaryWriter(File.Create(Path.Combine(dir, "mesh.bin"))))
+        {
+            int n = pos.Count;
+            foreach (var p in pos) { f.Write(p.x - AbyssGen.CENTER + 400); f.Write(p.y - (AbyssGen.WORLD_H - slabs * 64)); f.Write(p.z - AbyssGen.CENTER + 400); }
+            for (int q = 0; q < n / 4; q++)
+            {
+                Vector3 a = pos[q * 4], b = pos[q * 4 + 1], c = pos[q * 4 + 2];
+                float ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z, vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
+                float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; float m = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz);
+                for (int k = 0; k < 4; k++) { f.Write(nx / m); f.Write(ny / m); f.Write(nz / m); }
+            }
+            for (int i = 0; i < n; i++) { f.Write(0f); f.Write(0f); }
+            foreach (var c in col) { f.Write(c.r); f.Write(c.g); f.Write(c.b); }
+            for (int t = 0; t < idx.Count; t += 3) { f.Write(idx[t]); f.Write(idx[t + 2]); f.Write(idx[t + 1]); }   // Unity（時計回り）→ three（反時計回り）
+            int fl = 4;
+            string json = "{\"noTex\":true,\"size\":[800," + (slabs * 64) + ",800],\"groups\":[{\"name\":\"opaque\",\"position\":[0," + n * 3 + "],\"normal\":[" + n * 3 * fl + "," + n * 3 + "],\"uv\":[" + n * 6 * fl + "," + n * 2 + "],\"color\":[" + n * 8 * fl + "," + n * 3 + "],\"index\":[" + n * 11 * fl + "," + idx.Count + "]}],"
+                + "\"views\":[{\"name\":\"l1_rim\",\"eye\":[40," + (slabs * 64 + 10) + ",400],\"look\":[700," + (slabs * 64 - 300) + ",420],\"fov\":75},{\"name\":\"l2_down\",\"eye\":[400," + (slabs * 64 + 200) + ",380],\"look\":[400,0,400],\"fov\":80}],"
+                + "\"fogDensity\":0.0009,\"ambI\":1.4,\"sunI\":3.0}";
+            File.WriteAllText(Path.Combine(dir, "mesh.json"), json);
+            TestContext.WriteLine("quads " + n / 4);
+        }
+    }
+}

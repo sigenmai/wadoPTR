@@ -12,6 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../../Assets/BlockWorld/Scripts/Logic/**/*.cs" />
+    <Compile Include="../../Assets/BlockWorld/Editor/Abyss/AbyssLodCore.cs" />
     <ProjectReference Include="../UnityStubs/UnityStubs.csproj" />
   </ItemGroup>
 </Project>

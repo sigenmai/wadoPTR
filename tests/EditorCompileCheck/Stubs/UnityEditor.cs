@@ -45,6 +45,7 @@ namespace UnityEditor
         public static void SetDirty(Object target) { }
         public static void RevealInFinder(string path) { }
         public static void DisplayProgressBar(string title, string info, float progress) { }
+        public static bool DisplayCancelableProgressBar(string title, string info, float progress) => false;
         public static void ClearProgressBar() { }
         public static bool DisplayDialog(string title, string message, string ok) => true;
         public static bool DisplayDialog(string title, string message, string ok, string cancel) => true;
