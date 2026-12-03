@@ -49,7 +49,7 @@ namespace BlockWorld
                         Put(zr.transform, "Wall_" + s.ToString("000"), "Z" + z + "_Wall_" + s.ToString("000"), pos, col, idx, mat, false);
                     }
                     // 坂：256 ずつ（当たり判定つき）
-                    for (int d = d0; d < d1; d += 256)
+                    for (int d = d0; AbyssGen.RAMP && d < d1; d += 256)
                     {
                         EditorUtility.DisplayProgressBar("Abyss", "zone " + z + " ramp " + d, (float)z / ZONES);
                         var pos = new List<Vector3>(); var col = new List<Color>(); var idx = new List<int>();

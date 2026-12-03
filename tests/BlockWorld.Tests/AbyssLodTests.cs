@@ -113,6 +113,7 @@ public class AbyssRampMeshTests
     [Test]
     public void RampMeshTop200()
     {
+        if (!AbyssGen.RAMP) Assert.Ignore("坂なし");
         var pos = new List<Vector3>(); var col = new List<Color>(); var idx = new List<int>();
         AbyssRampCore.Build(1, 0, 200, pos, col, idx);
         TestContext.WriteLine("ramp quads (depth 0-200) " + pos.Count / 4);

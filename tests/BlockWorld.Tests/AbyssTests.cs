@@ -121,6 +121,7 @@ namespace BlockWorld.Tests
         [NUnit.Framework.Test]
         public void RampIsWalkableTopToBottom()
         {
+            if (!AbyssGen.RAMP) Assert.Ignore("坂なし");
             const int seed = 12345;
             int bad = 0, steps = 0; string first = null;
             for (int i = 0; i < AbyssGen.TIERS; i++)
@@ -154,6 +155,27 @@ namespace BlockWorld.Tests
                 }
             }
             NUnit.Framework.Assert.AreEqual(0, bad, first + "（" + steps + " 歩中）");
+        }
+
+        /// <summary>坂なし：段ごとに台地（崖の下の平らな床）があること。</summary>
+        [Test]
+        public void EveryTierHasPlateau()
+        {
+            const int seed = 12345;
+            for (int i = 1; i < AbyssGen.TIERS; i++)
+            {
+                int D = AbyssGen.TierTop(i), ok = 0;
+                for (int k = 0; k < 64; k++)
+                {
+                    float a = k * 2f * (float)System.Math.PI / 64f;
+                    float rIn = AbyssGen.ShaftRadius(seed, D, a), rOut = AbyssGen.ShaftRadius(seed, D - 1, a);
+                    float r = (rIn + rOut) * 0.5f;
+                    int x = AbyssGen.CENTER + (int)System.Math.Round(System.Math.Cos(a) * r), z = AbyssGen.CENTER + (int)System.Math.Round(System.Math.Sin(a) * r);
+                    for (int dd = D - 2; dd <= D + 2; dd++)
+                        if (AbyssGen.ShapeAt(seed, x, AbyssGen.WORLD_H - 1 - dd, z) != MineGen.AIR && AbyssGen.ShapeAt(seed, x, AbyssGen.WORLD_H - dd, z) == MineGen.AIR) { ok++; break; }
+                }
+                Assert.Greater(ok, 48, "段" + i + " の台地 " + ok);
+            }
         }
 
         static void Check(int seed, float d, double a, float r, int search, ref float prevTop, ref int bad, ref string first, string what)

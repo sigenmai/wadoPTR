@@ -20,7 +20,9 @@ namespace BlockWorld
         public const int CHUNKS_W = WORLD_W / CS, CHUNKS_H = WORLD_H / CS;
         public const int LAYERS = 8, LAYER_DEPTH = 1024;
         public const float R_TOP = 1400f, R_BOTTOM = 180f;   // 一番上の段・一番下の段の半径
-        public const int TIERS = 24;                         // 段の数（層ごとに 3 段）
+        public const int TIERS = 24;
+        /// <summary>道としての坂を作るか。作らない：降り方はプレイヤーが崖・棚・台地を見て自分で考える。</summary>
+        public const bool RAMP = false;                         // 段の数（層ごとに 3 段）
         public const float RAMP_SLOPE = 3f;      // 横 3 マスで 1 マス下る
         public const int RAMP_WIDTH = 5;          // 壁から内へ張り出す幅
         public const int RAMP_THICK = 3;          // 坂の厚み
@@ -87,7 +89,7 @@ namespace BlockWorld
         // ---- 縦穴の形 ----
         // ---- 段（台地）----
         /// <summary>深さ d の段の番号（0..TIERS-1）。層 1 つに 3 段。</summary>
-        public static int TierOf(float d) { int i = Mathf.FloorToInt(d * 3f / LAYER_DEPTH); return i < 0 ? 0 : i >= TIERS ? TIERS - 1 : i; }
+        public static int TierOf(float d) { int i = Mathf.FloorToInt(d * 3f / LAYER_DEPTH); if (d >= TierTop(i + 1)) i++; return i < 0 ? 0 : i >= TIERS ? TIERS - 1 : i; }
         /// <summary>段 i の上端の深さ（この深さが、1 つ上の段の崖の下＝この段の台地の面）。</summary>
         public static int TierTop(int i) { return i * LAYER_DEPTH / 3; }
         public static float TierHeight(int i) { return TierTop(i + 1) - TierTop(i); }
@@ -143,7 +145,7 @@ namespace BlockWorld
             float k = BaseRadius(d) / R_TOP;   // 太い所ほど起伏も大きく（細い底で 1/3）
             float ring = a * 0.9549297f;   // 一周 6
             float st = d / (float)STEP_H + NoiseRing(seed ^ 0x3A1, ring, 6, d / 300f) * 0.8f;
-            float rel = -(1f - (st - Mathf.Floor(st))) * STEP_RECESS * k;
+            float rel = -(1f - (st - Mathf.Floor(st))) * STEP_RECESS * k * Mathf.Clamp01((d - TierTop(TierOf(d))) / 8f);   // 台地の面はくぼませない
             int band = d / SHELF_EVERY;
             if (d - band * SHELF_EVERY < SHELF_THICK)
             {
@@ -163,7 +165,7 @@ namespace BlockWorld
             float re = r - rel;   // 実際の壁の面
             if (dist < r)
             {
-                if (dist > r - RAMP_WIDTH - 1f)
+                if (RAMP && dist > r - RAMP_WIDTH - 1f)
                 {
                     float mm = RampOffset(d, a, turns, pitch);   // 坂の面からの深さ（負 = 上）
                     bool onRamp = dist > r - RAMP_WIDTH;
@@ -176,6 +178,7 @@ namespace BlockWorld
             if (dist < re)
             {
                 // くぼみ：坂のすぐ上下は壁のまま（坂が壁から離れないように）
+                if (!RAMP) return MineGen.AIR;
                 float mm = RampOffset(d, a, turns, pitch);
                 if (mm > -HEADROOM - 1f && mm < RAMP_THICK + 2f) return 255;
                 return MineGen.AIR;
