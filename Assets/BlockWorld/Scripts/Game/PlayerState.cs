@@ -489,7 +489,8 @@ namespace BlockWorld
         // ---- 拠点の窓口 ----
         public static int Today()
         {
-            System.TimeSpan t = System.DateTime.UtcNow - new System.DateTime(1970, 1, 1, 0, 0, 0, System.DateTimeKind.Utc);
+            // サーバーの時刻（自分の PC の時計をずらしても相場の日は変わらない）
+            System.TimeSpan t = Networking.GetNetworkDateTime() - new System.DateTime(1970, 1, 1, 0, 0, 0, System.DateTimeKind.Utc);
             return MarketMath.DayIndexFromUnix((long)t.TotalSeconds);
         }
 
@@ -539,6 +540,15 @@ namespace BlockWorld
 
         /// <summary>鍛冶屋：次のツルハシに上げる（お金 ＋ 倉庫の鉱石。遺物の要る段階は、遺物を集められるようになるまで止める）。</summary>
         /// <summary>レーザーの燃料：高活性鉱石を 1 個使う（バックパック → 倉庫の順）。</summary>
+        /// <summary>レーザーの燃料があるか（充填・バックパック・倉庫）。</summary>
+        public bool HasHotOre()
+        {
+            Ensure();
+            if (laserCharge > 0 || storage[MineGen.HOT_ORE] > 0) return true;
+            for (int i = 0; i < MAX_ITEMS; i++) if (itemKind[i] >= 0 && IsOreKind(itemKind[i]) && itemOre[i] == MineGen.HOT_ORE && itemCount[i] > 0) return true;
+            return false;
+        }
+
         public bool UseHotOre()
         {
             if (TakeOre(MineGen.HOT_ORE)) { laserCharge += PickaxeMath.LASER_BLOCKS_PER_ORE; return true; }

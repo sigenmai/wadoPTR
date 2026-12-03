@@ -44,6 +44,7 @@ namespace BlockWorld
         [UdonSynced] int syncedSeed = -1;
         [UdonSynced] Vector3[] pos = new Vector3[EnemyMath.SLOTS];
         [UdonSynced] float[] yaw = new float[EnemyMath.SLOTS];
+        float[] killedAt = new float[EnemyMath.SLOTS];
         [UdonSynced] int[] info = new int[EnemyMath.SLOTS];     // 種類 | 状態<<4 | 体力<<8（-1 の種類 = 使わない枠）
 
         int spawnedSeed = -1;
@@ -542,6 +543,7 @@ namespace BlockWorld
         public void NetStagger(float seconds)
         {
             Ensure();
+            seconds = Mathf.Clamp(seconds, 0f, WeaponMath.HunterStagger(6));   // 一番強い剣のひるみまで
             if (Time.time < staggerImmune) return;   // ひるみのあとはしばらく効かない（何人で叩いても止め続けられない）
             staggerImmune = Time.time + seconds + 6f;
             if (staggerUntil < Time.time + seconds) staggerUntil = Time.time + seconds;
@@ -554,6 +556,9 @@ namespace BlockWorld
         {
             Ensure();
             if (slot < 0 || slot >= EnemyMath.SLOTS || info[slot] < 0) return;
+            VRCPlayerApi caller = NetworkCalling.CallingPlayer;
+            if (caller != null && caller.playerId != playerId) return;   // 叩いた本人の分だけ
+            damage = Mathf.Min(damage, 80);                                // 一番強い剣 × 強化の余裕まで
             int t = TypeOf(info[slot]), st = StateOf(info[slot]), hp = HpOf(info[slot]);
             if (t == EnemyMath.NUSHI || st == EnemyMath.S_DEAD) return;
             hp -= Mathf.Max(1, damage);
@@ -586,7 +591,11 @@ namespace BlockWorld
         public void NetKilled(int slot, int playerId)
         {
             if (slot < 0 || slot >= EnemyMath.SLOTS) return;
-            if (info[slot] >= 0) info[slot] = Pack(TypeOf(info[slot]), EnemyMath.S_DEAD, 0);   // 倒れる動きは Show が流して、そのあと消す
+            VRCPlayerApi caller = NetworkCalling.CallingPlayer;
+            if (caller != null && !caller.isLocal && caller.playerId != Networking.GetOwner(gameObject).playerId) return;   // 決めるのは敵の持ち主だけ
+            if (info[slot] < 0 || (killedAt[slot] > 0f && Time.time < killedAt[slot] + 3f)) return;   // 同じ敵の 2 回目は出さない
+            killedAt[slot] = Time.time;
+            info[slot] = Pack(TypeOf(info[slot]), EnemyMath.S_DEAD, 0);   // 倒れる動きは Show が流して、そのあと消す
             VRCPlayerApi lp = Networking.LocalPlayer;
             if (lp == null || lp.playerId != playerId) return;
             int t = TypeOf(info[slot]);
@@ -640,6 +649,9 @@ namespace BlockWorld
         [NetworkCallable(10)]
         public void NetNoise(int packed, int kind, int playerId)
         {
+            VRCPlayerApi caller = NetworkCalling.CallingPlayer;
+            if (caller != null && caller.playerId != playerId) return;
+            if (run != null && train != null && !train.IsMiner(playerId)) return;   // 拠点の人は獲物にならない
             if (info == null || info[0] < 0) return;
             Vector3 p = new Vector3((packed >> 18) - origin.x + 0.5f, packed & 127, ((packed >> 7) & 2047) - origin.z + 0.5f);   // 世界の座標 → 敵の区域の座標
             float r = EnemyMath.NoiseRadius(kind % 10, Rank()) * (kind >= 10 ? GadgetMath.SILENCER_MUL : 1f);

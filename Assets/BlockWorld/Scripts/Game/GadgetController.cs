@@ -335,11 +335,11 @@ namespace BlockWorld
             mateHit[k] = at; mateHitAt[k] = Time.time;
         }
 
-        /// <summary>仲間がこの 1.2 秒に、近く（3.5m）を叩いていたか（いっしょに掘ると速い）。音は 0.5 秒に 1 回。</summary>
+        /// <summary>仲間がこの 1.2 秒に、同じブロックを叩いていたか（いっしょに掘ると速い）。音は 0.5 秒に 1 回。</summary>
         public bool MateNear(Vector3 at)
         {
             for (int k = 0; k < mateHit.Length; k++)
-                if (Time.time - mateHitAt[k] < 1.2f && Vector3.Distance(mateHit[k], at) < 3.5f)
+                if (Time.time - mateHitAt[k] < 1.2f && Vector3.Distance(mateHit[k], at) < 1.3f)   // 同じブロック（の面）を叩いたときだけ
                 {
                     if (togetherSound != null && Time.time - togetherPlayed > 0.5f) { togetherPlayed = Time.time; togetherSound.transform.position = at; togetherSound.pitch = 1f + 0.08f * (mateN % 4); togetherSound.Play(); }
                     return true;
@@ -468,6 +468,7 @@ namespace BlockWorld
             // 全員が自分の手元で同じ所を壊す（知らせは NetBomb の 1 回だけ）。鉱石は置いた人のバックパックへ
             bool mine = lp.playerId == owner;
             world.ToBlock(at, q3);
+            world.LogBlast(q3[0], q3[1], q3[2]);
             for (int dy = -GadgetMath.BOMB_RADIUS; dy <= GadgetMath.BOMB_RADIUS; dy++)
                 for (int dz = -GadgetMath.BOMB_RADIUS; dz <= GadgetMath.BOMB_RADIUS; dz++)
                     for (int dx = -GadgetMath.BOMB_RADIUS; dx <= GadgetMath.BOMB_RADIUS; dx++)

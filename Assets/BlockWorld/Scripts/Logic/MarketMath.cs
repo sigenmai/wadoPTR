@@ -131,6 +131,7 @@ namespace BlockWorld
         /// <summary>その日の売値（1 個、整数）。</summary>
         public static int Price(int ore, int day)
         {
+            if (BasePrice(ore) <= 0) return 0;   // 売り物でない（高活性鉱石はレーザーの燃料）
             int p = (int)(BasePrice(ore) * Multiplier(ore, day) + 0.5f);
             return p < 1 ? 1 : p;
         }

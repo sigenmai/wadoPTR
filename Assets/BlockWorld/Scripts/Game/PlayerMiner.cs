@@ -113,8 +113,10 @@ namespace BlockWorld
             PlayWhoosh(Networking.LocalPlayer != null ? Networking.LocalPlayer.GetPosition() + Vector3.up : transform.position);
         }
 
-        bool Drill() { return PickaxeMath.IsDrill(state.tier); }
-        bool Laser() { return PickaxeMath.IsLaser(state.tier); }
+        bool Drill() { return PickaxeMath.IsDrill(MTier()); }
+        bool Laser() { return PickaxeMath.IsLaser(state.tier) && state.HasHotOre(); }
+        /// <summary>掘るときの段階。レーザーの燃料が切れたら、下の段（ダイヤのドリル）として掘れる（何も掘れなくならないように）。</summary>
+        int MTier() { return PickaxeMath.IsLaser(state.tier) && !state.HasHotOre() ? PickaxeMath.LASER - 1 : state.tier; }
 
         void ShowTool(bool on, bool sword)
         {
@@ -204,7 +206,7 @@ namespace BlockWorld
                     float s = 1.02f + 0.06f * progress;
                     highlight.localScale = new Vector3(s, s, s);
                 }
-                if (world.Unbreakable(block) || PickaxeMath.MineSeconds(state.tier, block, 1f, true) < 0f)
+                if (world.Unbreakable(block) || PickaxeMath.MineSeconds(MTier(), block, 1f, true) < 0f)
                     hud.progressLine = "<color=#ff6a5a>✕</color>";
                 else hud.progressLine = block == MineGen.HOT_ORE ? "高活性鉱石" : PlayerState.IsOre(block) ? PlayerState.OreName(block) : "";
                 hud.digProgress = progress > 0f ? progress : -1f;
@@ -291,7 +293,7 @@ namespace BlockWorld
             lastTip = tip;
             if (speed >= 1.0f) swingPath += d.magnitude; else swingPath = 0f;   // 振りの長さ（小刻みに揺らすだけでは当たらない）
             if (vrCooldown > 0f || speed < 1.6f || swingPath < MIN_SWING || d.sqrMagnitude < 1e-6f) return;
-            float power = Mathf.Clamp(speed / 3.5f, 0.5f, 1.6f);   // 速いほど強い
+            float power = Mathf.Clamp(speed / 3.5f, 0.5f, 1.0f);   // 速いほど強い（上限はデスクトップの 1 振りと同じ）
             Vector3 nd = d.normalized;
             int wt = swordOut ? state.weaponTier : 0;
             if (bat != null && bat.TryHit(from - nd * 0.15f, nd, d.magnitude + 0.5f)) { vrCooldown = 0.3f; swingPath = 0f; Haptic(0.7f); return; }
@@ -304,7 +306,7 @@ namespace BlockWorld
             world.ToBlock(hit.point - hit.normal * 0.05f, b3);
             int b = world.BlockAt(b3[0], b3[1], b3[2]);
             if (b == MineGen.AIR || MineGen.IsBorder(b3[0], b3[1], b3[2])) return;
-            vrCooldown = 0.22f; swingPath = 0f;
+            vrCooldown = 0.42f; swingPath = 0f;   // デスクトップの振り（約 0.45 秒）とそろえる
             if (swordOut) { Clank(hit.point); Haptic(0.3f); return; }
             if (b3[0] != tx || b3[1] != ty || b3[2] != tz) { tx = b3[0]; ty = b3[1]; tz = b3[2]; progress = 0f; }
             Strike(tx, ty, tz, power);
@@ -335,7 +337,7 @@ namespace BlockWorld
         void Strike(int x, int y, int z, float power)
         {
             int block = world.BlockAt(x, y, z);
-            float secs = world.Unbreakable(block) ? -1f : PickaxeMath.MineSeconds(state.tier, block, 1f, true);   // 迷宮の壁は壊せない
+            float secs = world.Unbreakable(block) ? -1f : PickaxeMath.MineSeconds(MTier(), block, 1f, true);   // 迷宮の壁は壊せない
             if (secs < 0f)
             {
                 hud.Deny();
@@ -365,7 +367,7 @@ namespace BlockWorld
         {
             Mined(block, x, y, z);
             // 強化ツルハシ：奥のもう 1 個も（叩いた向きの奥）
-            if (PickaxeMath.BlocksPerHit(state.tier) > 1)
+            if (PickaxeMath.BlocksPerHit(MTier()) > 1)
             {
                 VRCPlayerApi lp = Networking.LocalPlayer;
                 Vector3 from = lp != null ? lp.GetTrackingData(VRCPlayerApi.TrackingDataType.Head).position : world.BlockCenter(x, y, z);
@@ -374,7 +376,7 @@ namespace BlockWorld
                 int dx = 0, dy = 0, dz = 0;
                 if (ax >= ay && ax >= az) dx = n.x > 0f ? 1 : -1; else if (ay >= az) dy = n.y > 0f ? 1 : -1; else dz = n.z > 0f ? 1 : -1;
                 int b2 = world.BlockAt(x + dx, y + dy, z + dz);
-                if (b2 != MineGen.AIR && !MineGen.IsBorder(x + dx, y + dy, z + dz) && !world.Unbreakable(b2) && PickaxeMath.CanMine(state.tier, b2)) Mined(b2, x + dx, y + dy, z + dz);
+                if (b2 != MineGen.AIR && !MineGen.IsBorder(x + dx, y + dy, z + dz) && !world.Unbreakable(b2) && PickaxeMath.CanMine(MTier(), b2)) Mined(b2, x + dx, y + dy, z + dz);
             }
             tx = -1;
         }
@@ -414,11 +416,11 @@ namespace BlockWorld
         {
             if (!found || !holding) return;
             int block = world.BlockAt(tx, ty, tz);
-            if (world.Unbreakable(block) || PickaxeMath.MineSeconds(state.tier, block, 1f, true) < 0f) return;   // 掘れない所では燃料を使わない
+            if (world.Unbreakable(block) || PickaxeMath.MineSeconds(MTier(), block, 1f, true) < 0f) return;   // 掘れない所では燃料を使わない
             if (state.fuelSeconds <= 0f && state.TakeItem(BackpackMath.ITEM_FUEL)) { state.fuelSeconds = GadgetMath.FUEL_SECONDS; hud.SfxClick(); }
             bool fuel = state.fuelSeconds > 0f;
             if (fuel) state.fuelSeconds -= Time.deltaTime;
-            float secs = world.Unbreakable(block) ? -1f : PickaxeMath.MineSeconds(state.tier, block, 1f, fuel);
+            float secs = world.Unbreakable(block) ? -1f : PickaxeMath.MineSeconds(MTier(), block, 1f, fuel);
             if (secs < 0f) return;
             progress += Time.deltaTime / Mathf.Max(secs, 0.05f);
             digTick -= Time.deltaTime;

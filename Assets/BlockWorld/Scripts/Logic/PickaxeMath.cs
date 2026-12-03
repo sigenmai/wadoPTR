@@ -42,8 +42,8 @@ namespace BlockWorld
 
         // ---- 採掘レーザー ----
         public const float LASER_REACH = 16f;
-        public const float LASER_SPEED = 3.0f;
-        public const int LASER_BLOCKS_PER_ORE = 5;      // 高活性鉱石 1 個で掘れる数
+        public const float LASER_SPEED = 12.0f;   // 一番速い（ダイヤのドリル 9.5 より上）
+        public const int LASER_BLOCKS_PER_ORE = 40;     // 高活性鉱石 1 個で掘れる数
         public const int LASER_HOT_COUNT = 10;   // 買うのに要る高活性鉱石
         /// <summary>レーザーで掘る秒（掘れないなら -1）。硬さは一番上まで掘れる。</summary>
         public static float LaserSeconds(int block)

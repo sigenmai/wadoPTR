@@ -68,15 +68,15 @@ namespace BlockWorld
 
         // ---- 掘った記録（その期の間。区域を作り直したら当て直す）。正 = 掘った所（Pack）、負 = 崩れた柱 -(code+1) ----
         int[] digLog; int digN;
-        int[] blastAt = new int[16]; int blastN;
         bool hot; int hotSlot = -1, hotY;
         bool replaying;
 
         // ---- 途中から入った人へ、掘った記録を送る（持ち主が 256 個ずつ）----
-        [UdonSynced] int pSeed, pBase, pTotal, pN;
+        [UdonSynced] int pSeed, pBase, pTotal, pN, pTarget = -1, pSession;
         [UdonSynced] int[] pData = new int[256];
-        int sendCursor = -1; float sendNext;
-        bool catching, catchInit;
+        int sendCursor = -1, sendEnd, sendTarget = -1, sendSession, inflightN = -1; float sendNext;
+        int[] joinQ = new int[32]; int[] joinFrom = new int[32]; int joinN;
+        bool catching = true; int expectNext, mySession = -1; float lastProgress = -1f;
         int[] preLog = new int[0]; int preN, preSeed = -1;
 
         // ---- 表示 ----
@@ -147,7 +147,7 @@ namespace BlockWorld
             for (int k = 0; k < MineGen.BLOCK_TYPES; k++) tint[k] = MineBiome.Tint(biome, k);
             evN = RunRules.DrawEvents(seed, rank, ev);
             for (int s = 0; s < RS; s++) { key[s] = -1; ready[s] = false; spropN[s] = 0; }
-            usedN = 0; if (savedSeed == seed) LoadUsed(); lastKey = -2; genSlot = -1; digN = 0; blastN = 0; hot = false; hotSlot = -1;
+            ClearUsed(); if (runTag != 0 && savedSeed == runTag) LoadUsed(); lastKey = -2; genSlot = -1; digN = 0; hot = false; hotSlot = -1;
             if (preSeed == seed && preN > 0) { for (int i = 0; i < preN; i++) Log(preLog[i]); preN = 0; preSeed = -1; }   // 作る前に届いていた記録
             for (int s2 = 0; s2 < chunkOfSlot.Length; s2++)
             {
@@ -177,8 +177,8 @@ namespace BlockWorld
         // ================================================================
         void Update()
         {
-            if (!catchInit) { catchInit = true; catching = !Networking.IsOwner(gameObject); }
             SendLogPage();
+            CatchWatch();
             if (phase == PH_IDLE || buf == null) return;
             sw.Reset(); sw.Start();
             // 1) 区域を作る（予算の中で。自分のいる区域・入口の区域を作っている時は多めに）
@@ -199,8 +199,6 @@ namespace BlockWorld
             {
                 phase = PH_READY;
                 if (safetyFloor != null) safetyFloor.SetActive(false);
-                for (int i = 0; i < blastN; i++) ApplyBlast(blastAt[i]);
-                blastN = 0;
                 nextProps = 0f;
             }
             if (hot) HotStep();
@@ -339,12 +337,7 @@ namespace BlockWorld
                 ready[genSlot] = true;   // BlockAt・SetBlock が使えるように
                 replaying = true;
                 int k0 = genRX + genRZ * WR;
-                for (int i = 0; i < digN; i++)
-                {
-                    int p = digLog[i];
-                    if (p >= 0) { if (KeyOfPacked(p) == k0) ApplyDigPacked(p, false); }
-                    else { int code = -p - 1; if (code / MineDeco.MAX_PILLARS == k0) Collapse(genSlot, code % MineDeco.MAX_PILLARS, false); }
-                }
+                for (int i = 0; i < digN; i++) ApplyEntry(digLog[i], k0, false);
                 replaying = false;
                 gphase = hot ? G_HOT : G_DONE; gstep = 0; return;
             }
@@ -371,47 +364,108 @@ namespace BlockWorld
             }
         }
 
-        // ---- 掘った記録の受け渡し ----
+        // ---- 掘った記録の受け渡し（相手ごと・連番・届いた確認つき）----
         public override void OnPlayerJoined(VRCPlayerApi p)
         {
             if (p == null || p.isLocal || !Networking.IsOwner(gameObject)) return;
-            sendCursor = 0; sendNext = Time.time + 1f;   // 入った人の準備を少し待つ
+            Enqueue(p.playerId, 0);
+        }
+
+        void Enqueue(int id, int from)
+        {
+            for (int i = 0; i < joinN; i++) if (joinQ[i] == id) { joinFrom[i] = from; return; }
+            if (sendTarget == id) { sendTarget = -1; sendCursor = -1; inflightN = -1; }
+            if (joinN >= joinQ.Length) return;
+            joinQ[joinN] = id; joinFrom[joinN] = from; joinN++;
+            if (sendNext < Time.time + 1f) sendNext = Time.time + 1f;   // 入った人の準備を少し待つ
+        }
+
+        /// <summary>受け取り側：途切れた・持ち主が抜けた時に続きを頼む。</summary>
+        [NetworkCallable(4)]
+        public void NetRequestLog(int id, int from)
+        {
+            if (!Networking.IsOwner(gameObject)) return;
+            VRCPlayerApi c = NetworkCalling.CallingPlayer;
+            if (c == null || c.playerId != id || from < 0) return;
+            Enqueue(id, from);
         }
 
         void SendLogPage()
         {
-            if (sendCursor < 0 || Time.time < sendNext || !Networking.IsOwner(gameObject) || digLog == null) return;
-            int n = digN - sendCursor; if (n > pData.Length) n = pData.Length; if (n < 0) n = 0;
+            if (!Networking.IsOwner(gameObject) || digLog == null || Time.time < sendNext || inflightN >= 0) return;
+            if (sendTarget < 0)
+            {
+                if (joinN == 0) return;
+                sendTarget = joinQ[0]; sendCursor = joinFrom[0];
+                for (int i = 1; i < joinN; i++) { joinQ[i - 1] = joinQ[i]; joinFrom[i - 1] = joinFrom[i]; }
+                joinN--;
+                if (VRCPlayerApi.GetPlayerById(sendTarget) == null) { sendTarget = -1; return; }
+                sendEnd = digN; sendSession++;   // この時点までを送る（以後は生の知らせで届く）
+                if (sendCursor > sendEnd) sendCursor = sendEnd;
+            }
+            int n = sendEnd - sendCursor; if (n > pData.Length) n = pData.Length; if (n < 0) n = 0;
             if (n > 0) System.Array.Copy(digLog, sendCursor, pData, 0, n);
-            pSeed = currentSeed; pBase = sendCursor; pTotal = digN; pN = n;
+            pSeed = currentSeed; pBase = sendCursor; pTotal = sendEnd; pN = n; pTarget = sendTarget; pSession = sendSession;
+            inflightN = n;
             RequestSerialization();
+            sendNext = Time.time + 0.2f;
+        }
+
+        public override void OnPostSerialization(VRC.Udon.Common.SerializationResult r)
+        {
+            if (inflightN < 0) return;
+            int n = inflightN; inflightN = -1;
+            if (!r.success) { sendNext = Time.time + 0.5f; return; }   // 届かなかった：同じページをもう一度
             sendCursor += n;
-            if (sendCursor >= digN) sendCursor = -1;
-            sendNext = Time.time + 0.25f;
+            if (sendCursor >= sendEnd) { sendTarget = -1; sendCursor = -1; }
+        }
+
+        public override void OnOwnershipTransferred(VRCPlayerApi p)
+        {
+            sendTarget = -1; sendCursor = -1; inflightN = -1; joinN = 0;
+            if (Networking.IsOwner(gameObject)) catching = false;   // 自分が持ち主：自分の記録が正
+        }
+
+        public bool IsCatching() { return catching && !Networking.IsOwner(gameObject); }
+
+        void CatchWatch()
+        {
+            if (!catching) return;
+            if (Networking.IsOwner(gameObject)) { catching = false; return; }
+            if (lastProgress < 0f) { lastProgress = Time.time; return; }
+            if (Time.time - lastProgress > 6f)
+            {
+                lastProgress = Time.time;
+                VRCPlayerApi me = Networking.LocalPlayer;
+                if (me != null) SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(NetRequestLog), me.playerId, expectNext);
+            }
         }
 
         public override void OnDeserialization()
         {
             if (!catching || pData == null) return;
+            VRCPlayerApi me = Networking.LocalPlayer;
+            if (me == null || pTarget != me.playerId) return;   // ほかの人あての分
+            if (pBase != expectNext) return;                     // 抜けた：続きは CatchWatch が頼み直す
+            if (pSession != mySession) mySession = pSession;
+            lastProgress = Time.time;
             if (pSeed == currentSeed && buf != null)
             {
-                for (int i = 0; i < pN; i++)
-                {
-                    int v = pData[i];
-                    Log(v);
-                    if (v >= 0) ApplyDigPacked(v, false);
-                    else { int code = -v - 1; int s = SlotOfKey(code / MineDeco.MAX_PILLARS); if (s >= 0 && ready[s]) Collapse(s, code % MineDeco.MAX_PILLARS, false); }
-                }
+                for (int i = 0; i < pN; i++) { Log(pData[i]); ApplyEntry(pData[i], -1, false); }
             }
-            else
-            {
-                // まだその種の世界を作っていない：取っておいて、作るときに当てる
-                if (preSeed != pSeed) { preSeed = pSeed; preN = 0; }
-                if (preN + pN > preLog.Length) { int[] nl = new int[(preN + pN) * 2]; System.Array.Copy(preLog, nl, preN); preLog = nl; }
-                System.Array.Copy(pData, 0, preLog, preN, pN); preN += pN;
-            }
-            if (pBase + pN >= pTotal) catching = false;
+            else PreStore(pSeed, pData, pN);
+            expectNext = pBase + pN;
+            if (expectNext >= pTotal) catching = false;
         }
+
+        /// <summary>まだその種の世界を作っていない：取っておいて、作るときに当てる。</summary>
+        void PreStore(int seed, int[] src, int n)
+        {
+            if (preSeed != seed) { preSeed = seed; preN = 0; }
+            if (preN + n > preLog.Length) { int[] nl = new int[(preN + n) * 2 + 16]; System.Array.Copy(preLog, nl, preN); preLog = nl; }
+            System.Array.Copy(src, 0, preLog, preN, n); preN += n;
+        }
+        int[] one = new int[1];
 
         // ================================================================
         // ブロック（世界の座標）
@@ -538,10 +592,14 @@ namespace BlockWorld
         [NetworkCallable(30)]
         public void NetDig(int packed, int seed)
         {
-            if (seed != currentSeed || buf == null || packed < 0) return;
+            if (packed < 0) return;
+            if (seed != currentSeed || buf == null) { one[0] = packed; PreStore(seed, one, 1); return; }
+            int x = packed >> 18, z = (packed >> 7) & 2047, y = packed & 127;
+            if (y <= 0 || y >= MineGen.SY - 1 || x <= 0 || z <= 0 || x >= WX - 1 || z >= WZ - 1) return;
+            int s = SlotOfKey(RegionKey(x, z));
+            if (s >= 0 && ready[s] && Unbreakable(buf[s][(x & 127) + (z & 127) * MineGen.SX + y * MineGen.LAYER])) return;
             Log(packed);
-            ApplyDigPacked(packed, true);
-            CheckCollapses();
+            ApplyDigPacked(packed, true);   // 崩れるかは掘った本人が決めて NetCollapse で知らせる（人数分重ならないように）
         }
 
         void ApplyDigPacked(int p, bool fx)
@@ -562,34 +620,53 @@ namespace BlockWorld
             MarkAround(x, y, z);
         }
 
-        /// <summary>爆薬（入口の区域ができる前なら、できてから同じように壊す）。</summary>
-        public void QueueBlast(int x, int y, int z)
+        // ---- 記録 1 件を当てる。onlyKey >= 0 ならその区域の分だけ（作り直しの当て直し）----
+        //   正 = 掘った所、-(code+1)：code < BLAST_BASE は崩れた柱、それ以上は爆薬の中心（BLAST_BASE + Pack）
+        const int BLAST_BASE = WR * WR * MineDeco.MAX_PILLARS;
+        void ApplyEntry(int v, int onlyKey, bool fx)
         {
-            if (phase == PH_READY) { ApplyBlast(Pack(x, y, z)); return; }
-            if (blastN < blastAt.Length) blastAt[blastN++] = Pack(x, y, z);
+            if (v >= 0) { if (onlyKey < 0 || KeyOfPacked(v) == onlyKey) ApplyDigPacked(v, fx); return; }
+            int code = -v - 1;
+            if (code >= BLAST_BASE) { ApplyBlast(code - BLAST_BASE, onlyKey); return; }
+            int k = code / MineDeco.MAX_PILLARS;
+            if (onlyKey >= 0 && k != onlyKey) return;
+            int s = SlotOfKey(k);
+            if (s >= 0 && ready[s]) Collapse(s, code % MineDeco.MAX_PILLARS, fx);
         }
 
-        void ApplyBlast(int packed)
+        /// <summary>爆薬を記録して、今ある区域に当てる（まだ無い区域は作るときに当て直す。全員が同じ記録を持つ）。</summary>
+        public void QueueBlast(int x, int y, int z)
+        {
+            if (buf == null) return;
+            int p = Pack(x, y, z);
+            Log(-(BLAST_BASE + p) - 1);
+            ApplyBlast(p, -1);
+        }
+
+        void ApplyBlast(int packed, int onlyKey)
         {
             int x0 = packed >> 18, z0 = (packed >> 7) & 2047, y0 = packed & 127;
             int r = GadgetMath.BOMB_RADIUS;
             for (int dy = -r; dy <= r; dy++) for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++)
             {
                 int x = x0 + dx, y = y0 + dy, z = z0 + dz;
+                if (onlyKey >= 0 && (x < 0 || z < 0 || RegionKey(x, z) != onlyKey)) continue;
+                if (!Diggable(x, y, z)) continue;
                 int b = BlockAt(x, y, z);
                 if (b == MineGen.AIR || PickaxeMath.BlockHardness(b) <= 0 || PickaxeMath.BlockHardness(b) >= 5 || Unbreakable(b)) continue;
-                DigLocal(x, y, z);
+                ApplyDigPacked(Pack(x, y, z), !replaying);
             }
         }
 
-        /// <summary>自分の手元だけで消す（爆薬：全員が同じ所を消すので知らせない。記録には残す）。</summary>
+        /// <summary>自分の手元だけで消す（爆薬の 1 マス。記録は QueueBlast の 1 件にまとめてある）。</summary>
         public void DigLocal(int x, int y, int z)
         {
             if (!Diggable(x, y, z) || BlockAt(x, y, z) == MineGen.AIR) return;
-            int p = Pack(x, y, z);
-            Log(p);
-            ApplyDigPacked(p, true);
+            ApplyDigPacked(Pack(x, y, z), true);
         }
+
+        /// <summary>爆薬の記録だけ残す（壊すのは呼んだ側が DigLocal で）。</summary>
+        public void LogBlast(int x, int y, int z) { if (buf != null) Log(-(BLAST_BASE + Pack(x, y, z)) - 1); }
 
         // ---- 崩れる柱（区域ごと。知らせは code = 区域の番号 × MAX_PILLARS + 柱の番号）----
         public void CheckCollapses()
@@ -611,8 +688,9 @@ namespace BlockWorld
         public void NetCollapse(int code, int seed)
         {
             if (seed != currentSeed || code < 0 || buf == null) return;
-            Log(-(code + 1));
             int s = SlotOfKey(code / MineDeco.MAX_PILLARS);
+            if (s >= 0 && ready[s] && (code % MineDeco.MAX_PILLARS >= spillN[s] || spillDown[s][code % MineDeco.MAX_PILLARS])) return;   // もう崩れた
+            Log(-(code + 1));
             if (s >= 0 && ready[s]) Collapse(s, code % MineDeco.MAX_PILLARS, true);
         }
 
@@ -851,24 +929,38 @@ namespace BlockWorld
             return -1;
         }
 
+        // 使った小物：回ごと（runTag）。ハッシュ表で引く（2 秒ごとの割り当てで何百回も引くため）
+        int[] usedHash = new int[4096]; int usedHashN;   // 0 = 空き、id+1
         public bool IsPropUsed(int id)
         {
             if (id < 0) return false;
-            for (int i = 0; i < usedN; i++) if (usedIds[i] == id) return true;
+            int m = usedHash.Length - 1, h = (id * 40503) & m;
+            while (usedHash[h] != 0) { if (usedHash[h] == id + 1) return true; h = (h + 1) & m; }
             return false;
         }
+        void HashAdd(int id)
+        {
+            if ((usedHashN + 1) * 2 > usedHash.Length)
+            {
+                int[] old = usedHash; usedHash = new int[old.Length * 2]; usedHashN = 0;
+                for (int i = 0; i < old.Length; i++) if (old[i] != 0) HashAdd(old[i] - 1);
+            }
+            int m = usedHash.Length - 1, h = (id * 40503) & m;
+            while (usedHash[h] != 0) { if (usedHash[h] == id + 1) return; h = (h + 1) & m; }
+            usedHash[h] = id + 1; usedHashN++;
+        }
+        void ClearUsed() { for (int i = 0; i < usedHash.Length; i++) usedHash[i] = 0; usedHashN = 0; usedN = 0; }
 
         public void MarkPropUsed(int id)
         {
             if (id < 0 || IsPropUsed(id)) return;
-            if (usedN >= usedIds.Length) { int[] n = new int[usedIds.Length * 2]; System.Array.Copy(usedIds, n, usedN); usedIds = n; }
-            usedIds[usedN++] = id;
-            // 抜けて入り直しても同じ期の宝箱は開いたまま（自分の保存に）
-            savedSeed = currentSeed;
-            if (usedN <= MAX_SAVED_USED) { PlayerData.SetInt("bw.useSeed", currentSeed); PlayerData.SetInt("bw.useN", usedN); PlayerData.SetInt("bw.use" + (usedN - 1), id); }
+            MarkLoaded(id);
+            // 抜けて入り直しても同じ回の宝箱は開いたまま（自分の保存に）
+            savedSeed = runTag;
+            if (usedN <= MAX_SAVED_USED) { PlayerData.SetInt("bw.useSeed", runTag); PlayerData.SetInt("bw.useN", usedN); PlayerData.SetInt("bw.use" + (usedN - 1), id); }
         }
 
-        const int MAX_SAVED_USED = 400;
+        const int MAX_SAVED_USED = 2000;
         int savedSeed = -1;
 
         public override void OnPlayerRestored(VRCPlayerApi p)
@@ -876,7 +968,7 @@ namespace BlockWorld
             if (p == null || !p.isLocal) return;
             int v;
             if (PlayerData.TryGetInt(p, "bw.useSeed", out v)) savedSeed = v;
-            if (savedSeed == currentSeed && currentSeed != -1) LoadUsed();
+            if (savedSeed == runTag && runTag != 0) LoadUsed();
         }
 
         void LoadUsed()
@@ -892,6 +984,17 @@ namespace BlockWorld
             if (IsPropUsed(id)) return;
             if (usedN >= usedIds.Length) { int[] n = new int[usedIds.Length * 2]; System.Array.Copy(usedIds, n, usedN); usedIds = n; }
             usedIds[usedN++] = id;
+            HashAdd(id);
+        }
+
+        // ---- 回（出発ごと）。同じ種でも、前の回に掘った・開けた世界なら作り直す ----
+        [System.NonSerialized] public int runTag;
+        public void BeginRun(int seed, int runRank, int runDay, int runId)
+        {
+            Init();
+            if (runTag != runId && (digN > 0 || usedN > 0)) phase = PH_IDLE;   // 使った世界：作り直す
+            if (runTag != runId) { ClearUsed(); runTag = runId; if (savedSeed == runTag) LoadUsed(); }
+            BeginGenerate(seed, runRank, runDay);
         }
 
         void PropStep()

@@ -132,8 +132,6 @@ namespace BlockWorld
         {
             return;   // ランクはインスタンスの主の拠点レベルで決まる（選べない）
             // 持ち主だけが変える（ほかの人が持ち主を取ると、同時に引いたレバーの出発を取り消してしまう）
-            if (Networking.IsOwner(gameObject)) NetSelectRank(r);
-            else SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.Owner, nameof(NetSelectRank), r);
         }
 
         /// <summary>賭けの台を触ったとき（乗り込み中ならだれでも）。</summary>
@@ -147,14 +145,17 @@ namespace BlockWorld
         }
 
         /// <summary>今の回のノルマ（トロッコを呼んだ回は上がった分）。</summary>
-        public int CurrentQuota() { int q = RunQuota(); return cartSeed == seed && seed != 0 ? Mathf.CeilToInt(q * RunRules.CALL_QUOTA_MUL) : q; }
+        public int CurrentQuota() { int q = RunQuota(); return cartSeed == departMs && departMs != 0 ? Mathf.CeilToInt(q * RunRules.CALL_QUOTA_MUL) : q; }
 
         /// <summary>帰りのトロッコを呼ぶ（持ち主が決める：1 回の潜りに 1 回・ノルマ前だけ。2 人が同時に呼んでも先の 1 人だけ）。</summary>
         [NetworkCallable(5)]
-        public void NetRequestCart(Vector3 at, int playerId, int runSeed)
+        public void NetRequestCart(Vector3 at, int playerId, int runId)
         {
-            if (!Networking.IsOwner(gameObject) || runSeed != seed || cartSeed == seed || Haul() >= RunQuota()) return;
-            cartSeed = seed; cartPos = at; cartCaller = playerId;
+            VRCPlayerApi c = NetworkCalling.CallingPlayer;
+            if (c == null || c.playerId != playerId || !IsMiner(playerId)) return;   // 呼んだ本人・潜っている人だけ
+            if (!Networking.IsOwner(gameObject) || runId != departMs || cartSeed == departMs || Haul() >= RunQuota()) return;
+            if (Vector3.Distance(c.GetPosition(), at) > 4f) at = c.GetPosition();   // 呼んだ人の足もと
+            cartSeed = departMs; cartPos = at; cartCaller = playerId;
             RequestSerialization();
         }
 
@@ -183,8 +184,7 @@ namespace BlockWorld
             RequestSerialization();
         }
 
-        [NetworkCallable(10)]
-        public void NetSelectRank(int r)
+        void NetSelectRank(int r)
         {
             if (!Networking.IsOwner(gameObject) || state != TrainMath.STATE_BOARDING || r < 1 || r > RunRules.RANKS) return;
             rank = r;
@@ -212,23 +212,42 @@ namespace BlockWorld
         [NetworkCallable(10)]
         public void NetMinerIn(int playerId)
         {
+            VRCPlayerApi c = NetworkCalling.CallingPlayer;
+            if (c != null && c.playerId != playerId) return;   // 自分の分だけ
             for (int i = 0; i < miners.Length; i++) if (miners[i] == playerId) return;
             for (int i = 0; i < miners.Length; i++) if (miners[i] <= 0) { miners[i] = playerId; return; }
         }
 
         // ---- ノルマ：帰りのトロッコに積んだ値打ちの合計（その回の種ごと。全員の手元で同じように足す）----
+        //   回の番号は出発の時刻（departMs）。同じ 1 時間に何度潜っても前の回の分は残らない
         int haulSeed = int.MinValue, haul;
 
         [NetworkCallable(10)]
-        public void NetHaul(int runSeed, int value)
+        public void NetHaul(int runId, int value)
         {
-            if (runSeed != seed || value <= 0 || value > 1000000) return;   // ありえない値は捨てる
-            if (haulSeed != seed) { haulSeed = seed; haul = 0; }
+            VRCPlayerApi c = NetworkCalling.CallingPlayer;
+            if (c != null && !IsMiner(c.playerId)) return;                                    // 潜っている人からだけ
+            if (runId != departMs || value <= 0 || value > MaxHaulPerLoad()) return;          // 1 回に積める量を越える値は捨てる
+            if (haulSeed != departMs) { haulSeed = departMs; haul = 0; }
             haul += value;
         }
 
+        /// <summary>1 回の積み込みで届きうる上限（バックパック最大 × 最高値 × 倍率の余裕）。</summary>
+        int MaxHaulPerLoad() { return Mathf.Max(5000, Mathf.CeilToInt(RunQuota() * 1.5f)); }
+
+        public bool IsMiner(int id) { for (int i = 0; i < miners.Length; i++) if (miners[i] == id) return true; return RiderOfRun(id); }
+        bool RiderOfRun(int id)
+        {
+            if (riders == null) return false;
+            for (int i = 0; i < riders.Length; i++) if (riders[i] == id && (runMask & (1 << i)) != 0) return true;
+            return false;
+        }
+
+        /// <summary>今の回の番号（出発の時刻）。</summary>
+        public int RunId() { return departMs; }
+
         /// <summary>今の回に積んだ値打ちの合計。</summary>
-        public int Haul() { return haulSeed == seed ? haul : 0; }
+        public int Haul() { return haulSeed == departMs ? haul : 0; }
 
         int runMask, runRank = 1, runBet;
         bool seatsLocked;   // 出発のときに乗っていた席（riderMask は乗り場へ戻ると 0 になるので覚えておく）
@@ -239,18 +258,22 @@ namespace BlockWorld
         // 倒れて失った人の数（その回の種ごと。全員帰還の協力ボーナスに使う）
         int deathSeed = int.MinValue, deaths;
         [NetworkCallable(10)]
-        public void NetMinerDied(int runSeed)
+        public void NetMinerDied(int runId)
         {
-            if (runSeed != seed) return;
-            if (deathSeed != seed) { deathSeed = seed; deaths = 0; }
+            VRCPlayerApi c = NetworkCalling.CallingPlayer;
+            if (c != null && !IsMiner(c.playerId)) return;
+            if (runId != departMs) return;
+            if (deathSeed != departMs) { deathSeed = departMs; deaths = 0; }
             deaths++;
         }
-        public int Deaths() { return deathSeed == seed ? deaths : 0; }
+        public int Deaths() { return deathSeed == departMs ? deaths : 0; }
         public int RunMiners() { return RunRules.CountBits(runMask); }
 
         [NetworkCallable(10)]
         public void NetMinerOut(int playerId)
         {
+            VRCPlayerApi c = NetworkCalling.CallingPlayer;
+            if (c != null && c.playerId != playerId) return;
             for (int i = 0; i < miners.Length; i++) if (miners[i] == playerId) miners[i] = 0;
         }
 

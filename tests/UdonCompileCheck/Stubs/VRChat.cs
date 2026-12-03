@@ -46,6 +46,7 @@ namespace VRC.SDKBase
 
     public static partial class Networking
     {
+        public static System.DateTime GetNetworkDateTime() { return System.DateTime.UtcNow; }
         public static VRCPlayerApi LocalPlayer => null;
         public static bool IsMaster => false;
         public static bool IsOwner(GameObject obj) => false;

@@ -83,7 +83,7 @@ namespace BlockWorld
         public const float MINE_JUMP = 5.2f;   // 約 1.35m（1 ブロックの段を上がれる）
 
         public bool InMine() { return inMine; }
-        int runEpoch = int.MinValue; bool hotDone, wasGenerating;
+        int runEpoch = int.MinValue; bool hotDone, wasGenerating; int rideTries;
 
         /// <summary>トロッコの秒読みが始まった（DepartureTrain から、全員の手元で）。</summary>
         public void OnTrainDepart()
@@ -91,7 +91,7 @@ namespace BlockWorld
             if (train.departMs == lastDepart) return;
             lastDepart = train.departMs;
             if (inMine) return;   // 潜っている間に次の出発（起きないはずの保険）：自分の鉱山は作り直さない
-            world.BeginGenerate(train.seed, train.rank, train.day);
+            world.BeginRun(train.seed, train.rank, train.day, train.departMs);
             runEpoch = train.mapEpoch; hotDone = false;
             if (gadgets != null) gadgets.HidePlaced();   // 鉱石のかたまりは消さない（着いた人だけ倉庫へ送る）
             restrCount = RunRules.DrawRestrictions(train.seed, train.rank, restr);
@@ -144,14 +144,15 @@ namespace BlockWorld
         int quota, pendingPay;
         bool quotaDone;
         // 帰りのトロッコを途中で呼ぶ（ノルマ前に笛：トロッコが呼んだ人の所へ来るが、ノルマが RunRules.CALL_QUOTA_MUL 倍）
+        float rideStartAt, discardArmed;
         bool cartCalled; Vector3 cartHome; Quaternion cartHomeRot; bool cartHomeSet;
 
         /// <summary>笛（ノルマ前）：トロッコを自分の所へ呼んでもらう（隊長のトロッコの持ち主が決める）。笛は呼べたときに使う。</summary>
         public bool CallCart()
         {
             VRCPlayerApi lp = Networking.LocalPlayer;
-            if (!inMine || cartCalled || returnCart == null || lp == null || train == null || train.cartSeed == train.seed) return false;
-            train.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.Owner, "NetRequestCart", lp.GetPosition(), lp.playerId, train.seed);
+            if (!inMine || cartCalled || returnCart == null || lp == null || train == null || train.cartSeed == train.departMs) return false;
+            train.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.Owner, "NetRequestCart", lp.GetPosition(), lp.playerId, train.departMs);
             return true;
         }
 
@@ -193,8 +194,11 @@ namespace BlockWorld
             if (!inMine || downed) return;
             if (QuotaDone())
             {
-                if (!riding) { StartRide(); return; }
-                // 待っている間にもう一度：鉱石を全部捨てて、すぐ上がる（最後の選択）
+                if (!riding) { StartRide(); rideStartAt = Time.time; return; }
+                // 待っている間にもう一度：鉱石を全部捨てて、すぐ上がる（最後の選択）。誤って押さないよう 2 度押しで
+                if (Time.time - rideStartAt < 1f) return;
+                if (Time.time > discardArmed) { discardArmed = Time.time + 3f; hud.Message("もう一度で鉱石を捨てて上がる", 3f); hud.Deny(); return; }
+                discardArmed = 0f;
                 state.DiscardOres(); hud.Alert("DROP"); ReturnToLobby(); return;
             }
             int units = state.DeliverAll();
@@ -204,7 +208,7 @@ namespace BlockWorld
                 return;
             }
             pendingPay += RunRules.Payout(state.lastDeliverPrice, world.Rank());
-            train.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, "NetHaul", train.seed, units);
+            train.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, "NetHaul", train.departMs, units);
             hud.PopOre(-1, "+" + units);
         }
 
@@ -222,7 +226,7 @@ namespace BlockWorld
             if (pendingPay > 0) { state.Pay(pendingPay); hud.PopCoin("+" + pendingPay + " G"); hud.SfxCoin(); runPaid += pendingPay; pendingPay = 0; }
             quotaMs = Networking.GetServerTimeInMilliseconds(); pressureT = EscapeMath.PRESSURE_EVERY;
             // ★2 から：浅い層でトロッコが壊れて、帰還地点が動く（全員同じ場所）
-            if (returnCart != null && train != null && EscapeMath.CartBreaks(train.seed, world.Rank()))
+            if (returnCart != null && train != null && !cartCalled && EscapeMath.CartBreaks(train.seed ^ train.departMs, world.Rank()))
             {
                 if (cartSmoke != null) { cartSmoke.transform.position = returnCart.position + Vector3.up * 0.6f; cartSmoke.Emit(40); }
                 if (cartSparks != null) { cartSparks.transform.position = returnCart.position + Vector3.up * 0.6f; cartSparks.Emit(30); }
@@ -238,7 +242,7 @@ namespace BlockWorld
             riding = true;
             rideLeft = EscapeMath.RideSeconds(state.TotalCells() > 0 ? state.UsedCells() / (float)state.TotalCells() : 0f);
             VRCPlayerApi me = Networking.LocalPlayer;
-            repairing = me != null && train != null && EscapeMath.ElevatorBreaks(train.seed, me.playerId, state.FacilityLevel(RunRules.F_ELEVATOR));
+            repairing = me != null && train != null && EscapeMath.ElevatorBreaks(train.seed ^ train.departMs ^ (rideTries++ * 40503), me.playerId, state.FacilityLevel(RunRules.F_ELEVATOR));
             repairLeft = repairing ? EscapeMath.REPAIR_SECONDS : 0f;
             if (enemies != null && me != null) enemies.Noise(me.GetPosition(), EnemyMath.NOISE_BLAST);   // 動き出す音で寄ってくる
             hud.SfxClick();
@@ -272,6 +276,13 @@ namespace BlockWorld
         {
             VRCPlayerApi lp = Networking.LocalPlayer;
             if (inMine && lp != null) train.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, "NetMinerIn", lp.playerId);
+            if (inMine) SendCustomEventDelayedSeconds(nameof(ResendMinerIn), 10f);   // 取りこぼした人にも届くように
+            // 掘った記録の持ち主は潜っている人に（拠点の人は次の鉱山を作り直して記録を消すため）
+            if (inMine && lp != null && world != null && !world.IsCatching() && !Networking.IsOwner(world.gameObject))
+            {
+                VRCPlayerApi o = Networking.GetOwner(world.gameObject);
+                if (o == null || !train.IsMiner(o.playerId)) Networking.SetOwner(lp, world.gameObject);
+            }
         }
 
         /// <summary>帰りのトロッコ・帰還の笛から。ノルマ前は帰れない。</summary>
@@ -290,7 +301,7 @@ namespace BlockWorld
             int delay = Mathf.RoundToInt(value * EscapeMath.DelayBonus(since));   // 粘ったぶん
             if (delay > 0) { state.Pay(delay); hud.PopCoin("+" + delay + " G"); runPaid += delay; }
             riding = false; repairing = false;
-            escapedSeed = train != null ? train.seed : int.MinValue; coopPaid = false;
+            escapedSeed = train != null ? train.departMs : int.MinValue; coopPaid = false;
             Teleport(lobbySpawn);
             state.BlockLastRow(false); state.oneModule = false;
             LeftMine();
@@ -330,7 +341,7 @@ namespace BlockWorld
             state.BlockLastRow(false); state.oneModule = false;
             state.LoseBackpack();
             riding = false; repairing = false;
-            if (train != null) train.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, "NetMinerDied", train.seed);
+            if (train != null) train.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, "NetMinerDied", train.departMs);
             if (caveLoop != null && caveBase >= 0f) { caveLoop.pitch = 1f; caveLoop.volume = caveBase; }
             state.EndRun(false, world.Rank(), evMask);
             LeftMine();
@@ -369,7 +380,7 @@ namespace BlockWorld
 
         void Update()
         {
-            if (inMine && !cartCalled && returnCart != null && train != null && train.seed != 0 && train.cartSeed == train.seed && world.IsReady()) ApplyCartCall();
+            if (inMine && !cartCalled && returnCart != null && train != null && train.departMs != 0 && train.cartSeed == train.departMs && world.IsReady()) ApplyCartCall();
             // 出発を見張る（秒読みが始まったら鉱山を作る）
             if (train != null && train.state != TrainMath.STATE_BOARDING && train.departMs != lastDepart) OnTrainDepart();
 
@@ -454,7 +465,7 @@ namespace BlockWorld
             hud.SetWeapon(state.weaponTier);
             if (gadgets != null && inMine) gadgets.UpdateHud(hud); else hud.SetTools(-1, 0, -1, 0, -1, 0);
             // 全員が生きて帰った：協力ボーナス（最後の人が帰ったとき、帰った全員に）
-            if (!inMine && !coopPaid && escapedSeed != int.MinValue && train != null && train.seed == escapedSeed && train.RunMiners() >= 2 && train.MinersInMine() == 0)
+            if (!inMine && !coopPaid && escapedSeed != int.MinValue && train != null && train.departMs == escapedSeed && train.RunMiners() >= 2 && train.MinersInMine() == 0)
             {
                 coopPaid = true;
                 if (train.Deaths() == 0)
