@@ -181,3 +181,84 @@ namespace BlockWorld
         }
     }
 }
+
+namespace BlockWorld
+{
+    /// <summary>
+    /// らせんの坂を 1 マスの細かさで作る（歩く面・当たり判定）。壁は遠景（粗い壁）に任せ、坂だけは本物の形にする。
+    /// 角度を細かく刻んで坂の帯のマスを集め、上と横の面を出す。半ブロック（段差 0.5）は上の面を 0.5 下げる。
+    /// </summary>
+    public static class AbyssRampCore
+    {
+        /// <summary>深さ d0..d1 の坂。座標は世界のブロック単位。</summary>
+        public static void Build(int seed, int d0, int d1, List<Vector3> pos, List<Color> col, List<int> idx)
+        {
+            var cells = new Dictionary<long, byte>();
+            for (int d = d0; d < d1; d++)
+            {
+                if (d < 0 || d >= AbyssGen.WORLD_H) continue;
+                int y = AbyssGen.WORLD_H - 1 - d, l = AbyssGen.LayerOf(d);
+                float rb = AbyssGen.BaseRadius(d);
+                int na = Mathf.CeilToInt(2f * Mathf.PI * rb * 1.3f * 2f);
+                float turns = AbyssGen.RampTurns(d), pitch = AbyssGen.RampPitch(rb);
+                for (int k = 0; k < na; k++)
+                {
+                    float a = 2f * Mathf.PI * k / na;
+                    // 坂の面の近く（深さの差が厚みの中）だけ
+                    float mm = AbyssGen.RampOffset(d, a, turns, pitch);
+                    if (mm <= -1f || mm >= AbyssGen.RAMP_THICK) continue;
+                    float r = AbyssGen.ShaftRadius(seed, d, a);
+                    for (float rr = r - AbyssGen.RAMP_WIDTH - 0.5f; rr <= r + 0.5f; rr += 0.5f)
+                    {
+                        int x = Mathf.FloorToInt(AbyssGen.CENTER + Mathf.Cos(a) * rr), z = Mathf.FloorToInt(AbyssGen.CENTER + Mathf.Sin(a) * rr);
+                        long key = ((long)y << 32) | ((long)x << 16) | (uint)z;
+                        if (cells.ContainsKey(key)) continue;
+                        float dx = x + 0.5f - AbyssGen.CENTER, dz = z + 0.5f - AbyssGen.CENTER;
+                        float dist = Mathf.Sqrt(dx * dx + dz * dz);
+                        float ca = Mathf.Atan2(dz, dx); if (ca < 0f) ca += 2f * Mathf.PI;
+                        float cr = AbyssGen.ShaftRadius(seed, d, ca);
+                        if (dist >= cr || dist <= cr - AbyssGen.RAMP_WIDTH) continue;
+                        byte v = AbyssGen.ShaftCell(d, l, dist, ca, cr, 0f, turns, pitch);
+                        if (v == MineGen.AIR || v == 255) continue;
+                        cells[key] = v;
+                    }
+                }
+            }
+            foreach (var kv in cells)
+            {
+                int y = (int)(kv.Key >> 32), x = (int)((kv.Key >> 16) & 0xFFFF), z = (int)(kv.Key & 0xFFFF);
+                byte v = kv.Value;
+                bool slab = v == MineGen.SLAB_PLANKS || v == MineGen.SLAB_DARK;
+                float top = y + (slab ? 0.5f : 1f);
+                int l = AbyssGen.LayerOf(AbyssGen.DepthOfY(y));
+                Color c = slab ? new Color(0.55f, 0.42f, 0.28f) : AbyssLodCore.TopColor(l);
+                Color sc = AbyssLodCore.RockColor(l);
+                if (!Has(cells, x, y + 1, z)) Face(pos, col, idx, new Vector3(x, top, z), new Vector3(0, 0, 1), new Vector3(1, 0, 0), c);
+                if (!Has(cells, x, y - 1, z)) Face(pos, col, idx, new Vector3(x, y, z), new Vector3(1, 0, 0), new Vector3(0, 0, 1), Mul(sc, 0.55f));
+                float h = top - y;
+                if (!Has(cells, x + 1, y, z)) Face(pos, col, idx, new Vector3(x + 1, y, z), new Vector3(0, h, 0), new Vector3(0, 0, 1), Mul(sc, 0.84f));
+                if (!Has(cells, x - 1, y, z)) Face(pos, col, idx, new Vector3(x, y, z + 1), new Vector3(0, h, 0), new Vector3(0, 0, -1), Mul(sc, 0.84f));
+                if (!Has(cells, x, y, z + 1)) Face(pos, col, idx, new Vector3(x + 1, y, z + 1), new Vector3(0, h, 0), new Vector3(-1, 0, 0), Mul(sc, 0.72f));
+                if (!Has(cells, x, y, z - 1)) Face(pos, col, idx, new Vector3(x, y, z), new Vector3(0, h, 0), new Vector3(1, 0, 0), Mul(sc, 0.72f));
+            }
+        }
+
+        static Color Mul(Color c, float f) { return new Color(c.r * f, c.g * f, c.b * f, 1f); }
+
+        static bool Has(Dictionary<long, byte> c, int x, int y, int z)
+        {
+            byte v;
+            if (!c.TryGetValue(((long)y << 32) | ((long)x << 16) | (uint)z, out v)) return false;
+            return v != MineGen.SLAB_PLANKS && v != MineGen.SLAB_DARK;   // 半ブロックの隣・上は面を出す
+        }
+
+        /// <summary>a を起点に u, v の向きの面（u × v が外向き）。Unity の向き（時計回りが表）で三角形を置く。</summary>
+        static void Face(List<Vector3> pos, List<Color> col, List<int> idx, Vector3 a, Vector3 u, Vector3 v, Color c)
+        {
+            int b = pos.Count;
+            pos.Add(a); pos.Add(a + u); pos.Add(a + u + v); pos.Add(a + v);
+            c.a = 1f; col.Add(c); col.Add(c); col.Add(c); col.Add(c);
+            idx.Add(b); idx.Add(b + 2); idx.Add(b + 1); idx.Add(b); idx.Add(b + 3); idx.Add(b + 2);
+        }
+    }
+}

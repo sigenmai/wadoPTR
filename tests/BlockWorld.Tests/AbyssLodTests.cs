@@ -107,3 +107,15 @@ public class AbyssDataSize
         TestContext.WriteLine($"step {step}: chunks {chunks * step} mixed {mixed * step} rleMB {rle * step / 1e6:F1} shallow(<=40)MB {rleShallow * step / 1e6:F1}");
     }
 }
+
+public class AbyssRampMeshTests
+{
+    [Test]
+    public void RampMeshTop200()
+    {
+        var pos = new List<Vector3>(); var col = new List<Color>(); var idx = new List<int>();
+        AbyssRampCore.Build(1, 0, 200, pos, col, idx);
+        TestContext.WriteLine("ramp quads (depth 0-200) " + pos.Count / 4);
+        Assert.Greater(pos.Count / 4, 1000);
+    }
+}
