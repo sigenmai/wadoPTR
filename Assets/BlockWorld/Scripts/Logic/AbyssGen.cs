@@ -1,0 +1,296 @@
+using UnityEngine;
+
+namespace BlockWorld
+{
+    /// <summary>
+    /// 大縦穴の世界（横 8192×8192・深さ 8192）を 16³ の区画ごとに作る。掘れない地形（掘れるのは鉱石の塊など）。
+    /// Static only (UdonSharp-safe)：ジェネリクス・List・static フィールドを使わない。
+    ///
+    /// 座標：x, z = 0..8191（中心 4096）、深さ d = 0..8191（0 が地表、y = WORLD_H - 1 - d）。
+    /// 形：
+    ///   ・中心に縦穴。半径は上 384 → 下 128（角度と深さでゆらぐ）
+    ///   ・縦穴の壁に沿って下る「らせんの坂道」（傾き 1:3）。歩いて約 1 m/秒で下り、1000 マスで約 17 分
+    ///   ・壁の奥（壁から WALL_BAND マス以内）に洞窟（粗い格子の値ノイズを補間）
+    ///   ・8 つの層（1024 マスずつ）で石と鉱石が変わる
+    /// Udon は遅いので、角度（Atan2）は区画の柱 16×16 本に 1 回ずつ、ノイズは 8 マス格子の角だけ計算して補間する。
+    /// </summary>
+    public class AbyssGen : UdonSharp.UdonSharpBehaviour
+    {
+        public const int WORLD_W = 8192, WORLD_H = 8192, CENTER = 4096, CS = 16;
+        public const int CHUNKS_W = WORLD_W / CS, CHUNKS_H = WORLD_H / CS;
+        public const int LAYERS = 8, LAYER_DEPTH = 1024;
+        public const float R_TOP = 384f, R_BOTTOM = 128f;
+        public const float RAMP_SLOPE = 3f;      // 横 3 マスで 1 マス下る
+        public const int RAMP_WIDTH = 5;          // 壁から内へ張り出す幅
+        public const int RAMP_THICK = 3;          // 坂の厚み
+        public const int WALL_BAND = 160;         // 洞窟がある壁の奥行き（それより奥はただの岩）
+        public const int SURFACE_D = 0;
+
+        // ---- 層 ----
+        public const int L_RIM = 0, L_GREEN = 1, L_FLOOD = 2, L_CRYSTAL = 3, L_ROT = 4, L_ANCIENT = 5, L_HEAT = 6, L_ABYSS = 7;
+        public static int LayerOf(int depth) { int l = depth / LAYER_DEPTH; return l < 0 ? 0 : l >= LAYERS ? LAYERS - 1 : l; }
+        public static int DepthOfY(int y) { return WORLD_H - 1 - y; }
+
+        public static string LayerName(int l)
+        {
+            switch (l)
+            {
+                case L_RIM: return "縁の森"; case L_GREEN: return "緑の層"; case L_FLOOD: return "水没の層"; case L_CRYSTAL: return "結晶の層";
+                case L_ROT: return "腐りの層"; case L_ANCIENT: return "古代の層"; case L_HEAT: return "灼熱の層"; case L_ABYSS: return "深淵";
+            }
+            return "";
+        }
+
+        /// <summary>層の地の石。</summary>
+        public static byte RockOf(int l)
+        {
+            switch (l)
+            {
+                case L_RIM: return MineGen.STONE; case L_GREEN: return MineGen.MOSS; case L_FLOOD: return MineGen.STONE; case L_CRYSTAL: return MineGen.VEIN_STONE;
+                case L_ROT: return MineGen.MOSSY_BRICK; case L_ANCIENT: return MineGen.DEEP_BRICK; case L_HEAT: return MineGen.HARDSTONE; case L_ABYSS: return MineGen.BLACKROCK;
+            }
+            return MineGen.STONE;
+        }
+
+        /// <summary>層の床（空気に面した上の面）。</summary>
+        public static byte FloorOf(int l)
+        {
+            switch (l)
+            {
+                case L_RIM: return MineGen.DIRT; case L_GREEN: return MineGen.MOSS; case L_FLOOD: return MineGen.GRAVEL; case L_CRYSTAL: return MineGen.VEIN_STONE;
+                case L_ROT: return MineGen.SCULK; case L_ANCIENT: return MineGen.DEEP_TILES; case L_HEAT: return MineGen.MAGMA; case L_ABYSS: return MineGen.BLACKROCK;
+            }
+            return MineGen.STONE;
+        }
+
+        /// <summary>層の鉱石（roll 0..99）。深いほど良い物。</summary>
+        public static byte OreOf(int l, int roll)
+        {
+            switch (l)
+            {
+                case L_RIM: return roll < 60 ? MineGen.COAL : MineGen.COPPER;
+                case L_GREEN: return roll < 45 ? MineGen.COPPER : MineGen.IRON;
+                case L_FLOOD: return roll < 50 ? MineGen.IRON : MineGen.SILVER;
+                case L_CRYSTAL: return roll < 55 ? MineGen.TEAL : MineGen.SILVER;
+                case L_ROT: return roll < 55 ? MineGen.GOLD : MineGen.RED;
+                case L_ANCIENT: return roll < 60 ? MineGen.RED : MineGen.DIAMOND;
+                case L_HEAT: return roll < 70 ? MineGen.DIAMOND : MineGen.HOT_ORE;
+                case L_ABYSS: return roll < 65 ? MineGen.RAINBOW : MineGen.STAR;
+            }
+            return MineGen.COAL;
+        }
+
+        /// <summary>鉱石の出やすさ（壁の面 1000 マスあたり）。</summary>
+        public static int OrePerMille(int l) { return 6 + l * 2; }
+
+        // ---- 縦穴の形 ----
+        /// <summary>深さ d・角度 a（ラジアン）での縦穴の半径。</summary>
+        public static float ShaftRadius(int seed, float d, float a)
+        {
+            float t = Mathf.Clamp01(d / WORLD_H);
+            float baseR = R_TOP + (R_BOTTOM - R_TOP) * t;
+            // 角度 6 区切り・深さ 512 の格子でゆらぐ（壁が丸すぎないように）
+            float w = Noise2(seed ^ 0x1F3, a * 0.9549f, d / 512f) - 0.5f;   // a * 6/(2π)
+            float w2 = Noise2(seed ^ 0x2C7, a * 2.546f, d / 96f) - 0.5f;   // 細かい凹凸
+            return baseR * (1f + 0.22f * w) + 10f * w2;
+        }
+
+        /// <summary>角度 a でのらせんの坂の床の深さ（その角度で通る最初の周。周ごとに pitch ずつ深い）。</summary>
+        public static float RampPitch(float r) { return 2f * Mathf.PI * r / RAMP_SLOPE; }
+
+        // ---- ノイズ（整数ハッシュの値ノイズ）----
+        public static float Hash(int seed, int x, int y, int z)
+        {
+            int h = seed ^ (x * 0x27D4EB2D) ^ (y * 0x165667B1) ^ (z * 0x1B873593);
+            h ^= (h >> 15) & 0x1FFFF; h *= 0x2C1B3C6D; h ^= (h >> 12) & 0xFFFFF; h *= 0x297A2D39; h ^= (h >> 15) & 0x1FFFF;
+            return (h & 0xFFFFFF) / 16777216f;
+        }
+
+        public static float Noise2(int seed, float x, float y)
+        {
+            int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
+            float fx = x - x0, fy = y - y0;
+            fx = fx * fx * (3f - 2f * fx); fy = fy * fy * (3f - 2f * fy);
+            float a = Hash(seed, x0, y0, 0), b = Hash(seed, x0 + 1, y0, 0), c = Hash(seed, x0, y0 + 1, 0), e = Hash(seed, x0 + 1, y0 + 1, 0);
+            return Mathf.Lerp(Mathf.Lerp(a, b, fx), Mathf.Lerp(c, e, fx), fy);
+        }
+
+        // ---- 区画を作る ----
+        public const int CAVE_GRID = 8;   // 洞窟のノイズの格子
+
+        /// <summary>
+        /// 区画 (cx, cy, cz) の 16³ を out16 に書く（添字 x + z*16 + y*256、y は世界の上向き）。
+        /// work は 3*3*3 + 16*16*3 以上の float の作業場所（呼ぶ側が使い回す）。全部空気なら 0、全部同じ岩なら 1、混ざれば 2 を返す。
+        /// </summary>
+        public static int GenChunk(byte[] out16, float[] work, int seed, int cx, int cy, int cz)
+        {
+            int x0 = cx * CS, y0 = cy * CS, z0 = cz * CS;
+            int dTop = DepthOfY(y0 + CS - 1), dBot = DepthOfY(y0);
+            if (dBot < 0) { Fill(out16, MineGen.AIR); return 0; }
+            // 1) 柱ごとの距離・角度・半径（上と下）
+            int colBase = 27;
+            float minDist = 1e9f, maxDist = -1e9f;
+            for (int z = 0; z < CS; z++)
+                for (int x = 0; x < CS; x++)
+                {
+                    float dx = x0 + x + 0.5f - CENTER, dz = z0 + z + 0.5f - CENTER;
+                    float dist = Mathf.Sqrt(dx * dx + dz * dz);
+                    float a = Mathf.Atan2(dz, dx); if (a < 0f) a += 2f * Mathf.PI;
+                    int k = colBase + (x + z * CS) * 4;
+                    work[k] = dist; work[k + 1] = a;
+                    work[k + 2] = ShaftRadius(seed, dTop, a); work[k + 3] = ShaftRadius(seed, dBot, a);
+                    if (dist < minDist) minDist = dist; if (dist > maxDist) maxDist = dist;
+                }
+            // 全部が縦穴の内側（坂にも届かない）：空気
+            float rMax = R_TOP * 1.25f + 12f;
+            if (maxDist < R_BOTTOM * 0.7f - RAMP_WIDTH - 4f) { Fill(out16, MineGen.AIR); return 0; }
+            // 全部が壁の奥（洞窟も無い）：岩
+            int layerMid = LayerOf((dTop + dBot) / 2);
+            if (minDist > rMax + WALL_BAND) { Fill(out16, RockOf(layerMid)); return 1; }
+            // 2) 洞窟のノイズの格子の角（トンネル 2 つは 32 マス・空洞は 64 マス。区画は 1 つの格子の中に収まるので角は 8 つずつ）
+            Corners(work, 0, seed ^ 0x5A17, x0 >> 5, y0 >> 5, z0 >> 5);
+            Corners(work, 8, seed ^ 0x6B29, x0 >> 5, y0 >> 5, z0 >> 5);
+            Corners(work, 16, seed ^ 0x7C3B, x0 >> 6, y0 >> 6, z0 >> 6);
+            // 3) マスごと
+            for (int y = 0; y < CS; y++)
+            {
+                int d = DepthOfY(y0 + y);
+                int l = LayerOf(d);
+                byte rock = RockOf(l);
+                float ty = (float)(CS - 1 - y) / (CS - 1);   // 0 = 上の半径、1 = 下の半径
+                float pitchRow = RampPitch(R_TOP + (R_BOTTOM - R_TOP) * Mathf.Clamp01((float)d / WORLD_H));
+                float fy = ((y0 + y) & 31) / 32f, gy6 = ((y0 + y) & 63) / 64f;
+                for (int z = 0; z < CS; z++)
+                {
+                    float fz = ((z0 + z) & 31) / 32f, gz6 = ((z0 + z) & 63) / 64f;
+                    for (int x = 0; x < CS; x++)
+                    {
+                        int k = colBase + (x + z * CS) * 4;
+                        float dist = work[k], a = work[k + 1];
+                        float r = work[k + 2] + (work[k + 3] - work[k + 2]) * ty;
+                        byte v;
+                        if (d < 0) v = MineGen.AIR;
+                        else if (dist < r)
+                        {
+                            // 縦穴の中：壁ぎわならせんの坂
+                            v = MineGen.AIR;
+                            if (dist > r - RAMP_WIDTH)
+                            {
+                                float pitch = pitchRow;   // 深さで決まる（角度でゆらがない：坂がつながるように）
+                                float along = d - a / (2f * Mathf.PI) * pitch;   // この角度での坂の床からの深さ（周ごと）
+                                float m = along - Mathf.Floor(along / pitch) * pitch;
+                                float mm = m > pitch * 0.5f ? m - pitch : m;     // 床の面からの深さ（負 = 面より上）
+                                if (mm > -1f && mm <= 0f) v = -mm < 0.5f ? FloorOf(l) : (l < L_ANCIENT ? MineGen.SLAB_PLANKS : MineGen.SLAB_DARK);   // 面のマス：半分より下なら半ブロック（段差 0.5 で登れる）
+                                else if (mm > 0f && mm < RAMP_THICK) v = rock;
+                            }
+                        }
+                        else if (dist > r + WALL_BAND) v = rock;
+                        else
+                        {
+                            float fx = ((x0 + x) & 31) / 32f, gx6 = ((x0 + x) & 63) / 64f;
+                            float n1 = Tri(work, 0, fx, fy, fz), n2 = Tri(work, 8, fx, fy, fz), n3 = Tri(work, 16, gx6, gy6, gz6);
+                            v = CaveAir(n1, n2, n3, 1f - (dist - r) / WALL_BAND, d) ? MineGen.AIR : rock;
+                        }
+                        out16[x + z * CS + y * CS * CS] = v;
+                    }
+                }
+            }
+            // 4) 上が空気の岩は層の床に、空気に面した岩に鉱石の塊
+            for (int y = 0; y < CS; y++)
+            {
+                int d = DepthOfY(y0 + y); if (d < 0) continue;
+                int l = LayerOf(d); byte rock = RockOf(l), floor = FloorOf(l);
+                for (int z = 0; z < CS; z++) for (int x = 0; x < CS; x++)
+                {
+                    int i = x + z * CS + y * CS * CS;
+                    if (out16[i] != rock) continue;
+                    bool airUp = y < CS - 1 && out16[i + CS * CS] == MineGen.AIR;
+                    bool airSide = (x > 0 && out16[i - 1] == MineGen.AIR) || (x < CS - 1 && out16[i + 1] == MineGen.AIR) || (z > 0 && out16[i - CS] == MineGen.AIR) || (z < CS - 1 && out16[i + CS] == MineGen.AIR);
+                    if (airUp) out16[i] = floor;
+                    if (airUp || airSide)
+                    {
+                        float h = Hash(seed ^ 0x0E5, x0 + x, y0 + y, z0 + z);
+                        if (h * 1000f < OrePerMille(l)) out16[i] = OreOf(l, (int)(Hash(seed ^ 0x0E6, x0 + x, y0 + y, z0 + z) * 100f));
+                    }
+                }
+            }
+            return 2;
+        }
+
+        /// <summary>1 マスだけ調べる（遅い。確かめ・地図用。床と鉱石の仕上げは無し：岩・空気・坂だけ）。GenChunk と同じ形になる。</summary>
+        public static byte ShapeAt(int seed, int x, int y, int z)
+        {
+            int d = DepthOfY(y);
+            if (d < 0) return MineGen.AIR;
+            int l = LayerOf(d); byte rock = RockOf(l);
+            float dx = x + 0.5f - CENTER, dz = z + 0.5f - CENTER;
+            float dist = Mathf.Sqrt(dx * dx + dz * dz);
+            float a = Mathf.Atan2(dz, dx); if (a < 0f) a += 2f * Mathf.PI;
+            int y0 = y - (y & (CS - 1)); int yl = y & (CS - 1);
+            float rTop = ShaftRadius(seed, DepthOfY(y0 + CS - 1), a), rBot = ShaftRadius(seed, DepthOfY(y0), a);
+            float r = rTop + (rBot - rTop) * ((float)(CS - 1 - yl) / (CS - 1));
+            if (dist < r)
+            {
+                if (dist <= r - RAMP_WIDTH) return MineGen.AIR;
+                float pitch = RampPitch(R_TOP + (R_BOTTOM - R_TOP) * Mathf.Clamp01((float)d / WORLD_H));
+                float along = d - a / (2f * Mathf.PI) * pitch;
+                float m = along - Mathf.Floor(along / pitch) * pitch;
+                float mm = m > pitch * 0.5f ? m - pitch : m;
+                if (mm > -1f && mm <= 0f) return -mm < 0.5f ? FloorOf(l) : (l < L_ANCIENT ? MineGen.SLAB_PLANKS : MineGen.SLAB_DARK);
+                if (mm > 0f && mm < RAMP_THICK) return rock;
+                return MineGen.AIR;
+            }
+            if (dist > r + WALL_BAND) return rock;
+            float[] w = new float[24];
+            Corners(w, 0, seed ^ 0x5A17, x >> 5, y >> 5, z >> 5);
+            Corners(w, 8, seed ^ 0x6B29, x >> 5, y >> 5, z >> 5);
+            Corners(w, 16, seed ^ 0x7C3B, x >> 6, y >> 6, z >> 6);
+            float fx = (x & 31) / 32f, fy = (y & 31) / 32f, fz = (z & 31) / 32f;
+            float n1 = Tri(w, 0, fx, fy, fz), n2 = Tri(w, 8, fx, fy, fz), n3 = Tri(w, 16, (x & 63) / 64f, (y & 63) / 64f, (z & 63) / 64f);
+            return CaveAir(n1, n2, n3, 1f - (dist - r) / WALL_BAND, d) ? MineGen.AIR : rock;
+        }
+
+        static void Corners(float[] w, int o, int seed, int gx, int gy, int gz)
+        {
+            for (int k = 0; k < 8; k++) w[o + k] = Hash(seed, gx + (k & 1), gy + ((k >> 2) & 1), gz + ((k >> 1) & 1));
+        }
+
+        /// <summary>角 8 つ（k = x + z*2 + y*4）の補間。なめらかに（smoothstep）。</summary>
+        static float Tri(float[] w, int o, float fx, float fy, float fz)
+        {
+            fx = fx * fx * (3f - 2f * fx); fy = fy * fy * (3f - 2f * fy); fz = fz * fz * (3f - 2f * fz);
+            float a = w[o] + (w[o + 1] - w[o]) * fx, b = w[o + 2] + (w[o + 3] - w[o + 2]) * fx;
+            float c = w[o + 4] + (w[o + 5] - w[o + 4]) * fx, e = w[o + 6] + (w[o + 7] - w[o + 6]) * fx;
+            float lo = a + (b - a) * fz, hi = c + (e - c) * fz;
+            return lo + (hi - lo) * fy;
+        }
+
+        /// <summary>
+        /// 洞窟か。トンネル：2 つのノイズがどちらも真ん中（0.5）近く（2 つの面が交わる線 → 曲がりくねる管）。
+        /// 空洞：大きい格子のノイズが高い所。壁に近い（near → 1）ほど開きやすく、地表すぐは開けない。
+        /// </summary>
+        public static bool CaveAir(float n1, float n2, float n3, float near, int d)
+        {
+            if (d < 24) return false;
+            float w = 0.045f + 0.03f * near;
+            if (Mathf.Abs(n1 - 0.5f) < w && Mathf.Abs(n2 - 0.5f) < w) return true;
+            return n3 > 0.80f - 0.08f * near;
+        }
+
+        public static void Fill(byte[] b, byte v)
+        {
+            b[0] = v;
+            int n = 1;
+            while (n < b.Length) { int c = n < b.Length - n ? n : b.Length - n; System.Array.Copy(b, 0, b, n, c); n += c; }
+        }
+
+        /// <summary>らせんの坂の上の、深さ d に一番近い立てる位置（世界のブロック座標 x, y, z を out3 に）。降り口・野営地の置き場所。</summary>
+        public static void RampPoint(int seed, float d, float angle, int[] out3)
+        {
+            float r = ShaftRadius(seed, d, angle) - RAMP_WIDTH * 0.5f;
+            out3[0] = CENTER + Mathf.RoundToInt(Mathf.Cos(angle) * r);
+            out3[2] = CENTER + Mathf.RoundToInt(Mathf.Sin(angle) * r);
+            out3[1] = WORLD_H - 1 - Mathf.RoundToInt(d);
+        }
+    }
+}
