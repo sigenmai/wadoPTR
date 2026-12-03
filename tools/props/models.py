@@ -1623,22 +1623,56 @@ def vent_paint():
 
 
 def laser():
-    """採掘レーザー：握り・引き金・角ばった白い本体と冷却のひれ・横に高活性鉱石の光る筒・先の焦点の輪とピンクの結晶。ドリルと同じく +Y が前。"""
-    W = metal('#d8dce4'); D = metal('#3a3a42', rivets=False)
-    parts = [P('grip', (-3, 0, -3), (3, 22, 3), wrap_paint('#2a2a32', '#141418')),
-             P('pommel', (-4, -3, -4), (4, 0, 4), D),
-             P('trigger', (-1, 18, -5), (1, 22, -3), metal('#ff5ad8', rivets=False)),
-             P('body', (-6, 22, -7), (6, 44, 7), {'*': W, 'north': compose(W, vent_paint())}),
-             P('spine', (-2, 24, 7), (2, 42, 9), D),
-             P('fin1', (-9, 26, -4), (-6, 28, 4), D), P('fin2', (-9, 31, -4), (-6, 33, 4), D), P('fin3', (-9, 36, -4), (-6, 38, 4), D),
-             P('cell', (6, 25, -3), (11, 41, 3), glass('#ff5ad8'), outline=False),
-             P('cell_core', (7, 27, -1), (10, 39, 1), glow('#ff5ad8', '#ffe0f8', core_size=0.6), outline=False),
-             P('cell_capA', (5, 23, -4), (12, 25, 4), D), P('cell_capB', (5, 41, -4), (12, 43, 4), D),
-             P('barrel', (-3, 44, -3), (3, 60, 3), W),
-             P('ring1', (-5, 50, -5), (5, 52, 5), D), P('ring2', (-5, 56, -5), (5, 58, 5), D),
-             P('focus', (-4, 60, -4), (4, 63, 4), metal('#c89a2a', rivets=False)),
-             P('lens', (-2, 63, -2), (2, 66, 2), glow('#ff5ad8', '#ffffff', core_size=0.7), outline=False),
-             P('lamp', (-2, 38, -8), (2, 41, -7), glow('#ff9ae8', '#ffffff', core_size=0.5), outline=False)]
+    """採掘レーザー（重い光線銃の形）：+Y が前、+Z が下（手に持つと握りが下へ）。
+    紺鉄の機関部・後ろの床尾・上の持ち手と照準・横に高活性鉱石の燃料の筒（ピンクに光る）・橙の表示灯と配線・
+    通気の溝と橙の光の筋がある長い銃身の覆い・前の握り・先の焦点とレンズ。"""
+    DK, MD, LT = metal('#2c323e'), metal('#454e5e', rivets=False), metal('#6a7486', rivets=False)
+    BLK = metal('#1a1c22', rivets=False)
+    OR = glow('#ff7a2a', '#ffd0a0', core_size=0.6)
+    PK = glow('#ff5ad8', '#ffe0f8', core_size=0.6)
+    parts = [
+        # 握り・引き金
+        P('grip', (-2, -1, 0), (2, 4, 13), wrap_paint('#22242a', '#101114')),
+        P('grip_cap', (-2.5, -1.5, 13), (2.5, 4.5, 14.5), BLK),
+        P('trigger', (-0.5, 5, 1), (0.5, 7, 4), metal('#ff7a2a', rivets=False)),
+        P('guard', (-1, 4, 4), (1, 10, 5), BLK),
+        # 機関部
+        P('receiver', (-5, -12, -9), (5, 22, 0), {'*': DK, 'north': compose(DK, vent_paint())}),
+        P('rail_top', (-3, -10, -11), (3, 20, -9), MD),
+        P('side_plate', (5, -6, -7), (6, 12, -1), LT),
+        # 床尾
+        P('stock', (-3.5, -28, -7), (3.5, -12, -2), DK),
+        P('stock_low', (-3, -26, -2), (3, -16, 2), MD),
+        P('butt', (-4, -31, -8), (4, -28, 3), BLK),
+        # 上の持ち手・照準
+        P('handle_post_a', (-1, -6, -16), (1, -4, -11), BLK), P('handle_post_b', (-1, 10, -16), (1, 12, -11), BLK),
+        P('handle_bar', (-1.5, -6, -18), (1.5, 12, -16), MD),
+        P('sight', (-2, 14, -15), (2, 19, -11), DK), P('sight_lens', (-1, 19, -14), (1, 19.5, -12), OR, outline=False),
+        # 燃料の筒（高活性鉱石）× 3、右の横
+        P('cell1', (6, -8, -8), (10, -3, -3), PK, outline=False), P('cell2', (6, -1, -8), (10, 4, -3), PK, outline=False), P('cell3', (6, 6, -8), (10, 11, -3), PK, outline=False),
+        P('cell_frame_a', (6, -9, -9), (10.5, -8, -2), BLK), P('cell_frame_b', (6, -3, -9), (10.5, -1, -2), BLK),
+        P('cell_frame_c', (6, 4, -9), (10.5, 6, -2), BLK), P('cell_frame_d', (6, 11, -9), (10.5, 12, -2), BLK),
+        # 表示灯（上の橙）と配線
+        P('lamp1', (-4, 0, -9.6), (-2, 2, -9), OR, outline=False), P('lamp2', (-1, 0, -9.6), (1, 2, -9), OR, outline=False), P('lamp3', (2, 0, -9.6), (4, 2, -9), OR, outline=False),
+        P('cable1', (5, 12, -2), (6.5, 26, -1), solid('#d89a2a')), P('cable2', (-6.5, 12, -2), (-5, 26, -1), solid('#c8343a')),
+        P('coil', (-3, -8, -12), (3, -2, -9), {'*': spiral_paint('#ff7a2a', '#2a2a30')}),
+        # 左にも燃料の筒（持つと見える側）
+        P('cellL1', (-10, -8, -8), (-6, -3, -3), PK, outline=False), P('cellL2', (-10, -1, -8), (-6, 4, -3), PK, outline=False), P('cellL3', (-10, 6, -8), (-6, 11, -3), PK, outline=False),
+        P('cellL_frame_a', (-10.5, -9, -9), (-6, -8, -2), BLK), P('cellL_frame_b', (-10.5, -3, -9), (-6, -1, -2), BLK),
+        P('cellL_frame_c', (-10.5, 4, -9), (-6, 6, -2), BLK), P('cellL_frame_d', (-10.5, 11, -9), (-6, 12, -2), BLK),
+        # 銃身の覆い（通気の溝と橙の光の筋）
+        P('shroud', (-4.5, 22, -8), (4.5, 62, -1), {'*': LT, 'north': compose(LT, vent_paint()), 'south': compose(LT, vent_paint())}),
+        P('shroud_top', (-3, 22, -10), (3, 58, -8), MD),
+        P('glow_strip_R', (4.5, 26, -5), (5, 56, -4), OR, outline=False), P('glow_strip_L', (-5, 26, -5), (-4.5, 56, -4), OR, outline=False),
+        P('vent_block', (-3.5, 50, -1), (3.5, 60, 1), DK),
+        # 前の握り
+        P('fore_grip', (-1.5, 34, -1), (1.5, 38, 9), wrap_paint('#22242a', '#101114')),
+        # 銃口：中の銃身・焦点の輪・レンズ
+        P('barrel', (-2, 62, -6), (2, 74, -3), BLK),
+        P('muzzle_ring', (-3.5, 70, -7.5), (3.5, 73, -1.5), MD),
+        P('focus', (-3, 74, -7), (3, 76, -2), metal('#c89a2a', rivets=False)),
+        P('lens', (-1.5, 76, -5.5), (1.5, 77, -3.5), PK, outline=False),
+    ]
     return parts
 
 
