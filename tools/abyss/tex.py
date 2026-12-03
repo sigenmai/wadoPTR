@@ -179,8 +179,30 @@ TILES = [
     ('flowers', flowers), ('grass', grass), ('gravel', gravel), ('dirt', dirt),
 ]
 
-def main():
-    out = sys.argv[1]; os.makedirs(out, exist_ok=True)
+# 谷の種類ごとの色の差し替え（名前 → 色の列）
+THEME_PAL = {
+    'green':   {'P_MOSS': ['#24401a', '#2e5420', '#3b6a27', '#4b8030', '#5e973a', '#74ad45'], 'P_ROCK': ['#45473f', '#53564b', '#626558', '#727565', '#828673']},
+    'flood':   {'P_ROCK': ['#3f4a4c', '#4c585a', '#5a6769', '#697779', '#7a888a'], 'P_MOSS': ['#294a3a', '#335c47', '#3f6f55', '#4d8364', '#5e9774', '#72ab86']},
+    'crystal': {'P_ROCK': ['#2e3646', '#384256', '#444f66', '#515e77', '#5f6d88'], 'P_ROCK2': ['#343a52', '#3f4662', '#4b5373', '#586184'], 'P_ROCK3': ['#2b3c4a', '#35495a', '#41576b', '#4e667c'],
+                'P_MOSS': ['#3b6a7a', '#4a8292', '#5c9aaa', '#72b2c0', '#8ccad5', '#a8e0e8'], 'P_FALL': ['#4fa8d8', '#76c4ea', '#a2dcf5', '#c9eefa', '#e8f8ff', '#ffffff'],
+                'P_LEAFD': ['#2a5a78', '#33708f', '#3f88a8', '#4c9fc0', '#5cb6d6'], 'P_LEAFL': ['#5ab8d8', '#74cce6', '#90def2', '#aeecfa', '#ccf6ff', '#e6fcff']},
+    'rot':     {'P_ROCK': ['#3e3640', '#4a404c', '#574c59', '#655867', '#736575'], 'P_MOSS': ['#3a2448', '#4a2c5c', '#5c3770', '#704384', '#865198', '#9c62ac'],
+                'P_LEAFD': ['#5a1e22', '#70262a', '#883034', '#a03c3e', '#b84a4a'], 'P_LEAFL': ['#a8604a', '#bc7458', '#cc8a68', '#dca07a', '#e8b890', '#f2d0a8'],
+                'P_VINE': ['#2c2038', '#382848', '#46335a', '#55406c', '#664e80'], 'P_WATER': ['#2a2034', '#33283f', '#3d304a', '#483957', '#544366']},
+    'ancient': {'P_BRICKW': ['#5a554e', '#6b655d', '#7c756c', '#8d867b', '#9e968a', '#afa698']},
+    'heat':    {'P_ROCK': ['#2a2220', '#352b28', '#413430', '#4e3e39', '#5b4842'], 'P_ROCK2': ['#3a241c', '#4a2d22', '#5a372a', '#6b4232'], 'P_ROCK3': ['#262326', '#302c30', '#3b363b', '#474147'],
+                'P_MOSS': ['#3a3330', '#4a413c', '#5a5049', '#6b5f57', '#7c6f66', '#8e8075'], 'P_WATER': ['#c03810', '#d84a14', '#ee6a1c', '#ff8a28', '#ffb040'],
+                'P_FALL': ['#a02a08', '#cc3e0c', '#ee5a14', '#ff8424', '#ffb244', '#ffe080'], 'P_BRICKW': ['#3e3632', '#4a403b', '#574b45', '#64574f', '#71635a', '#7e6f65'],
+                'P_LEAFD': ['#3a2a20', '#4a3426', '#5a3f2e', '#6b4a36', '#7c5640'], 'P_LEAFL': ['#5a4030', '#6b4c38', '#7c5840', '#8e654a', '#a07254', '#b2805e']},
+    'abyss':   {'P_ROCK': ['#141418', '#1b1b21', '#23232a', '#2c2c34', '#36363f'], 'P_ROCK2': ['#18161e', '#201d27', '#282431', '#312c3b'], 'P_ROCK3': ['#121820', '#18202a', '#1f2834', '#27313f'],
+                'P_MOSS': ['#1c2a3a', '#22344a', '#2a405a', '#344d6c', '#3f5b80', '#4c6a94'], 'P_BRICKW': ['#222028', '#2a2832', '#33303c', '#3c3946', '#464250', '#504c5a'],
+                'P_FALL': ['#4a4fa8', '#6268c4', '#8088dc', '#a2aaf0', '#c8ccfa', '#ecefff'], 'P_WATER': ['#0c0e1a', '#111424', '#171b30', '#1e233c', '#262c4a'],
+                'P_VINE': ['#1a2638', '#203048', '#283b58', '#31476a', '#3b547c'], 'P_LEAFD': ['#202850', '#283264', '#323e7a', '#3e4b90', '#4c5aa6'], 'P_LEAFL': ['#5a64c0', '#6e78d0', '#848ede', '#9ca6ea', '#b6bef4', '#d0d6fc']},
+}
+
+def main(out=None, theme=None):
+    out = out or sys.argv[1]; os.makedirs(out, exist_ok=True)
+    for k, v in THEME_PAL.get(theme, {}).items(): globals()[k] = R(*v)
     cols = 8; rows = (len(TILES) + cols - 1) // cols
     atlas = Image.new('RGBA', (cols * N, rows * N)); meta = {'cols': cols, 'rows': rows, 'tiles': {}}
     for i, (name, fn) in enumerate(TILES):
@@ -196,4 +218,4 @@ def main():
     sheet.save(os.path.join(out, 'sheet.png'))
 
 if __name__ == '__main__':
-    main()
+    main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
