@@ -210,6 +210,7 @@ namespace BlockWorld
             }
             if (hoverStorage >= 0)
             {
+                if (run != null && run.InMine()) { if (hud != null) hud.Deny(); refresh = 0f; return true; }   // 鉱山の中では倉庫に触れない
                 if (heldId >= 0)
                 {
                     if (state.StoreItem(heldId)) { heldId = -1; if (sfx != null && placeClip != null) sfx.PlayOneShot(placeClip); }

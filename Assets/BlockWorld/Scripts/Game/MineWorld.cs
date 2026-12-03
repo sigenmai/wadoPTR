@@ -144,7 +144,7 @@ namespace BlockWorld
             Init();
             int r = runRank < 1 ? 1 : runRank;
             if (seed == currentSeed && r == rank && runDay == genDay && phase != PH_IDLE) return;
-            currentSeed = seed; rank = r; genDay = runDay;
+            currentSeed = seed; rank = r; genDay = runDay; escOk0 = false; escOk7 = false;
             season = MapCycle.Season(seed, rank);
             biome = MineBiome.Of(seed, rank);
             for (int k = 0; k < MineGen.BLOCK_TYPES; k++) tint[k] = MineBiome.Tint(biome, k);
@@ -339,8 +339,9 @@ namespace BlockWorld
             {
                 // 掘った記録のうち、この区域の分を届いた順に当て直す（崩れる前触れ・揺れは出さない）
                 ready[genSlot] = true;   // BlockAt・SetBlock が使えるように
-                replaying = true;
                 int k0 = genRX + genRZ * WR;
+                if (genRX == MineGen.START_R && genRZ == MineGen.START_R) { esc0 = FindEscape(0); escOk0 = true; esc7 = FindEscape(7); escOk7 = true; }
+                replaying = true;
                 for (int i = 0; i < digN; i++) ApplyEntry(digLog[i], k0, false);
                 replaying = false;
                 gphase = hot ? G_HOT : G_DONE; gstep = 0; return;
@@ -512,11 +513,22 @@ namespace BlockWorld
         /// <summary>salt を変えると別の場所（トロッコが壊れて動いた先など）。</summary>
         public Vector3 EscapePoint(int salt)
         {
+            if (salt == 0 && escOk0) return esc0;
+            if (salt == 7 && escOk7) return esc7;
+            return FindEscape(salt);
+        }
+        Vector3 esc0, esc7; bool escOk0, escOk7;
+
+        /// <summary>入口の区域だけで探す（掘った跡に左右されないよう、当て直しの前に 1 回。だれの端末でも同じ場所）。</summary>
+        Vector3 FindEscape(int salt)
+        {
             int ex = EntryGX(), ez = EntryGZ();
+            int k0 = RegionKey(ex, ez);
             for (int t = 0; t < 400; t++)
             {
                 float a = PropMath.Hash01(t, 1 + salt, 2, currentSeed, 81) * 6.2832f, d = 30f + PropMath.Hash01(t, 3, 4 + salt, currentSeed, 82) * 30f;
                 int x = ex + (int)(Mathf.Cos(a) * d), z = ez + (int)(Mathf.Sin(a) * d);
+                if (x < 1 || z < 1 || RegionKey(x, z) != k0) continue;
                 for (int y = MineGen.SY - 8; y > MineGen.SY - 48; y--)
                 {
                     if (BlockAt(x, y, z) == MineGen.AIR && BlockAt(x, y + 1, z) == MineGen.AIR && BlockAt(x, y + 2, z) == MineGen.AIR && MineGen.IsGround((byte)BlockAt(x, y - 1, z)))

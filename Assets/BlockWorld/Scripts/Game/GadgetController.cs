@@ -579,8 +579,19 @@ namespace BlockWorld
             int k = -1;
             for (int i = 0; i < n; i++) if (!nuggets[i].gameObject.activeSelf) { k = i; break; }
             if (k < 0)
+            {
+                // 空きが無い：同じ物のかたまりに足す（新しい物を消さない）
+                for (int i = 0; i < n; i++)
+                    if (!Held(i) && nuggets[i].gameObject.activeSelf && nuggetKind[i] == kind && nuggetOre[i] == ore) { nuggetCount[i] += count; nuggets[i].position = at; return; }
                 for (int i = 0; i < n; i++) { int c = (nNugget + i) % n; if (!Held(c) && !BackpackMath.IsPart(nuggetKind[c])) { k = c; break; } }
-            if (k >= 0 && nuggets[k].gameObject.activeSelf && nuggetCount[k] > 0) StoreChunk(k);   // 置きかえる古いかたまりは、消す前にバックパックへ
+            }
+            if (k >= 0 && nuggets[k].gameObject.activeSelf && nuggetCount[k] > 0) StoreChunk(k);
+            if (k >= 0 && nuggets[k].gameObject.activeSelf && nuggetCount[k] > 0)
+            {
+                // バックパックに入りきらなかった古い分は、同じ物の別のかたまりに足して残す
+                for (int i = 0; i < n; i++)
+                    if (i != k && !Held(i) && nuggets[i].gameObject.activeSelf && nuggetKind[i] == nuggetKind[k] && nuggetOre[i] == nuggetOre[k]) { nuggetCount[i] += nuggetCount[k]; break; }
+            }   // 置きかえる古いかたまりは、消す前にバックパックへ
             if (k < 0)
                 for (int i = 0; i < n; i++) { int c = (nNugget + i) % n; if (!Held(c)) { k = c; break; } }
             if (k < 0) return;

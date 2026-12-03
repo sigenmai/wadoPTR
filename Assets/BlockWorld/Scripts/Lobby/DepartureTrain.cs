@@ -198,7 +198,10 @@ namespace BlockWorld
             if (player == null) return;
             int id = player.playerId;
             if (riders != null) for (int i = 0; i < riders.Length; i++) if (riders[i] == id) riders[i] = -1;
-            for (int i = 0; i < miners.Length; i++) if (miners[i] == id) miners[i] = 0;
+            bool wasMiner = false;
+            for (int i = 0; i < miners.Length; i++) if (miners[i] == id) { miners[i] = 0; wasMiner = true; }
+            // 潜っている途中で抜けた人：ノルマの人数から外す（残った人が全員分を背負わないように）
+            if (wasMiner && Haul() < RunQuota()) { if (leftRun != departMs) { leftRun = departMs; leftN = 0; } leftN++; }
         }
 
         /// <summary>レバー（TrainLever から）。隊長だけが引ける。</summary>
@@ -253,7 +256,9 @@ namespace BlockWorld
         bool seatsLocked;   // 出発のときに乗っていた席（riderMask は乗り場へ戻ると 0 になるので覚えておく）
 
         /// <summary>今の回のノルマ（出発のときに乗っていた人数で決まる。全員同じ）。</summary>
-        public int RunQuota() { return Mathf.RoundToInt(RunRules.Quota(seed, runRank, RunRules.CountBits(runMask)) * BetMul() / 10f) * 10; }
+        public int RunQuota() { return Mathf.RoundToInt(RunRules.Quota(seed, runRank, QuotaPeople()) * BetMul() / 10f) * 10; }
+        int leftRun = int.MinValue, leftN;
+        int QuotaPeople() { int n = RunRules.CountBits(runMask) - (leftRun == departMs ? leftN : 0); return n < 1 ? 1 : n; }
 
         // 倒れて失った人の数（その回の種ごと。全員帰還の協力ボーナスに使う）
         int deathSeed = int.MinValue, deaths;

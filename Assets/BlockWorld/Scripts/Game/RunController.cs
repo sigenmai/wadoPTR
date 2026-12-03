@@ -297,6 +297,8 @@ namespace BlockWorld
             for (int i = 0; i < c.Length; i++) { n += c[i]; if (c[i] > 0) value += MarketMath.Price(i, day) * c[i]; }
             int greed = Mathf.RoundToInt(value * RunRules.GreedRate(state.UsedCells(), state.TotalCells()));
             if (greed > 0) { state.Pay(greed); hud.PopCoin("+" + greed + " G"); runPaid += greed; }
+            int found = state.TakeFoundMoney();   // 宝箱・祭壇で見つけたお金は持ち帰って初めて自分のもの
+            if (found > 0) { state.Pay(found); hud.PopCoin("+" + found + " G"); }
             float since = quotaMs != 0 ? (Networking.GetServerTimeInMilliseconds() - quotaMs) / 1000f : 0f;
             int delay = Mathf.RoundToInt(value * EscapeMath.DelayBonus(since));   // 粘ったぶん
             if (delay > 0) { state.Pay(delay); hud.PopCoin("+" + delay + " G"); runPaid += delay; }
@@ -338,8 +340,9 @@ namespace BlockWorld
             if (downed && enemies != null) enemies.ReportStoodUp();
             downed = false;
             inMine = false;
-            state.BlockLastRow(false); state.oneModule = false;
-            state.LoseBackpack();
+            state.BlockLastRow(false);
+            state.LoseBackpack(); state.foundMoney = 0;   // 「モジュール 1 個だけ」の縛りの回は保険も効かない（縛りを外すのは後）
+            state.oneModule = false;
             riding = false; repairing = false;
             if (train != null) train.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, "NetMinerDied", train.departMs);
             if (caveLoop != null && caveBase >= 0f) { caveLoop.pitch = 1f; caveLoop.volume = caveBase; }

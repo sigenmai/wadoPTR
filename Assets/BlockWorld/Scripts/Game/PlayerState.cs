@@ -45,7 +45,7 @@ namespace BlockWorld
         [System.NonSerialized] public int[] facility;        // 施設のレベル（RunRules.F_*、1 から）
 
         const string K_MONEY = "bw.money", K_TIER = "bw.tier", K_PACK = "bw.pack", K_STORE = "bw.store.", K_ART = "bw.art.", K_FRAG = "bw.frag.",
-                     K_GAD = "bw.gad", K_MODS = "bw.mods", K_MODR = "bw.modR", K_MODL = "bw.modL", K_FAC = "bw.fac.", K_WEAPON = "bw.weapon", K_UNL = "bw.unlock";
+                     K_GAD = "bw.gad", K_MODS = "bw.mods", K_MODR = "bw.modR", K_MODL = "bw.modL", K_FAC = "bw.fac.", K_WEAPON = "bw.weapon", K_UNL = "bw.unlock", K_PERMIT = "bw.permit";
 
         void Start() { Ensure(); }
 
@@ -79,6 +79,7 @@ namespace BlockWorld
             for (int f = 0; f < RunRules.FACILITIES; f++)
                 if (PlayerData.TryGetInt(player, K_FAC + f, out v)) facility[f] = Mathf.Clamp(v, 1, RunRules.FACILITY_MAX);
             if (PlayerData.TryGetInt(player, K_WEAPON, out v)) weaponTier = Mathf.Clamp(v, 0, WeaponMath.TIERS - 1);
+            if (PlayerData.TryGetInt(player, K_PERMIT, out v)) permitRank = Mathf.Clamp(v, 0, RunRules.RANKS);
             if (PlayerData.TryGetInt(player, K_GAD, out v)) ownedGadgets = v;
             if (PlayerData.TryGetInt(player, K_UNL, out v)) unlockedGadgets = v;
             if (PlayerData.TryGetInt(player, K_MODS, out v)) ownedMods = v;
@@ -111,7 +112,7 @@ namespace BlockWorld
         {
             if (!loaded) return;   // 保存の読み込み前に書くと、前回までの記録を消してしまう
             W(0, K_MONEY, money); W(1, K_TIER, tier); W(2, K_PACK, packLevel);
-            W(3, K_WEAPON, weaponTier); W(4, K_UNL, unlockedGadgets); W(5, K_GAD, ownedGadgets); W(6, K_MODS, ownedMods); W(7, K_MODR, modR); W(8, K_MODL, modL);
+            W(3, K_WEAPON, weaponTier); W(4, K_UNL, unlockedGadgets); W(5, K_GAD, ownedGadgets); W(6, K_MODS, ownedMods); W(7, K_MODR, modR); W(8, K_MODL, modL); W(9, K_PERMIT, permitRank);
             int k = 16;
             for (int o = 0; o < MineGen.BLOCK_TYPES; o++) { if (IsOre(o)) WI(k, K_STORE, o, storage[o]); k++; }
             for (int a = 0; a < ArtifactMath.COUNT; a++) { WI(k, K_ART, a, artifacts[a]); k++; WI(k, K_FRAG, a, fragments[a]); k++; }
@@ -407,7 +408,10 @@ namespace BlockWorld
 
         public void FoundArtifact(int a) { if (a >= 0 && a < ArtifactMath.COUNT) runFound[a]++; }
 
-        public void AddMoney(int g) { money += g; Save(); }
+        /// <summary>鉱山で見つけたお金（宝箱・祭壇など）。生きて帰った時に払う（倒れたら失う）。</summary>
+        public void AddMoney(int g) { if (g > 0) foundMoney += g; }
+        [System.NonSerialized] public int foundMoney;
+        public int TakeFoundMoney() { int g = foundMoney; foundMoney = 0; return g; }
 
         /// <summary>
         /// 潜りの終わり：生還なら見つけた遺物を持ち帰り、行った層までの遺物のかけらをもらう（死んだら両方 0）。
@@ -489,6 +493,24 @@ namespace BlockWorld
                 }
             }
             int ko = keep >= 0 ? itemOre[keep] : 0, kc = keep >= 0 ? itemCount[keep] : 0;
+            // 倉庫の施設：レベルの数だけ、高い鉱石の山を倉庫へ回収する（保険の 1 山とは別）
+            int lv = FacilityLevel(RunRules.F_STORAGE);
+            if (lv > 0)
+            {
+                int day2 = Today();
+                for (int n = 0; n < lv; n++)
+                {
+                    int bi = -1, bv = 0;
+                    for (int i = 0; i < MAX_ITEMS; i++)
+                    {
+                        if (i == keep || itemKind[i] != BackpackMath.ITEM_ORE || itemCount[i] <= 0) continue;
+                        int v = MarketMath.Price(itemOre[i], day2) * itemCount[i];
+                        if (v > bv) { bv = v; bi = i; }
+                    }
+                    if (bi < 0) break;
+                    storage[itemOre[bi]] += itemCount[bi]; itemCount[bi] = 0;
+                }
+            }
             ClearBackpack();
             for (int k = 0; k < kc; k++) AddOre(ko);
         }
@@ -625,7 +647,15 @@ namespace BlockWorld
         public int FacilityLevel(int f) { Ensure(); return facility[f]; }
         public int BaseLevel() { Ensure(); return RunRules.BaseLevel(facility); }
         /// <summary>自分が隊長のときに選べる一番上のランク（拠点レベル ＋ 許可証の遺物）。</summary>
-        public int MaxRank() { Ensure(); return RunRules.MaxRankWithArtifacts(BaseLevel(), artifacts); }
+        /// <summary>行けるランク。一度そろえた許可証は記録として残る（強化で遺物を使っても下がらない）。</summary>
+        public int MaxRank()
+        {
+            Ensure();
+            int r = RunRules.MaxRankWithArtifacts(BaseLevel(), artifacts);
+            if (r > permitRank && loaded) { permitRank = r; Save(); }
+            return r > permitRank ? r : permitRank;
+        }
+        int permitRank;
 
         public static string FacilityName(int f)
         {
