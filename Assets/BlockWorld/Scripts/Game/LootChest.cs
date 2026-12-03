@@ -32,9 +32,16 @@ namespace BlockWorld
             DisableInteractive = false;
         }
 
+        public void PoolReset()
+        {
+            opened = world != null && world.IsPropUsed(world.PropIdOf(gameObject));
+            DisableInteractive = opened;
+        }
+
         public override void Interact()
         {
             if (opened || world == null || state == null) return;
+            world.MarkPropUsed(world.PropIdOf(gameObject));   // プールの入れ替えでまた開けられないように
             if (roll == null) { roll = new int[4]; pos3 = new int[3]; }
             world.ToBlock(transform.position + Vector3.up * 0.3f, pos3);
             int rank = world.Rank();   // その回のランク（乗り場で次の ★ を選んでも変わらない）

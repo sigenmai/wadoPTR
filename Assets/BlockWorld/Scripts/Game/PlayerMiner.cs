@@ -54,7 +54,8 @@ namespace BlockWorld
         float swingT = -1f;      // デスクトップの振りの進み（0〜1、-1 は止まっている）
         bool impactDone;
         Vector3 lastTip; bool tipValid;
-        float vrCooldown;
+        float vrCooldown, swingPath;
+        const float MIN_SWING = 0.3f;
         bool swordOut;
         public const int TOOL_NONE = 0, TOOL_PICK = 1, TOOL_SWORD = 2;
         int drawn = TOOL_NONE;
@@ -282,21 +283,22 @@ namespace BlockWorld
             float speed = d.magnitude / Mathf.Max(Time.deltaTime, 0.001f);
             Vector3 from = lastTip;
             lastTip = tip;
-            if (vrCooldown > 0f || speed < 1.6f || d.sqrMagnitude < 1e-6f) return;
+            if (speed >= 1.0f) swingPath += d.magnitude; else swingPath = 0f;   // 振りの長さ（小刻みに揺らすだけでは当たらない）
+            if (vrCooldown > 0f || speed < 1.6f || swingPath < MIN_SWING || d.sqrMagnitude < 1e-6f) return;
             float power = Mathf.Clamp(speed / 3.5f, 0.5f, 1.6f);   // 速いほど強い
             Vector3 nd = d.normalized;
             int wt = swordOut ? state.weaponTier : 0;
-            if (bat != null && bat.TryHit(from - nd * 0.15f, nd, d.magnitude + 0.5f)) { vrCooldown = 0.3f; Haptic(0.7f); return; }
+            if (bat != null && bat.TryHit(from - nd * 0.15f, nd, d.magnitude + 0.5f)) { vrCooldown = 0.3f; swingPath = 0f; Haptic(0.7f); return; }
             if (enemies != null && enemies.TryHit(from - nd * 0.15f, nd, d.magnitude + 0.45f, WeaponMath.Damage(wt), swordOut ? WeaponMath.HunterStagger(wt) : 0f))
             {
-                vrCooldown = 0.3f; Haptic(0.5f); return;
+                vrCooldown = 0.3f; swingPath = 0f; Haptic(0.5f); return;
             }
             RaycastHit hit;
             if (!Physics.Raycast(from - nd * 0.05f, nd, out hit, d.magnitude + 0.15f, MINE_MASK, QueryTriggerInteraction.Ignore) || hit.collider == null) return;
             world.ToBlock(hit.point - hit.normal * 0.05f, b3);
             int b = world.BlockAt(b3[0], b3[1], b3[2]);
             if (b == MineGen.AIR || MineGen.IsBorder(b3[0], b3[1], b3[2])) return;
-            vrCooldown = 0.22f;
+            vrCooldown = 0.22f; swingPath = 0f;
             if (swordOut) { Clank(hit.point); Haptic(0.3f); return; }
             if (b3[0] != tx || b3[1] != ty || b3[2] != tz) { tx = b3[0]; ty = b3[1]; tz = b3[2]; progress = 0f; }
             Strike(tx, ty, tz, power);

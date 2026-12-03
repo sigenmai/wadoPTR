@@ -1,6 +1,7 @@
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
+using VRC.SDK3.Persistence;
 using VRC.SDK3.UdonNetworkCalling;
 using VRC.Udon.Common.Interfaces;
 
@@ -146,7 +147,7 @@ namespace BlockWorld
             for (int k = 0; k < MineGen.BLOCK_TYPES; k++) tint[k] = MineBiome.Tint(biome, k);
             evN = RunRules.DrawEvents(seed, rank, ev);
             for (int s = 0; s < RS; s++) { key[s] = -1; ready[s] = false; spropN[s] = 0; }
-            lastKey = -2; genSlot = -1; digN = 0; blastN = 0; hot = false; hotSlot = -1;
+            usedN = 0; if (savedSeed == seed) LoadUsed(); lastKey = -2; genSlot = -1; digN = 0; blastN = 0; hot = false; hotSlot = -1;
             if (preSeed == seed && preN > 0) { for (int i = 0; i < preN; i++) Log(preLog[i]); preN = 0; preSeed = -1; }   // 作る前に届いていた記録
             for (int s2 = 0; s2 < chunkOfSlot.Length; s2++)
             {
@@ -837,9 +838,63 @@ namespace BlockWorld
             shownN = 0;
         }
 
+        // ---- 使った小物（宝箱・木箱・結晶など）を覚える：プールの入れ替えで復活しないように（その回の種のあいだ）----
+        int[] poolId; int[] usedIds = new int[256]; int usedN;
+
+        public int PropIdOf(GameObject g)
+        {
+            if (propPool == null || poolId == null) return -1;
+            for (int k = 0; k < propPool.Length; k++) if (propPool[k] == g) return poolId[k];
+            return -1;
+        }
+
+        public bool IsPropUsed(int id)
+        {
+            if (id < 0) return false;
+            for (int i = 0; i < usedN; i++) if (usedIds[i] == id) return true;
+            return false;
+        }
+
+        public void MarkPropUsed(int id)
+        {
+            if (id < 0 || IsPropUsed(id)) return;
+            if (usedN >= usedIds.Length) { int[] n = new int[usedIds.Length * 2]; System.Array.Copy(usedIds, n, usedN); usedIds = n; }
+            usedIds[usedN++] = id;
+            // 抜けて入り直しても同じ期の宝箱は開いたまま（自分の保存に）
+            savedSeed = currentSeed;
+            if (usedN <= MAX_SAVED_USED) { PlayerData.SetInt("bw.useSeed", currentSeed); PlayerData.SetInt("bw.useN", usedN); PlayerData.SetInt("bw.use" + (usedN - 1), id); }
+        }
+
+        const int MAX_SAVED_USED = 400;
+        int savedSeed = -1;
+
+        public override void OnPlayerRestored(VRCPlayerApi p)
+        {
+            if (p == null || !p.isLocal) return;
+            int v;
+            if (PlayerData.TryGetInt(p, "bw.useSeed", out v)) savedSeed = v;
+            if (savedSeed == currentSeed && currentSeed != -1) LoadUsed();
+        }
+
+        void LoadUsed()
+        {
+            VRCPlayerApi lp = Networking.LocalPlayer; if (lp == null) return;
+            int n, v;
+            if (!PlayerData.TryGetInt(lp, "bw.useN", out n)) return;
+            for (int i = 0; i < n && i < MAX_SAVED_USED; i++) if (PlayerData.TryGetInt(lp, "bw.use" + i, out v)) MarkLoaded(v);
+        }
+
+        void MarkLoaded(int id)
+        {
+            if (IsPropUsed(id)) return;
+            if (usedN >= usedIds.Length) { int[] n = new int[usedIds.Length * 2]; System.Array.Copy(usedIds, n, usedN); usedIds = n; }
+            usedIds[usedN++] = id;
+        }
+
         void PropStep()
         {
             if (propPool == null || poolStart == null) { propPass = -1; return; }
+            if (poolId == null || poolId.Length != propPool.Length) { poolId = new int[propPool.Length]; for (int k = 0; k < poolId.Length; k++) poolId[k] = -1; }
             float[] ring = { 10f, 20f, 34f, 56f, 90f };
             if (propPass < ring.Length)
             {
@@ -880,7 +935,14 @@ namespace BlockWorld
                     Vector3 lp = new Vector3(p[b + 1] / 16f + ox, p[b + 2] / 16f, p[b + 3] / 16f + oz);
                     t.localPosition = lp;
                     t.localRotation = Quaternion.Euler(0f, 90f * p[b + 4], 0f);
+                    int id = key[s] * 65536 + i;
+                    bool changed = poolId[k] != id; poolId[k] = id;
+                    int kd = PropMath.KindOf(m);
+                    bool gone = (kd == PropMath.LOOT || kd == PropMath.EAT || kd == PropMath.CRYSTAL || kd == PropMath.COCOON) && IsPropUsed(id);
+                    if (gone) { propPool[k].SetActive(false); continue; }   // 壊した・食べた物は戻さない
+                    bool was = propPool[k].activeSelf;
                     propPool[k].SetActive(true);
+                    if (changed || !was) { UdonSharpBehaviour ub = propPool[k].GetComponent<UdonSharpBehaviour>(); if (ub != null) ub.SendCustomEvent("PoolReset"); }   // 前に使った物は使った状態で
                     if (shownN < shownModel.Length) { shownModel[shownN] = m; shownPos[shownN] = lp; shownN++; }
                 }
             }

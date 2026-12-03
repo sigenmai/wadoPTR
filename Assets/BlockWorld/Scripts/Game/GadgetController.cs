@@ -246,6 +246,7 @@ namespace BlockWorld
             {
                 if (run.HasRestriction(RunRules.R_NO_WHISTLE)) { hud.Deny(); return; }
                 if (!run.QuotaDone()) { if (!run.CallCart()) hud.Deny(); return; }   // ノルマ前：トロッコを呼ぶ（ノルマが上がる）
+                if (run.world != null && run.world.season == MapCycle.S_COLLAPSE) { hud.Deny(); return; }   // 崩落：脱出地点まで歩く
                 if (state.TakeItem(k)) run.ReturnToLobby();
                 return;
             }

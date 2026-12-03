@@ -115,6 +115,7 @@ namespace BlockWorld
         float[] blindUntil;         // 煙玉で見失っている間（持ち主だけ）
         int[] viewType;             // 枠に出しているモデルの種類
         float ownerCheck;
+        float staggerImmune;
         float staggerUntil;         // ハンターがひるんでいる間（持ち主だけ）
         bool grabbed; float grabTick;
         float[] torchEat = new float[EnemyMath.SLOTS];   // 火虫が松明のそばにいる秒（持ち主だけ）
@@ -541,6 +542,8 @@ namespace BlockWorld
         public void NetStagger(float seconds)
         {
             Ensure();
+            if (Time.time < staggerImmune) return;   // ひるみのあとはしばらく効かない（何人で叩いても止め続けられない）
+            staggerImmune = Time.time + seconds + 6f;
             if (staggerUntil < Time.time + seconds) staggerUntil = Time.time + seconds;
             cd[0] = Mathf.Max(cd[0], seconds);
             if (info != null && info[0] >= 0 && TypeOf(info[0]) == EnemyMath.NUSHI) { PlayOneShot(0, EnemyMath.A_STAGGER); windup[0] = 0f; }   // ひるむと一撃も取り消す

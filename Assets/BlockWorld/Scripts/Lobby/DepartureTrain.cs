@@ -139,6 +139,8 @@ namespace BlockWorld
         /// <summary>賭けの台を触ったとき（乗り込み中ならだれでも）。</summary>
         public void SelectBet(int b)
         {
+            VRCPlayerApi me = Networking.LocalPlayer;
+            if (me != null && !me.isMaster) return;
             if (state != TrainMath.STATE_BOARDING || b < 0 || b > 3) return;
             if (Networking.IsOwner(gameObject)) NetSelectBet(b);
             else SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.Owner, nameof(NetSelectBet), b);
@@ -159,6 +161,8 @@ namespace BlockWorld
         [NetworkCallable(10)]
         public void NetSelectBet(int b)
         {
+            VRCPlayerApi caller = NetworkCalling.CallingPlayer;
+            if (caller != null && !caller.isMaster) return;   // 賭けはインスタンスの主が決める（ほかの人が勝手に全員を巻き込めない）
             if (!Networking.IsOwner(gameObject) || state != TrainMath.STATE_BOARDING || b < 0 || b > 3) return;
             bet = b == 3 && rank < 4 ? 2 : b;   // ×3 は ★4 から
             RequestSerialization();
@@ -218,7 +222,7 @@ namespace BlockWorld
         [NetworkCallable(10)]
         public void NetHaul(int runSeed, int value)
         {
-            if (runSeed != seed || value <= 0) return;
+            if (runSeed != seed || value <= 0 || value > 1000000) return;   // ありえない値は捨てる
             if (haulSeed != seed) { haulSeed = seed; haul = 0; }
             haul += value;
         }

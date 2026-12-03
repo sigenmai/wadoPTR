@@ -38,13 +38,23 @@ namespace BlockWorld
             sfx.transform.position = transform.position; sfx.pitch = pitch; sfx.PlayOneShot(c);
         }
 
+        public void PoolReset()
+        {
+            used = world != null && world.IsPropUsed(world.PropIdOf(gameObject));
+            DisableInteractive = used;
+            if (fireLight != null) fireLight.enabled = used && PropMath.KindOf(model) == PropMath.LIGHT;
+        }
+
+        void Mark() { if (world != null) world.MarkPropUsed(world.PropIdOf(gameObject)); }
+
         void Consume()
         {
+            Mark();
             used = true;
             DisableInteractive = true;
         }
 
-        void Vanish() { used = true; gameObject.SetActive(false); }
+        void Vanish() { Mark(); used = true; gameObject.SetActive(false); }
 
         Vector3 Spot() { return transform.position + Vector3.up * 0.6f; }
 
