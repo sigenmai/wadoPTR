@@ -80,7 +80,8 @@ namespace BlockWorld
         public const byte DEEP_SLAB = 59;
         public const byte DEEP_STAIRS_N = 60, DEEP_STAIRS_S = 61, DEEP_STAIRS_E = 62, DEEP_STAIRS_W = 63;
         public const byte DEEP_COLUMN = 64;    // 細い柱（10×10）
-        public const int BLOCK_TYPES = 65;
+        public const byte DEEP_WATER = 65;     // 深く暗い水（古都・墓地の谷。歩ける床として）
+        public const int BLOCK_TYPES = 66;
         public static bool IsShaped(int b) { return (b >= SLAB_DARK && b <= LANTERN) || (b >= SOUL_LANTERN && b <= DEEP_COLUMN); }
 
         /// <summary>掘ると鉱石になるブロック（石炭〜虹色の宝石・星の鉄）。</summary>

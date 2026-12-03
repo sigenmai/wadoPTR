@@ -535,6 +535,18 @@ def t_soul_lantern(rng):
 LOBBY_BLOCKS += [('deep_bricks', t_deep_bricks), ('deep_tiles', t_deep_tiles), ('deep_cracked', t_deep_cracked),
                  ('deep_chiseled', t_deep_chiseled), ('sculk', t_sculk), ('soul_lantern', t_soul_lantern)]
 
+def t_deep_water(rng):
+    """深く暗い水：ほとんど黒い紺に、細い横の光のさざ波（映りこみ）。"""
+    pal = ramp('#03070c', '#050c14', '#08121c', '#0c1a26', '#16303e', '#2a5466')
+    idx = speck(rng, 0, 2, 0.5)
+    for y in range(N):
+        if y % 4 == int(rng.integers(0, 2)):
+            x0 = int(rng.integers(0, N)); L = int(rng.integers(2, 6))
+            for k in range(L): idx[y, (x0 + k) % N] = 4 if k % 3 else 5
+    return paint(idx, pal)
+
+LOBBY_BLOCKS += [('deep_water', t_deep_water)]
+
 EMISSIVE = {
     'magma': lambda img: (img[..., 0].astype(int) > 180) & (img[..., 1].astype(int) > 80),
     'star_iron': lambda img: img[..., 2].astype(int) > 180,

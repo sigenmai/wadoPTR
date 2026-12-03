@@ -28,7 +28,7 @@ namespace BlockWorld
         public static float SpeedMul(int under, int at)
         {
             if (under == MineGen.SILK || at == MineGen.SILK) return SILK_SPEED;
-            return under == MineGen.WATER || at == MineGen.WATER ? WATER_SPEED : 1f;
+            return under == MineGen.WATER || at == MineGen.WATER || under == MineGen.DEEP_WATER || at == MineGen.DEEP_WATER ? WATER_SPEED : 1f;
         }
 
         /// <summary>回復（最後にダメージを受けてからの秒 since、dt 秒）。</summary>

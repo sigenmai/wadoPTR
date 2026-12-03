@@ -234,7 +234,7 @@ namespace BlockWorld
                 if (knockCooldown > 0f || speed < 1.8f) return;
                 world.ToBlock(hand, b3);
                 int b = world.BlockAt(b3[0], b3[1], b3[2]);
-                if (b == MineGen.AIR || b == MineGen.WATER || b == MineGen.LAVA) return;
+                if (b == MineGen.AIR || b == MineGen.WATER || b == MineGen.DEEP_WATER || b == MineGen.LAVA) return;
                 knockCooldown = 1.5f;
                 lp.PlayHapticEventInHand(VRC_Pickup.PickupHand.Left, 0.1f, 0.8f, 120f);
                 gadgets.Knock(hand);

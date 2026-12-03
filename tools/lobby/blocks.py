@@ -81,7 +81,7 @@ BLOCKS = {
     'beam_x': boxes((0, 5, 5, 16, 11, 11, LG, LG, LG)), 'beam_z': boxes((5, 5, 0, 11, 11, 16, LG, LG, LG)),
     'post_log': boxes((5, 0, 5, 11, 16, 11, LGT, LG, LGT)),
     'chain_post': boxes((6, 0, 6, 10, 16, 10, 'chain', 'chain', 'chain'), cutout=True),
-    'deep_bricks': cube('deep_bricks'), 'deep_tiles': cube('deep_tiles'), 'deep_cracked': cube('deep_cracked'), 'deep_chiseled': cube('deep_chiseled'), 'sculk': cube('sculk'),
+    'deep_water': cube('deep_water'), 'deep_bricks': cube('deep_bricks'), 'deep_tiles': cube('deep_tiles'), 'deep_cracked': cube('deep_cracked'), 'deep_chiseled': cube('deep_chiseled'), 'sculk': cube('sculk'),
     'soul_lantern': boxes((4, 2, 4, 12, 11, 12, AN, 'soul_lantern', AN), (7, 11, 7, 9, 16, 9, 'chain', 'chain', 'chain'), cutout=True),
     'deep_slab': boxes((0, 0, 0, 16, 8, 16, 'deep_tiles', 'deep_bricks', 'deep_tiles')),
     'deep_stairs_n': stairs('n', 'deep_bricks'), 'deep_stairs_s': stairs('s', 'deep_bricks'), 'deep_stairs_e': stairs('e', 'deep_bricks'), 'deep_stairs_w': stairs('w', 'deep_bricks'),
