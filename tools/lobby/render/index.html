@@ -50,7 +50,7 @@ window.ready = (async () => {
   const mine = meta.env === 'mine';
   // 洞窟のかすかな明るさ（鉱山はもっと暗く、頭のランプが主な光）
   scene.add(new THREE.HemisphereLight(meta.ambient ? 0x6aa8c0 : 0x8a98b4, 0x2a2420, meta.ambient || (mine ? 0.18 : 0.7)));
-  if (mine) { const fc = meta.ambient ? 0x0a1c24 : 0x05060a; scene.fog = new THREE.FogExp2(fc, meta.ambient ? 0.022 : 0.045); scene.background = new THREE.Color(fc); }   // ambient：形を確かめる確認画像だけ明るく（青い霧）
+  if (mine) { const fc = meta.ambient ? 0x0a1c24 : 0x05060a; scene.fog = new THREE.FogExp2(fc, meta.ambient ? 0.006 : 0.045); scene.background = new THREE.Color(fc); }   // ambient：形を確かめる確認画像だけ明るく（青い霧）
   window.headLamp = new THREE.PointLight(0xffdcaa, mine ? 9 : 0, 14, 1.6); scene.add(window.headLamp);
   // 点の光（溶岩・ランタン・結晶）
   for (const [x, y, z, r, g, b, range, inten] of meta.lights) {
