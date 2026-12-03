@@ -73,3 +73,37 @@ public class AbyssGenSpeed
         TestContext.WriteLine("chunks " + n + " mixed " + mixed + " ms/chunk " + sw.Elapsed.TotalMilliseconds / n);
     }
 }
+
+public class AbyssDataSize
+{
+    /// <summary>ABYSS_SIZE=1 で、縦穴全体の中身を詰めた大きさを見積もる（深さ方向に間引いて数え、掛け戻す）。</summary>
+    [Test]
+    public void Estimate()
+    {
+        if (Environment.GetEnvironmentVariable("ABYSS_SIZE") == null) Assert.Ignore("ABYSS_SIZE not set");
+        int step = int.Parse(Environment.GetEnvironmentVariable("ABYSS_SIZE_STEP") ?? "32");
+        byte[] b = new byte[4096]; float[] w = new float[27 + 1024];
+        long chunks = 0, mixed = 0, rle = 0, rleShallow = 0;
+        int nc = AbyssGen.CHUNKS_W;
+        for (int cy = AbyssGen.CHUNKS_H - 1; cy >= 0; cy -= step)
+        {
+            int d = AbyssGen.DepthOfY(cy * 16 + 8); if (d < 0) continue;
+            float rmax = AbyssGen.BaseRadius(d) * 1.12f + 12f + AbyssGen.WALL_BAND;
+            for (int cz = 0; cz < nc; cz++)
+                for (int cx = 0; cx < nc; cx++)
+                {
+                    float dx = cx * 16 + 8 - AbyssGen.CENTER, dz = cz * 16 + 8 - AbyssGen.CENTER;
+                    float dist = (float)Math.Sqrt(dx * dx + dz * dz);
+                    if (dist > rmax + 12f || dist < AbyssGen.BaseRadius(d) * 0.7f - 40f) continue;
+                    chunks++;
+                    if (AbyssGen.GenChunk(b, w, 1, cx, cy, cz) != 2) { rle += 2; continue; }
+                    mixed++;
+                    int runs = 0; for (int i = 0; i < 4096; i++) if (i == 0 || (b[i] == MineGen.AIR) != (b[i - 1] == MineGen.AIR)) runs++;   // 形だけ（空気か否か）
+                    rle += runs * 2;
+                    float r = AbyssGen.ShaftRadius(1, d, (float)Math.Atan2(dz, dx) + (dz < 0 ? 6.2831853f : 0));
+                    if (dist < r + 40f) rleShallow += runs * 2; else rleShallow += 2;
+                }
+        }
+        TestContext.WriteLine($"step {step}: chunks {chunks * step} mixed {mixed * step} rleMB {rle * step / 1e6:F1} shallow(<=40)MB {rleShallow * step / 1e6:F1}");
+    }
+}

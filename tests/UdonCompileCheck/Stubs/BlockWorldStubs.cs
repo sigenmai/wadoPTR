@@ -63,3 +63,13 @@ namespace VRC.SDKBase
         public VRC_Pickup GetPickupInHand(VRC_Pickup.PickupHand hand) => null;
     }
 }
+
+namespace UnityEngine
+{
+    public struct Color32 { public byte r, g, b, a; public Color32(byte r, byte g, byte b, byte a) { this.r = r; this.g = g; this.b = b; this.a = a; } }
+    public partial class Texture2D : Texture
+    {
+        public Color32[] GetPixels32() => new Color32[0];
+        public Color[] GetPixels(int x, int y, int w, int h) => new Color[0];
+    }
+}

@@ -246,7 +246,7 @@ namespace UnityEngine
         public FilterMode filterMode { get; set; }
     }
 
-    public sealed class Texture2D : Texture
+    public sealed partial class Texture2D : Texture
     {
         public Texture2D(int width, int height) { }
         public static Texture2D whiteTexture => null;
