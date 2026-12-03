@@ -75,6 +75,10 @@ def amphR(y):
 damph = np.sqrt((xs - AMC[0]) ** 2 + (zs - AMC[1]) ** 2) + noise((X, Y, Z), 12, 33, 2) * 3
 back_solid = (damph > amphR(ys)) & (zs > 70)
 solid |= back_solid
+# 奥の壁に V 字の切れ目：遠くの霞んだ柱が見える抜け
+notch = (zs > 95) & (ys > 150 + np.abs(xs - 92) * 1.6 + noise((X, Y, Z), 8, 51, 1) * 6)
+solid &= ~notch
+back_solid &= ~notch
 back = np.full((X, Y), Z - 1.0)
 for x in range(X):
     for y in range(Y):
@@ -135,6 +139,10 @@ for y0 in range(24, Y - 6, 11):
         mid = np.abs(np.arange(X)[:, None] - (canyon[None, :] + 20)) < (14 + y * 0.12)
         grow &= ~mid
         solid[:, y, :] |= grow
+# ---- 宙に浮いた欠片を取り除く（地面につながらない塊）----
+lab, nlab = ndimage.label(solid)
+keep = np.unique(lab[:, 0, :]); keep = keep[keep > 0]
+solid &= np.isin(lab, keep)
 # ---- 材質 ----
 strata = (ys + (noise((X, Y, Z), 24, 5, 2) * 6).astype(int))
 band = (strata // 5) % 4
@@ -167,14 +175,14 @@ water = (~solid) & (ys <= WATER_Y) & (ys >= 2)
 B[water] = ID['water']
 # 滝：奥の壁の切れ込みから
 fx = 96
-for y in range(WATER_Y, 186):
+for y in range(WATER_Y, 150):
     for x in range(fx - 4 + int(2 * np.sin(y / 9)), fx + 5 + int(2 * np.sin(y / 9))):
         zb = int(back[x, y]) if y < Y else Z - 1
         for z in range(zb - 2, zb + 1):
             if 0 <= z < Z and solid[x, y, min(Z - 1, z + 3)]: solid[x, y, z] = False; B[x, y, z] = ID['fall']
 # 落ち口の上は川（棚）
-B[fx - 5:fx + 6, 182:186, int(back[fx, 185]) - 2:Z] = 0
-B[fx - 5:fx + 6, 181, int(back[fx, 185]) - 2:Z] = ID['water']
+B[fx - 5:fx + 6, 150:154, int(back[fx, 149]) - 2:Z] = 0
+B[fx - 5:fx + 6, 149, int(back[fx, 149]) - 2:Z] = ID['water']
 
 # ---- 廃墟の窓：煉瓦の面に縦長のアーチ窓を等間隔にくり抜く ----
 isb = (B >= ID['brick']) & (B <= ID['brick_big'])
@@ -193,13 +201,13 @@ for ang in np.linspace(np.pi * 1.12, np.pi * 1.88, 9):
     tx, tz = -np.sin(ang), np.cos(ang)
     for y in range(ytop, 2, -1):
         for w in range(-wid, wid + 1):
-            x = z = -1
+            x = z = -1; hitw = False
             for rr in np.arange(20, 140, 0.5):   # 中心から外へ進み、最初の岩の手前
                 qx = int(round(AMC[0] + np.cos(ang) * rr + tx * w * 0.9)); qz = int(round(AMC[1] + np.sin(ang) * rr + tz * w * 0.9))
                 if not (1 <= qx < X - 1 and 1 <= qz < Z - 1): break
-                if solid[qx, y, qz] and B[qx, y, qz] != ID['fall']: break
+                if solid[qx, y, qz] and B[qx, y, qz] != ID['fall']: hitw = True; break
                 x, z = qx, qz
-            if x < 0 or z >= Z - 1 or z < 72: continue
+            if not hitw or x < 0 or z >= Z - 1 or z < 72: continue
             if B[x, y, z] in (0, ID['vine']): B[x, y, z] = ID['fall']; solid[x, y, z] = False
             if y == ground[x, z] + 1: fallcols.append((x, z))
 # 滝つぼのしぶき
@@ -276,6 +284,7 @@ if __name__ == '__main__':
         {'name': 'v2_arch', 'eye': [140, 160, 10], 'look': [70, 140, 90], 'fov': 65},
         {'name': 'v3_high', 'eye': [90, 228, 4], 'look': [80, 60, 110], 'fov': 70},
         {'name': 'v4_fall', 'eye': [80, 60, 30], 'look': [96, 110, 140], 'fov': 70},
+        {'name': 'v6_notch', 'eye': [95, 205, 20], 'look': [92, 175, 300], 'fov': 75},
         {'name': 'v5_amph', 'eye': [88, 90, 12], 'look': [88, 110, 140], 'fov': 80},
     ]
     # 色むら：岩は場所と高さで暖色・冷色・苔色に揺らす
@@ -291,5 +300,5 @@ if __name__ == '__main__':
     r2 = np.random.default_rng(5)
     for i in range(18):
         ang = np.pi * (0.15 + 0.7 * r2.random()); dist = r2.uniform(260, 700)
-        far.append([88 + np.cos(ang) * dist * 1.2 - 60, 75 + np.sin(ang) * dist, r2.uniform(14, 40), r2.uniform(160, 420)])
-    mesh.build(B, KINDS, atlas, out, tint=tint, extra=dict(farPillars=far, ** {'views': views, 'sky': [0.78, 0.85, 0.90], 'fogDensity': 0.0042, 'fog': [0.82, 0.86, 0.84], 'ambI': 1.5, 'sunI': 3.4, 'sun': [-0.5, 0.75, -0.2]}))
+        far.append([92 + np.cos(ang) * dist * 0.6, Z + 60 + np.sin(ang) * dist * 0.8, r2.uniform(14, 40), r2.uniform(160, 420)])
+    mesh.build(B, KINDS, atlas, out, tint=tint, extra=dict(farPillars=far, shafts=[[80, 60, 6], [100, 90, 4], [70, 40, 3], [120, 70, 5]], ** {'views': views, 'sky': [0.78, 0.85, 0.90], 'fogDensity': 0.0042, 'fog': [0.82, 0.86, 0.84], 'ambI': 1.5, 'sunI': 3.4, 'sun': [-0.5, 0.75, -0.2]}))
