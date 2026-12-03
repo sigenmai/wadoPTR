@@ -53,3 +53,23 @@ public class AbyssLodTests
         }
     }
 }
+
+public class AbyssGenSpeed
+{
+    [Test]
+    public void WallChunkCost()
+    {
+        byte[] b = new byte[4096]; float[] w = new float[27 + 1024];
+        // 縁のすぐ下、壁の面にかかる区画をいくつか
+        var sw = System.Diagnostics.Stopwatch.StartNew(); int n = 0, mixed = 0;
+        int cy = AbyssGen.CHUNKS_H - 4;
+        for (int a = 0; a < 64; a++)
+        {
+            float ang = a / 64f * 6.2831853f, r = AbyssGen.ShaftRadius(1, 50, ang);
+            int cx = (int)((AbyssGen.CENTER + Mathf.Cos(ang) * r) / 16), cz = (int)((AbyssGen.CENTER + Mathf.Sin(ang) * r) / 16);
+            if (AbyssGen.GenChunk(b, w, 1, cx, cy, cz) == 2) mixed++;
+            n++;
+        }
+        TestContext.WriteLine("chunks " + n + " mixed " + mixed + " ms/chunk " + sw.Elapsed.TotalMilliseconds / n);
+    }
+}

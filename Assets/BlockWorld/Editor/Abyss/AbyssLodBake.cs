@@ -62,3 +62,33 @@ namespace BlockWorld
         }
     }
 }
+
+namespace BlockWorld
+{
+    /// <summary>試し：今のシーンに大縦穴（遠景 + 近くの細かい地形）を置く。メニュー：BlockWorld/Abyss/Place In Scene。</summary>
+    public static class AbyssScenePlace
+    {
+        public const int POOL = 320;
+
+        [UnityEditor.MenuItem("BlockWorld/Abyss/Place In Scene")]
+        public static void Place()
+        {
+            if (UnityEngine.GameObject.Find("AbyssFar") == null) AbyssLodBake.Bake();
+            var old = UnityEngine.GameObject.Find("AbyssNear");
+            if (old != null) UnityEngine.Object.DestroyImmediate(old);
+            var near = new UnityEngine.GameObject("AbyssNear");
+            near.transform.position = new UnityEngine.Vector3(-AbyssGen.CENTER, -AbyssGen.WORLD_H, -AbyssGen.CENTER);
+            UnityEngine.MeshFilter[] f; UnityEngine.MeshCollider[] c;
+            BlockWorld.EditorTools.PerfTestBuilder.MakeChunks(near.transform, BlockWorld.EditorTools.PerfTestBuilder.EnsureMaterial(), out f, out c, POOL);
+            var w = UdonSharpEditor.UdonSharpUndo.AddComponent<AbyssWorld>(near);
+            w.chunkFilters = f; w.chunkColliders = c; w.root = near.transform; w.seed = AbyssLodBake.SEED;
+            UdonSharpEditor.UdonSharpEditorUtility.CopyProxyToUdon(w);
+            // 出発点：らせんの坂の上端（深さ 4）
+            int[] p = new int[3];
+            AbyssGen.RampPoint(AbyssLodBake.SEED, 4f, 0f, p);
+            var spawn = new UnityEngine.GameObject("AbyssSpawn");
+            spawn.transform.position = near.transform.position + new UnityEngine.Vector3(p[0] + 0.5f, p[1] + 1.2f, p[2] + 0.5f);
+            UnityEngine.Debug.Log("[Abyss] placed. spawn at " + spawn.transform.position + " (VRC_SceneDescriptor の spawns に入れる)");
+        }
+    }
+}
