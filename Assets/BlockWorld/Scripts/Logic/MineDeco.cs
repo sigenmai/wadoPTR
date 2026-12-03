@@ -864,6 +864,31 @@ namespace BlockWorld
             if (MineGen.Range(rng, 100) < 50) AddProp(props, count, MODEL_LOOT_CHEST, hx + 0.5f + (doorDir == 0 ? 1f : -1f), fy + 1, hz - 0.5f, doorDir == 0 ? 1 : 3);
         }
 
+        /// <summary>
+        /// 足場の橋：a0..a1（alongX なら x 方向）、もう一方の座標 c を中心に幅 3。床は濃い板、両側に手すり。
+        /// 4 マスおきに丸太の脚を底（bottom）まで下ろし、4 段ごとに梁で筋交い。
+        /// </summary>
+        static void TrestleBridge(byte[] b, int a0, int a1, int c, int y, bool alongX, int bottom)
+        {
+            for (int a = a0; a <= a1; a++)
+            {
+                for (int w = -1; w <= 1; w++) { int x = alongX ? a : c + w, z = alongX ? c + w : a; Set(b, x, y, z, MineGen.PLANKS_DARK); }
+                if (alongX) { Set(b, a, y + 1, c - 2, MineGen.FENCE_X); Set(b, a, y + 1, c + 2, MineGen.FENCE_X); }
+                else { Set(b, c - 2, y + 1, a, MineGen.FENCE_Z); Set(b, c + 2, y + 1, a, MineGen.FENCE_Z); }
+                if (((a - a0) % 4) != 2) continue;
+                for (int w = -1; w <= 1; w += 2)
+                {
+                    int x = alongX ? a : c + w, z = alongX ? c + w : a;
+                    for (int yy = y - 1; yy > bottom && !Solid(b, x, yy, z); yy--) Set(b, x, yy, z, MineGen.LOG_DARK);
+                }
+                for (int yy = y - 3; yy > bottom + 1; yy -= 4)   // 脚と脚の間の梁
+                {
+                    int x = alongX ? a : c, z = alongX ? c : a;
+                    if (!Solid(b, x, yy, z)) Set(b, x, yy, z, alongX ? MineGen.BEAM_Z : MineGen.BEAM_X);
+                }
+            }
+        }
+
         /// <summary>四角錐の瓦屋根（底の半幅 r、y から上へ）。</summary>
         static void PyramidRoof(byte[] b, int cx, int y, int cz, int r)
         {
@@ -1281,22 +1306,21 @@ namespace BlockWorld
                 Dome(b, cx, fy + 7, cz, 6, 6, 6f);
                 FillBox(b, cx - 8, fy - D - 1, cz - 8, cx + 8, fy - D - 1, cz + 8, layer >= 2 ? MineGen.LAVA : MineGen.WATER);   // 底
                 for (int k = 0; k < 30; k++) Set(b, cx - 8 + MineGen.Range(rng, 17), fy - D, cz - 8 + MineGen.Range(rng, 17), MineGen.GRAVEL);   // がれき
-                // 上の段：十字の橋（幅 3、両はしに手すりの代わりの縁）
-                FillBox(b, cx - R, fy - 1, cz - 1, cx + R, fy - 1, cz + 1, MineGen.PLANKS);
-                FillBox(b, cx - 1, fy - 1, cz - R, cx + 1, fy - 1, cz + R, MineGen.PLANKS);
-                // 下の段：斜めにずらした 2 本の橋（7 下）
-                FillBox(b, cx - R + 2, fy - 8, cz + 5, cx + R - 2, fy - 8, cz + 6, MineGen.PLANKS);
-                FillBox(b, cx - 6, fy - 8, cz - R + 2, cx - 5, fy - 8, cz + R - 2, MineGen.PLANKS);
-                // 橋の脚（柱）：底から橋まで
-                for (int k = -R + 3; k <= R - 3; k += 5)
+                // 上の段：十字の橋（濃い板の床と手すり）と、下の段の 2 本の橋
+                TrestleBridge(b, cx - R, cx + R, cz, fy - 1, true, fy - D);
+                TrestleBridge(b, cz - R, cz + R, cx, fy - 1, false, fy - D);
+                TrestleBridge(b, cx - R + 2, cx + R - 2, cz + 6, fy - 8, true, fy - D);
+                TrestleBridge(b, cz - R + 2, cz + R - 2, cx - 6, fy - 8, false, fy - D);
+                // 交差の真ん中は手すりを抜く
+                for (int k = -1; k <= 1; k++) { Set(b, cx + k, fy, cz - 2, MineGen.AIR); Set(b, cx + k, fy, cz + 2, MineGen.AIR); Set(b, cx - 2, fy, cz + k, MineGen.AIR); Set(b, cx + 2, fy, cz + k, MineGen.AIR); }
+                Air(b, cx - 1, fy, cz - 1, cx + 1, fy + 2, cz + 1);
+                // 橋のたもとの柱の上にランタン、橋の下に鎖で吊ったランタン
+                for (int k = -R + 2; k <= R - 2; k += 6)
                 {
-                    for (int y = fy - D; y < fy - 1; y++)
-                    {
-                        if (y < fy - 8 || (k != -2 && k != 3)) { Set(b, cx + k, y, cz - 1, MineGen.PLANKS); Set(b, cx + k, y, cz + 1, MineGen.PLANKS); }
-                        Set(b, cx - 1, y, cz + k, MineGen.PLANKS); Set(b, cx + 1, y, cz + k, MineGen.PLANKS);
-                    }
-                    for (int y = fy - D; y < fy - 8; y++) { Set(b, cx + k, y, cz + 5, MineGen.PLANKS); Set(b, cx - 6, y, cz + k, MineGen.PLANKS); }
-                    Air(b, cx + k, fy - 1, cz - 1, cx + k, fy - 1, cz - 1); Set(b, cx + k, fy - 1, cz - 1, MineGen.PLANKS);
+                    if (Mathf.Abs(k) < 3) continue;
+                    Set(b, cx + k, fy, cz - 2, MineGen.POST); Set(b, cx + k, fy + 1, cz - 2, MineGen.LANTERN);
+                    Set(b, cx + 2, fy, cz + k, MineGen.POST); Set(b, cx + 2, fy + 1, cz + k, MineGen.LANTERN);
+                    for (int c = 0; c < 3; c++) Set(b, cx + k, fy - 2 - c, cz, c == 2 ? MineGen.LANTERN : MineGen.CHAIN);
                 }
                 // レール・トロッコ・灯り
                 for (int k = -R + 1; k <= R - 1; k += 2)
@@ -1311,14 +1335,17 @@ namespace BlockWorld
                     AddProp(props, count, MODEL_WALL_LANTERN, cx + 2.4f, fy, cz + k + 0.5f, 1);
                     AddProp(props, count, MODEL_WALL_LANTERN, cx + k + 0.5f, fy - 7, cz + 5.5f, 0);
                 }
-                // 吊られた足場（四隅の空中、縄の杭つき）と、その上の宝箱
+                // 吊られた足場（3×3 の板と手すり、四隅から天井へ鎖）と、その上の宝箱
                 for (int q = 0; q < 2; q++)
                 {
                     int hx = cx + (q == 0 ? 8 : -9), hz = cz + (q == 0 ? -8 : 9), hy = fy - 4 - q * 5;
-                    FillBox(b, hx - 1, hy, hz - 1, hx + 1, hy, hz + 1, MineGen.PLANKS);
-                    for (int y = hy + 1; y < fy + 7; y++) if (!Solid(b, hx, y, hz)) Set(b, hx, y, hz, MineGen.PLANKS);   // 吊る綱（柱）
-                    AddProp(props, count, MODEL_LOOT_CHEST, hx - 0.3f, hy + 1, hz + 0.5f, q);
-                    AddProp(props, count, MODEL_ROPE_POST, hx + 1.4f, hy + 1, hz - 0.4f, q);
+                    FillBox(b, hx - 1, hy, hz - 1, hx + 1, hy, hz + 1, MineGen.PLANKS_DARK);
+                    for (int k = -1; k <= 1; k++) { Set(b, hx + k, hy + 1, hz - 1, MineGen.FENCE_X); Set(b, hx + k, hy + 1, hz + 1, MineGen.FENCE_X); }
+                    Set(b, hx - 1, hy + 1, hz, MineGen.FENCE_Z);
+                    for (int sx = -1; sx <= 1; sx += 2)
+                        for (int y = hy + 2; y < fy + 9 && !Solid(b, hx + sx, y, hz + sx); y++) Set(b, hx + sx, y, hz + sx, MineGen.CHAIN);
+                    Set(b, hx, hy - 1, hz, MineGen.LANTERN);
+                    AddProp(props, count, MODEL_LOOT_CHEST, hx + 0.5f, hy + 1, hz + 0.5f, q);
                 }
                 // 壁ぞいの灯り（2 段の輪）と、段々の岩棚に光る苔（竪穴の深さが見える）
                 for (int ring = 0; ring < 2; ring++)
