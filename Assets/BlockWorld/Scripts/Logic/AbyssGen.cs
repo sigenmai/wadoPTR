@@ -19,7 +19,8 @@ namespace BlockWorld
         public const int WORLD_W = 8192, WORLD_H = 8192, CENTER = 4096, CS = 16;
         public const int CHUNKS_W = WORLD_W / CS, CHUNKS_H = WORLD_H / CS;
         public const int LAYERS = 8, LAYER_DEPTH = 1024;
-        public const float R_TOP = 384f, R_BOTTOM = 128f;
+        public const float R_TOP = 1400f, R_BOTTOM = 180f;   // 一番上の段・一番下の段の半径
+        public const int TIERS = 24;                         // 段の数（層ごとに 3 段）
         public const float RAMP_SLOPE = 3f;      // 横 3 マスで 1 マス下る
         public const int RAMP_WIDTH = 5;          // 壁から内へ張り出す幅
         public const int RAMP_THICK = 3;          // 坂の厚み
@@ -84,16 +85,47 @@ namespace BlockWorld
         public static int OrePerMille(int l) { return 6 + l * 2; }
 
         // ---- 縦穴の形 ----
-        /// <summary>深さ d・角度 a（ラジアン）での縦穴の半径。</summary>
+        // ---- 段（台地）----
+        /// <summary>深さ d の段の番号（0..TIERS-1）。層 1 つに 3 段。</summary>
+        public static int TierOf(float d) { int i = Mathf.FloorToInt(d * 3f / LAYER_DEPTH); return i < 0 ? 0 : i >= TIERS ? TIERS - 1 : i; }
+        /// <summary>段 i の上端の深さ（この深さが、1 つ上の段の崖の下＝この段の台地の面）。</summary>
+        public static int TierTop(int i) { return i * LAYER_DEPTH / 3; }
+        public static float TierHeight(int i) { return TierTop(i + 1) - TierTop(i); }
+        /// <summary>段 i の基本の半径（上から下へ等比で細くなる。段ごとにがくんと内へ）。</summary>
+        public static float TierRadius(int i) { return R_TOP * Mathf.Pow(R_BOTTOM / R_TOP, i / (float)(TIERS - 1)); }
+
+        /// <summary>
+        /// 深さ d・角度 a（ラジアン）での縦穴の半径。段の中は少しだけ上が広い崖、段の境で内へ大きく縮む（その差が台地）。
+        /// うねりは段をまたいで続く大きな形（岬・入り江が上下でそろう）＋段ごとの小さなずれ。
+        /// </summary>
         public static float ShaftRadius(int seed, float d, float a)
         {
-            float t = Mathf.Clamp01(d / WORLD_H);
-            float baseR = R_TOP + (R_BOTTOM - R_TOP) * t;
-            // 角度 6 区切り・深さ 512 の格子でゆらぐ（壁が丸すぎないように）
-            // 角度の方向は一周でつながる（継ぎ目で壁と坂が段違いにならないように）
-            float w = NoiseRing(seed ^ 0x1F3, a * 0.9549297f, 6, d / 512f) - 0.5f;   // 一周 6 区切り
-            float w2 = NoiseRing(seed ^ 0x2C7, a * 2.5464790f, 16, d / 96f) - 0.5f;  // 一周 16 区切り（細かい凹凸）
-            return baseR * (1f + 0.22f * w) + 10f * w2;
+            float baseR = BaseRadius(d);
+            float ring = a * 0.9549297f;   // 一周 6
+            float w = NoiseRing(seed ^ 0x1F3, ring, 6, d / 1500f) - 0.5f;
+            int ti = TierOf(d);
+            float wt = NoiseRing(seed ^ (0x2A1 + ti * 17), a * 1.5915494f, 10, 0f) - 0.5f;   // 段ごと（一周 10）
+            float w2 = NoiseRing(seed ^ 0x2C7, a * 2.5464790f * (baseR / 384f > 1f ? baseR / 384f : 1f), 16 * Mathf.Max(1, Mathf.RoundToInt(baseR / 384f)), d / 96f) - 0.5f;
+            return baseR * (1f + 0.20f * w + 0.03f * wt) + 10f * (baseR / 384f) * w2;
+        }
+
+        /// <summary>深さ d の基本の半径（段の半径。段の中では上ほど 2% 広い）。</summary>
+        public static float BaseRadius(float d)
+        {
+            if (d < 0f) d = 0f;
+            int i = TierOf(d);
+            float t = (d - TierTop(i)) / TierHeight(i);
+            return TierRadius(i) * (1f + 0.02f * (1f - Mathf.Clamp01(t)));
+        }
+
+        /// <summary>区画の中では上下の半径を直線でつなぐ（区画が段の境をまたぐ時だけ、そのマスで直接）。GenChunk と ShapeAt で同じ値。</summary>
+        public static float ChunkRadius(int seed, int y, float a)
+        {
+            int y0 = y - (y & (CS - 1)), yl = y & (CS - 1);
+            int dTop = DepthOfY(y0 + CS - 1), dBot = DepthOfY(y0);
+            if (TierOf(dTop) != TierOf(dBot)) return ShaftRadius(seed, DepthOfY(y), a);
+            float rTop = ShaftRadius(seed, dTop, a), rBot = ShaftRadius(seed, dBot, a);
+            return rTop + (rBot - rTop) * ((float)(CS - 1 - yl) / (CS - 1));
         }
 
         // ---- 壁の起伏（段と棚）----
@@ -154,20 +186,23 @@ namespace BlockWorld
         /// <summary>半径 r で 1 周したときに下る深さ（傾き 1:RAMP_SLOPE）。</summary>
         public static float RampPitch(float r) { return 2f * Mathf.PI * r / RAMP_SLOPE; }
 
-        /// <summary>深さ d での縦穴の基本の半径（ゆらぎ無し）。上から下へまっすぐ細くなる。</summary>
-        public static float BaseRadius(float d) { return R_TOP + (R_BOTTOM - R_TOP) * Mathf.Clamp01(d / WORLD_H); }
+        /// <summary>深さ d の段での坂の 1 周の深さ（段の基本の半径で決める。段の中で一定）。</summary>
+        public static float RampPitchAt(float d) { return RampPitch(TierRadius(TierOf(d))); }
 
         /// <summary>
-        /// 地表から深さ d までに、坂が何周するか。半径が細くなるので 1 周で下る深さも減る：
-        /// T(d) = ∫ dd / pitch = 3/(2π c) · ln(R0 / (R0 - c d))、c = (R_TOP - R_BOTTOM) / WORLD_H。
-        /// 坂の面は「T(d) − 角度/2π が整数」になる所（深くても段差がずれない）。
+        /// 坂の周の数。段ごとに別の坂：段 i の上端で RampPhase(i) から始まり、傾き 1:RAMP_SLOPE で下る。
+        /// 段の高さより 1 周の深さの方が長いので、1 つの段では坂は 1 周しない（崖を斜めに下りて下の台地に着く → 台地を歩いて次の段の降り口へ）。
+        /// 坂の面は「RampTurns(d) − 角度/2π が整数」になる所。
         /// </summary>
         public static float RampTurns(float d)
         {
-            float c = (R_TOP - R_BOTTOM) / WORLD_H;
-            float dd = Mathf.Clamp(d, 0f, WORLD_H);
-            return RAMP_SLOPE / (2f * Mathf.PI * c) * Mathf.Log(R_TOP / (R_TOP - c * dd));
+            float dd = Mathf.Clamp(d, 0f, WORLD_H - 1);
+            int i = TierOf(dd);
+            return RampPhase(i) + (dd - TierTop(i)) / RampPitch(TierRadius(i));
         }
+
+        /// <summary>段 i の坂の降り口の角度（周の割合 0..1）。</summary>
+        public static float RampPhase(int i) { return Hash(0x5E1, i, 0, 0); }
 
         /// <summary>坂の面からの深さ（負 = 面より上。範囲 −pitch/2..pitch/2）。</summary>
         public static float RampOffset(int d, float a, float turns, float pitch)
@@ -232,8 +267,9 @@ namespace BlockWorld
                     work[k + 2] = ShaftRadius(seed, dTop, a); work[k + 3] = ShaftRadius(seed, dBot, a);
                     if (dist < minDist) minDist = dist; if (dist > maxDist) maxDist = dist;
                 }
+            bool crossTier = TierOf(dTop) != TierOf(dBot);
             // 全部が縦穴の内側（坂にも届かない）：空気
-            float rMax = R_TOP * 1.25f + 12f;
+            float rMax = BaseRadius(dTop) * 1.3f + 12f;
             if (maxDist < R_BOTTOM * 0.7f - RAMP_WIDTH - 20f) { Fill(out16, MineGen.AIR); return 0; }
             // 全部が壁の奥（洞窟も無い）：岩
             int layerMid = LayerOf((dTop + dBot) / 2);
@@ -249,7 +285,7 @@ namespace BlockWorld
                 int l = LayerOf(d);
                 byte rock = RockOf(l);
                 float ty = (float)(CS - 1 - y) / (CS - 1);   // 0 = 上の半径、1 = 下の半径
-                float pitchRow = RampPitch(BaseRadius(d)), turnsRow = RampTurns(d);
+                float pitchRow = RampPitchAt(d), turnsRow = RampTurns(d);
                 float fy = ((y0 + y) & 31) / 32f, gy6 = ((y0 + y) & 63) / 64f;
                 for (int z = 0; z < CS; z++)
                 {
@@ -258,7 +294,7 @@ namespace BlockWorld
                     {
                         int k = colBase + (x + z * CS) * 4;
                         float dist = work[k], a = work[k + 1];
-                        float r = work[k + 2] + (work[k + 3] - work[k + 2]) * ty;
+                        float r = crossTier ? ShaftRadius(seed, d, a) : work[k + 2] + (work[k + 3] - work[k + 2]) * ty;
                         byte v;
                         if (d < 0) v = MineGen.AIR;
                         else if (dist > r + WALL_BAND) v = rock;
@@ -307,11 +343,9 @@ namespace BlockWorld
             float dx = x + 0.5f - CENTER, dz = z + 0.5f - CENTER;
             float dist = Mathf.Sqrt(dx * dx + dz * dz);
             float a = Mathf.Atan2(dz, dx); if (a < 0f) a += 2f * Mathf.PI;
-            int y0 = y - (y & (CS - 1)); int yl = y & (CS - 1);
-            float rTop = ShaftRadius(seed, DepthOfY(y0 + CS - 1), a), rBot = ShaftRadius(seed, DepthOfY(y0), a);
-            float r = rTop + (rBot - rTop) * ((float)(CS - 1 - yl) / (CS - 1));
+            float r = ChunkRadius(seed, y, a);
             if (dist > r + WALL_BAND) return rock;
-            byte sc = ShaftCell(d, l, dist, a, r, dist > r + STEP_RECESS + 1f ? 0f : Relief(seed, d, a), RampTurns(d), RampPitch(BaseRadius(d)));
+            byte sc = ShaftCell(d, l, dist, a, r, dist > r + STEP_RECESS + 1f ? 0f : Relief(seed, d, a), RampTurns(d), RampPitchAt(d));
             if (sc != 255) return sc;
             float[] w = new float[24];
             Corners(w, 0, seed ^ 0x5A17, x >> 5, y >> 5, z >> 5);

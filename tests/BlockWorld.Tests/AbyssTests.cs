@@ -122,38 +122,55 @@ namespace BlockWorld.Tests
         public void RampIsWalkableTopToBottom()
         {
             const int seed = 12345;
-            int bad = 0, steps = 0; float prevTop = float.NaN; string first = null;
-            // 角度を少しずつ進め、その角度での坂の面の深さを求めて調べる
-            double turns = 0.05; double a = 0; float d = 30f;
-            while (d < AbyssGen.WORLD_H - 40)
+            int bad = 0, steps = 0; string first = null;
+            for (int i = 0; i < AbyssGen.TIERS; i++)
             {
-                a = (turns - System.Math.Floor(turns)) * 2 * System.Math.PI;
-                // 坂の面：d = 周 × pitch(d)（pitch は深さで変わるので数回で合わせる）
-                // 坂の面：RampTurns(d) = turns となる d（二分法）
-                { float lo = 0f, hi = AbyssGen.WORLD_H; for (int it = 0; it < 40; it++) { float mid = (lo + hi) * 0.5f; if (AbyssGen.RampTurns(mid) < turns) lo = mid; else hi = mid; } d = lo; }
-                float r = AbyssGen.ShaftRadius(seed, d, (float)a) - AbyssGen.RAMP_WIDTH * 0.5f;
-                int x = AbyssGen.CENTER + (int)System.Math.Round(System.Math.Cos(a) * r), z = AbyssGen.CENTER + (int)System.Math.Round(System.Math.Sin(a) * r);
-                // その柱で床の面を探す（d の近く ±3）
-                int found = -1;
-                for (int dd = (int)d - 3; dd <= (int)d + 3; dd++)
+                float top0 = AbyssGen.TierTop(i), h = AbyssGen.TierHeight(i), pitch = AbyssGen.RampPitch(AbyssGen.TierRadius(i));
+                double ph = AbyssGen.RampPhase(i), turns = ph, endTurns = ph + (h - 0.5f) / pitch;
+                float prevTop = float.NaN; double a = 0;
+                // 1) 段の坂を下る
+                while (turns < endTurns)
                 {
-                    byte v = AbyssGen.ShapeAt(seed, x, AbyssGen.WORLD_H - 1 - dd, z), above = AbyssGen.ShapeAt(seed, x, AbyssGen.WORLD_H - dd, z);
-                    if (v != MineGen.AIR && above == MineGen.AIR) { found = dd; break; }
+                    a = (turns - System.Math.Floor(turns)) * 2 * System.Math.PI;
+                    float d = top0 + (float)(turns - ph) * pitch;
+                    float r = AbyssGen.ShaftRadius(seed, d, (float)a) - AbyssGen.RAMP_WIDTH * 0.5f;
+                    Check(seed, d, a, r, 3, ref prevTop, ref bad, ref first, "坂 段" + i); steps++;
+                    turns += 1.0 / r / (2 * System.Math.PI);
                 }
-                steps++;
-                if (found < 0) { bad++; if (first == null) first = "床が無い d=" + d + " a=" + a + " r=" + r + " x=" + x + " z=" + z; }
-                else
+                if (i == AbyssGen.TIERS - 1) break;
+                // 2) 下の台地を歩いて、次の段の降り口へ（近い向きに回る）
+                float D = AbyssGen.TierTop(i + 1);
+                double target = AbyssGen.RampPhase(i + 1) * 2 * System.Math.PI, delta = target - a;
+                while (delta > System.Math.PI) delta -= 2 * System.Math.PI; while (delta < -System.Math.PI) delta += 2 * System.Math.PI;
+                double aa = a; int n = 0;
+                while (true)
                 {
-                    byte b = AbyssGen.ShapeAt(seed, x, AbyssGen.WORLD_H - 1 - found, z);
-                    float top = -found + (b == MineGen.SLAB_PLANKS || b == MineGen.SLAB_DARK ? -0.5f : 0f);   // 立つ面の高さ（上が +）
-                    for (int h = 1; h <= 2; h++) if (AbyssGen.ShapeAt(seed, x, AbyssGen.WORLD_H - 1 - found + h, z) != MineGen.AIR) { bad++; if (first == null) first = "頭がつかえる d=" + found; }
-                    if (!float.IsNaN(prevTop) && System.Math.Abs(top - prevTop) > 1.01f) { bad++; if (first == null) first = "段差 " + (top - prevTop) + " d=" + found; }
-                    prevTop = top;
+                    float rIn = AbyssGen.ShaftRadius(seed, D, (float)aa), rOut = AbyssGen.ShaftRadius(seed, D - 1, (float)aa);
+                    float r = rIn + 3f > rOut - 3f ? (rIn + rOut) * 0.5f : rIn + 3f;   // 台地の内寄り（崖から離れて）
+                    Check(seed, D, aa, r, 3, ref prevTop, ref bad, ref first, "台地 段" + (i + 1)); steps++;
+                    double left = target - aa; while (left > System.Math.PI) left -= 2 * System.Math.PI; while (left < -System.Math.PI) left += 2 * System.Math.PI;
+                    if (System.Math.Abs(left) < 1.0 / r || ++n > 100000) break;
+                    aa += System.Math.Sign(delta) / r;
                 }
-                // 1 マス分ずつ進む（角度 = 1/r）。坂は 3 マスで 1 下がる
-                turns += 1.0 / r / (2 * System.Math.PI);
             }
             NUnit.Framework.Assert.AreEqual(0, bad, first + "（" + steps + " 歩中）");
+        }
+
+        static void Check(int seed, float d, double a, float r, int search, ref float prevTop, ref int bad, ref string first, string what)
+        {
+            int x = AbyssGen.CENTER + (int)System.Math.Round(System.Math.Cos(a) * r), z = AbyssGen.CENTER + (int)System.Math.Round(System.Math.Sin(a) * r);
+            int found = -1;
+            for (int dd = (int)d - search; dd <= (int)d + search; dd++)
+            {
+                byte v = AbyssGen.ShapeAt(seed, x, AbyssGen.WORLD_H - 1 - dd, z), above = AbyssGen.ShapeAt(seed, x, AbyssGen.WORLD_H - dd, z);
+                if (v != MineGen.AIR && above == MineGen.AIR) { found = dd; break; }
+            }
+            if (found < 0) { bad++; if (first == null) first = what + " 床が無い d=" + d + " a=" + a + " r=" + r; prevTop = float.NaN; return; }
+            byte b = AbyssGen.ShapeAt(seed, x, AbyssGen.WORLD_H - 1 - found, z);
+            float top = -found + (b == MineGen.SLAB_PLANKS || b == MineGen.SLAB_DARK ? -0.5f : 0f);
+            for (int hh = 1; hh <= 2; hh++) if (AbyssGen.ShapeAt(seed, x, AbyssGen.WORLD_H - 1 - found + hh, z) != MineGen.AIR) { bad++; if (first == null) first = what + " 頭がつかえる d=" + found; }
+            if (!float.IsNaN(prevTop) && System.Math.Abs(top - prevTop) > 1.01f) { bad++; if (first == null) first = what + " 段差 " + (top - prevTop) + " d=" + found + " a=" + a; }
+            prevTop = top;
         }
     }
 }

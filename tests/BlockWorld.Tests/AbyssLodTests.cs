@@ -88,7 +88,7 @@ public class AbyssDataSize
         for (int cy = AbyssGen.CHUNKS_H - 1; cy >= 0; cy -= step)
         {
             int d = AbyssGen.DepthOfY(cy * 16 + 8); if (d < 0) continue;
-            float rmax = AbyssGen.BaseRadius(d) * 1.12f + 12f + AbyssGen.WALL_BAND;
+            float rmax = AbyssGen.BaseRadius(d) * 1.3f + 12f + AbyssGen.WALL_BAND;
             for (int cz = 0; cz < nc; cz++)
                 for (int cx = 0; cx < nc; cx++)
                 {

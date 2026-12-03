@@ -26,7 +26,7 @@ namespace BlockWorld
                 float r = AbyssGen.ShaftRadius(seed, d, a);
                 if (dist > r + AbyssGen.STEP_RECESS + 2f) return true;
                 int l = AbyssGen.LayerOf(d);
-                byte c = AbyssGen.ShaftCell(d, l, dist, a, r, AbyssGen.Relief(seed, d, a), AbyssGen.RampTurns(d), AbyssGen.RampPitch(AbyssGen.BaseRadius(d)));
+                byte c = AbyssGen.ShaftCell(d, l, dist, a, r, AbyssGen.Relief(seed, d, a), AbyssGen.RampTurns(d), AbyssGen.RampPitchAt(d));
                 if (c == 255 || c != MineGen.AIR) return true;
             }
             return false;
@@ -71,7 +71,7 @@ namespace BlockWorld
             int ly = gy1 - gy0 + 2;
             // 調べる範囲：この高さで一番広い半径まで
             int dTop = AbyssGen.DepthOfY(gy1 * CELL);
-            float rMax = AbyssGen.BaseRadius(Mathf.Max(0, dTop)) * 1.12f + 8f + AbyssGen.STEP_RECESS + 6f;
+            float rMax = AbyssGen.BaseRadius(Mathf.Max(0, dTop)) * 1.3f + 8f + AbyssGen.STEP_RECESS + 6f;
             int g0 = Mathf.FloorToInt((AbyssGen.CENTER - rMax) / CELL) - 1, g1 = Mathf.CeilToInt((AbyssGen.CENTER + rMax) / CELL) + 1;
             int w = g1 - g0 + 1;
             bool[] s = new bool[w * w * ly];
@@ -79,7 +79,7 @@ namespace BlockWorld
             {
                 int gy = gy0 - 1 + y;
                 int d = AbyssGen.DepthOfY(gy * CELL + 2);
-                float rIn = AbyssGen.BaseRadius(Mathf.Max(0, d)) * 0.78f - 26f;   // これより内は空気
+                float rIn = AbyssGen.BaseRadius(Mathf.Max(0, d)) * 0.74f - 26f;   // これより内は空気
                 for (int z = 0; z < w; z++)
                     for (int x = 0; x < w; x++)
                     {
@@ -200,7 +200,7 @@ namespace BlockWorld
                 int y = AbyssGen.WORLD_H - 1 - d, l = AbyssGen.LayerOf(d);
                 float rb = AbyssGen.BaseRadius(d);
                 int na = Mathf.CeilToInt(2f * Mathf.PI * rb * 1.3f * 2f);
-                float turns = AbyssGen.RampTurns(d), pitch = AbyssGen.RampPitch(rb);
+                float turns = AbyssGen.RampTurns(d), pitch = AbyssGen.RampPitchAt(d);
                 for (int k = 0; k < na; k++)
                 {
                     float a = 2f * Mathf.PI * k / na;
