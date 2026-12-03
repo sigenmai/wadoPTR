@@ -162,11 +162,15 @@ namespace BlockWorld.Tests
                 for (int z = 0; z < MineGen.SZ; z++)
                     for (int x = 0; x < MineGen.SX; x++)
                     {
-                        if (b[MineGen.Index(x, y, z)] == MineGen.AIR) continue;
+                        byte v = b[MineGen.Index(x, y, z)];
+                        if (v == MineGen.AIR) continue;
+                        if (MineGen.IsShaped(v)) { brute += 6 * MineMesher.BoxCount(v); continue; }   // 形のあるブロックは自分の箱を全部描く
                         for (int d = 0; d < 6; d++)
                         {
                             int nx = x + MineMesher.DirX(d), ny = y + MineMesher.DirY(d), nz = z + MineMesher.DirZ(d);
-                            if (MineGen.Inside(nx, ny, nz) && b[MineGen.Index(nx, ny, nz)] == MineGen.AIR) brute++;
+                            if (!MineGen.Inside(nx, ny, nz)) continue;
+                            byte n2 = b[MineGen.Index(nx, ny, nz)];
+                            if (n2 == MineGen.AIR || MineGen.IsShaped(n2)) brute++;
                         }
                     }
             long sum = 0; int max = 0; int air = 0;
