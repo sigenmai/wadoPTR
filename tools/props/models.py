@@ -1622,8 +1622,29 @@ def vent_paint():
     return f
 
 
+def laser():
+    """採掘レーザー：握り・引き金・角ばった白い本体と冷却のひれ・横に高活性鉱石の光る筒・先の焦点の輪とピンクの結晶。ドリルと同じく +Y が前。"""
+    W = metal('#d8dce4'); D = metal('#3a3a42', rivets=False)
+    parts = [P('grip', (-3, 0, -3), (3, 22, 3), wrap_paint('#2a2a32', '#141418')),
+             P('pommel', (-4, -3, -4), (4, 0, 4), D),
+             P('trigger', (-1, 18, -5), (1, 22, -3), metal('#ff5ad8', rivets=False)),
+             P('body', (-6, 22, -7), (6, 44, 7), {'*': W, 'north': compose(W, vent_paint())}),
+             P('spine', (-2, 24, 7), (2, 42, 9), D),
+             P('fin1', (-9, 26, -4), (-6, 28, 4), D), P('fin2', (-9, 31, -4), (-6, 33, 4), D), P('fin3', (-9, 36, -4), (-6, 38, 4), D),
+             P('cell', (6, 25, -3), (11, 41, 3), glass('#ff5ad8'), outline=False),
+             P('cell_core', (7, 27, -1), (10, 39, 1), glow('#ff5ad8', '#ffe0f8', core_size=0.6), outline=False),
+             P('cell_capA', (5, 23, -4), (12, 25, 4), D), P('cell_capB', (5, 41, -4), (12, 43, 4), D),
+             P('barrel', (-3, 44, -3), (3, 60, 3), W),
+             P('ring1', (-5, 50, -5), (5, 52, 5), D), P('ring2', (-5, 56, -5), (5, 58, 5), D),
+             P('focus', (-4, 60, -4), (4, 63, 4), metal('#c89a2a', rivets=False)),
+             P('lens', (-2, 63, -2), (2, 66, 2), glow('#ff5ad8', '#ffffff', core_size=0.7), outline=False),
+             P('lamp', (-2, 38, -8), (2, 41, -7), glow('#ff9ae8', '#ffffff', core_size=0.5), outline=False)]
+    return parts
+
+
 for _t in range(12):
     MODELS['pickaxe_%d' % _t] = (lambda t=_t: pickaxe(t) if t < 9 else drill(t))
+MODELS['pickaxe_12'] = laser
 
 
 # ---------------------------------------------------------------------------
