@@ -252,6 +252,8 @@ namespace BlockWorld.EditorTools
             rc.mode = ShopCounter.RETURN; rc.state = state; rc.run = run; rc.hud = hud;
             Interact(rc, "帰りのトロッコ");
             run.returnCart = back.transform;
+            run.cartSmoke = Burst(mineRoot.transform, "CartSmoke", new Color(0.35f, 0.33f, 0.32f, 0.8f), 0.25f, 0.6f, 1.2f, -0.05f, 2.2f, 80);
+            run.cartSparks = Burst(mineRoot.transform, "CartSparks", new Color(1f, 0.7f, 0.25f, 1f), 0.03f, 0.07f, 3.5f, 1.2f, 0.6f, 60);
             run.escapeSting = Audio(hudRoot.transform, "nushi_roar", false, 0f, 0.7f);
             if (shopUI)
             {

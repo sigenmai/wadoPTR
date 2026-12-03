@@ -108,7 +108,7 @@ namespace BlockWorld
             downed = false;
             lastPhase = RunRules.PHASE_NORMAL;
             hp = SurvivalMath.MAX_HP; lastHurt = -100f;
-            quota = train.RunQuota(); pendingPay = 0; quotaDone = false;
+            quota = train.RunQuota(); pendingPay = 0; quotaDone = false; quotaMs = 0; riding = false; repairing = false; runPaid = 0; escapedSeed = int.MinValue;
             if (returnCart != null)
             {
                 if (!cartHomeSet) { cartHome = returnCart.position; cartHomeRot = returnCart.rotation; cartHomeSet = true; }
@@ -179,6 +179,11 @@ namespace BlockWorld
 
         float caveBase = -1f;
 
+        // ---- 帰還の山場 ----
+        public ParticleSystem cartSmoke, cartSparks;   // 壊れたトロッコ・故障したエレベーター
+        int quotaMs; bool riding, repairing; float rideLeft, repairLeft, pressureT;
+        int escapedSeed = int.MinValue, runPaid; bool coopPaid;
+
         public int Quota() { return quota; }
         public bool QuotaDone() { return quotaDone || (train != null && train.Haul() >= quota); }
 
@@ -186,7 +191,12 @@ namespace BlockWorld
         public void UseReturnCart()
         {
             if (!inMine || downed) return;
-            if (QuotaDone()) { ReturnToLobby(); return; }
+            if (QuotaDone())
+            {
+                if (!riding) { StartRide(); return; }
+                // 待っている間にもう一度：鉱石を全部捨てて、すぐ上がる（最後の選択）
+                state.DiscardOres(); hud.Alert("DROP"); ReturnToLobby(); return;
+            }
             int units = state.DeliverAll();
             if (units <= 0)
             {
@@ -209,7 +219,47 @@ namespace BlockWorld
             if (escapeSting != null) escapeSting.Play();
             if (caveLoop != null) { caveLoop.pitch = 0.75f; caveLoop.volume = Mathf.Min(1f, caveLoop.volume * 1.8f); }
             if (train != null && train.BetMul() > 1f) pendingPay = Mathf.RoundToInt(pendingPay * train.BetMul());   // 賭けの勝ち
-            if (pendingPay > 0) { state.Pay(pendingPay); hud.PopCoin("+" + pendingPay + " G"); hud.SfxCoin(); pendingPay = 0; }
+            if (pendingPay > 0) { state.Pay(pendingPay); hud.PopCoin("+" + pendingPay + " G"); hud.SfxCoin(); runPaid += pendingPay; pendingPay = 0; }
+            quotaMs = Networking.GetServerTimeInMilliseconds(); pressureT = EscapeMath.PRESSURE_EVERY;
+            // ★2 から：浅い層でトロッコが壊れて、帰還地点が動く（全員同じ場所）
+            if (returnCart != null && train != null && EscapeMath.CartBreaks(train.seed, world.Rank()))
+            {
+                if (cartSmoke != null) { cartSmoke.transform.position = returnCart.position + Vector3.up * 0.6f; cartSmoke.Emit(40); }
+                if (cartSparks != null) { cartSparks.transform.position = returnCart.position + Vector3.up * 0.6f; cartSparks.Emit(30); }
+                returnCart.position = world.EscapePoint(7);
+                hud.Alert("CART BROKEN"); hud.Shake(0.6f);
+                hud.Message("<color=#ffb070>トロッコが壊れた：帰還地点が動いた</color>", 4f);
+            }
+        }
+
+        void StartRide()
+        {
+            PayQuota();
+            riding = true;
+            rideLeft = EscapeMath.RideSeconds(state.TotalCells() > 0 ? state.UsedCells() / (float)state.TotalCells() : 0f);
+            VRCPlayerApi me = Networking.LocalPlayer;
+            repairing = me != null && train != null && EscapeMath.ElevatorBreaks(train.seed, me.playerId, state.FacilityLevel(RunRules.F_ELEVATOR));
+            repairLeft = repairing ? EscapeMath.REPAIR_SECONDS : 0f;
+            if (enemies != null && me != null) enemies.Noise(me.GetPosition(), EnemyMath.NOISE_BLAST);   // 動き出す音で寄ってくる
+            hud.SfxClick();
+        }
+
+        void RideUpdate(VRCPlayerApi lp)
+        {
+            if (!riding || returnCart == null) return;
+            if (Vector3.Distance(lp.GetPosition(), returnCart.position) > EscapeMath.RIDE_RADIUS) { riding = false; hud.Deny(); return; }   // 離れた：やめる
+            if (repairing)
+            {
+                if (repairLeft >= EscapeMath.REPAIR_SECONDS - 0.01f) { hud.Alert("ELEVATOR DOWN"); hud.Shake(0.5f); }
+                repairLeft -= Time.deltaTime;
+                if (cartSparks != null && Random.value < 0.15f) { cartSparks.transform.position = returnCart.position + Vector3.up * 1.2f; cartSparks.Emit(3); }
+                hud.Override("<color=#ffb070><size=160%>⚙ " + Mathf.CeilToInt(repairLeft) + "</size></color>");
+                if (repairLeft <= 0f) { repairing = false; hud.SfxClick(); }
+                return;
+            }
+            rideLeft -= Time.deltaTime;
+            hud.Override("<color=#7dff8a><size=160%>▲ " + Mathf.CeilToInt(rideLeft) + "</size></color>\n<size=70%><color=#ff8a7a>もう一度：鉱石を捨てて上がる</color></size>");
+            if (rideLeft <= 0f) { riding = false; ReturnToLobby(); }
         }
 
         /// <summary>途中で人が入ってきた：鉱山にいることを知らせ直す（その人の「鉱山にいる人」が空だと、潜っている間に出発できてしまう）。</summary>
@@ -235,7 +285,12 @@ namespace BlockWorld
             int n = 0, value = 0, day = PlayerState.Today();
             for (int i = 0; i < c.Length; i++) { n += c[i]; if (c[i] > 0) value += MarketMath.Price(i, day) * c[i]; }
             int greed = Mathf.RoundToInt(value * RunRules.GreedRate(state.UsedCells(), state.TotalCells()));
-            if (greed > 0) { state.Pay(greed); hud.PopCoin("+" + greed + " G"); }
+            if (greed > 0) { state.Pay(greed); hud.PopCoin("+" + greed + " G"); runPaid += greed; }
+            float since = quotaMs != 0 ? (Networking.GetServerTimeInMilliseconds() - quotaMs) / 1000f : 0f;
+            int delay = Mathf.RoundToInt(value * EscapeMath.DelayBonus(since));   // 粘ったぶん
+            if (delay > 0) { state.Pay(delay); hud.PopCoin("+" + delay + " G"); runPaid += delay; }
+            riding = false; repairing = false;
+            escapedSeed = train != null ? train.seed : int.MinValue; coopPaid = false;
             Teleport(lobbySpawn);
             state.BlockLastRow(false); state.oneModule = false;
             LeftMine();
@@ -274,6 +329,8 @@ namespace BlockWorld
             inMine = false;
             state.BlockLastRow(false); state.oneModule = false;
             state.LoseBackpack();
+            riding = false; repairing = false;
+            if (train != null) train.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, "NetMinerDied", train.seed);
             if (caveLoop != null && caveBase >= 0f) { caveLoop.pitch = 1f; caveLoop.volume = caveBase; }
             state.EndRun(false, world.Rank(), evMask);
             LeftMine();
@@ -396,6 +453,16 @@ namespace BlockWorld
             hud.SetPack(state.money, state.UsedCells(), state.TotalCells(), state.tier);
             hud.SetWeapon(state.weaponTier);
             if (gadgets != null && inMine) gadgets.UpdateHud(hud); else hud.SetTools(-1, 0, -1, 0, -1, 0);
+            // 全員が生きて帰った：協力ボーナス（最後の人が帰ったとき、帰った全員に）
+            if (!inMine && !coopPaid && escapedSeed != int.MinValue && train != null && train.seed == escapedSeed && train.RunMiners() >= 2 && train.MinersInMine() == 0)
+            {
+                coopPaid = true;
+                if (train.Deaths() == 0)
+                {
+                    int co = Mathf.RoundToInt(runPaid * EscapeMath.COOP_RATE);
+                    if (co > 0) { state.Pay(co); hud.PopCoin("+" + co + " G"); hud.Celebrate("ALL HOME"); }
+                }
+            }
             if (!inMine)
             {
                 hud.SetRun(false, 1f, 0f);
@@ -406,6 +473,13 @@ namespace BlockWorld
             int got = train != null ? train.Haul() : 0;
             if (!quotaDone && got >= quota) PayQuota();
             if (caveBase < 0f && caveLoop != null) caveBase = caveLoop.volume;
+            if (quotaDone && !downed)
+            {
+                // 帰り道は敵が寄ってくる
+                pressureT -= Time.deltaTime;
+                if (pressureT <= 0f) { pressureT = EscapeMath.PRESSURE_EVERY; if (enemies != null) enemies.Noise(lp.GetPosition(), EnemyMath.NOISE_RUN); }
+                RideUpdate(lp);
+            }
             if (quotaDone && returnCart != null)
             {
                 int dist = Mathf.RoundToInt(Vector3.Distance(lp.GetPosition(), returnCart.position));
@@ -414,6 +488,11 @@ namespace BlockWorld
             else hud.quotaLine = quotaDone ? "<color=#7dff8a>✓</color>" : got + " / " + quota;
             int gp = Mathf.RoundToInt(RunRules.GreedRate(state.UsedCells(), state.TotalCells()) * 100f);
             if (gp >= 5) hud.quotaLine += "  <color=#ffb04a>+" + gp + "%</color>";
+            if (quotaDone && quotaMs != 0)
+            {
+                int dp = Mathf.RoundToInt(EscapeMath.DelayBonus((Networking.GetServerTimeInMilliseconds() - quotaMs) / 1000f) * 100f);
+                if (dp >= 1) hud.quotaLine += "  <color=#7ad8ff>⏳+" + dp + "%</color>";   // 粘りのボーナス
+            }
             float remaining = total - (Networking.GetServerTimeInMilliseconds() - arriveMs) / 1000f;
             int ph = RunRules.PhaseAt(remaining);
             hud.SetRun(true, hp / SurvivalMath.MAX_HP, remaining);

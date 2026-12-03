@@ -290,6 +290,9 @@ namespace BlockWorld
         /// <summary>鉱石だけを取り出す（売る・預ける）。道具は残す。</summary>
         void RemoveOres() { RemoveOres(false); }
 
+        /// <summary>帰還の最後の選択：鉱石を全部捨てる（高活性鉱石は残す）。</summary>
+        public void DiscardOres() { RemoveOres(true); }
+
         /// <summary>鉱石を全部出す。keepHot：高活性鉱石は残す（売れない・ノルマに数えない。倉庫へだけ）。</summary>
         void RemoveOres(bool keepHot)
         {

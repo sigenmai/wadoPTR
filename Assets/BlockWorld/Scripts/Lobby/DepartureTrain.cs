@@ -236,6 +236,18 @@ namespace BlockWorld
         /// <summary>今の回のノルマ（出発のときに乗っていた人数で決まる。全員同じ）。</summary>
         public int RunQuota() { return Mathf.RoundToInt(RunRules.Quota(seed, runRank, RunRules.CountBits(runMask)) * BetMul() / 10f) * 10; }
 
+        // 倒れて失った人の数（その回の種ごと。全員帰還の協力ボーナスに使う）
+        int deathSeed = int.MinValue, deaths;
+        [NetworkCallable(10)]
+        public void NetMinerDied(int runSeed)
+        {
+            if (runSeed != seed) return;
+            if (deathSeed != seed) { deathSeed = seed; deaths = 0; }
+            deaths++;
+        }
+        public int Deaths() { return deathSeed == seed ? deaths : 0; }
+        public int RunMiners() { return RunRules.CountBits(runMask); }
+
         [NetworkCallable(10)]
         public void NetMinerOut(int playerId)
         {

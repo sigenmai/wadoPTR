@@ -449,12 +449,15 @@ namespace BlockWorld
         }
 
         /// <summary>崩落シーズンの脱出地点：入口から離れた浅い床（種から決まる、全員同じ）。見つからなければ入口。</summary>
-        public Vector3 EscapePoint()
+        public Vector3 EscapePoint() { return EscapePoint(0); }
+
+        /// <summary>salt を変えると別の場所（トロッコが壊れて動いた先など）。</summary>
+        public Vector3 EscapePoint(int salt)
         {
             int ex = EntryGX(), ez = EntryGZ();
             for (int t = 0; t < 400; t++)
             {
-                float a = PropMath.Hash01(t, 1, 2, currentSeed, 81) * 6.2832f, d = 30f + PropMath.Hash01(t, 3, 4, currentSeed, 82) * 30f;
+                float a = PropMath.Hash01(t, 1 + salt, 2, currentSeed, 81) * 6.2832f, d = 30f + PropMath.Hash01(t, 3, 4 + salt, currentSeed, 82) * 30f;
                 int x = ex + (int)(Mathf.Cos(a) * d), z = ez + (int)(Mathf.Sin(a) * d);
                 for (int y = MineGen.SY - 8; y > MineGen.SY - 48; y--)
                 {
