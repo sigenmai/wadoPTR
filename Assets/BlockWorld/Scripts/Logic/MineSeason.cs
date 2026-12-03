@@ -31,7 +31,7 @@ namespace BlockWorld
                 else if (season == MapCycle.S_COLLAPSE)
                 {
                     if (v == MineGen.AIR && !NearEntry(x, z) && PropMath.Hash01(x / 3, y / 3, z / 3, seed, 73) < 0.035f) b[i] = MineGen.GRAVEL;
-                    else if (MineGen.IsGround(v) && PropMath.Hash01(x, y, z, seed, 74) < 0.0015f) b[i] = MineGen.GOLD;   // 埋もれた遺物
+                    else if (MineGen.IsGround(v) && PropMath.Hash01(x, y, z, seed, 74) < 0.004f) b[i] = MineGen.GOLD;   // 埋もれた遺物
                 }
                 else if (season == MapCycle.S_CRYSTAL)
                 {

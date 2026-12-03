@@ -113,6 +113,7 @@ namespace BlockWorld
             {
                 if (!cartHomeSet) { cartHome = returnCart.position; cartHomeRot = returnCart.rotation; cartHomeSet = true; }
                 returnCart.SetPositionAndRotation(cartHome, cartHomeRot);
+                if (world.season == MapCycle.S_COLLAPSE) returnCart.position = world.EscapePoint();   // 崩落：脱出地点が変わる
             }
             cartCalled = false;
             VRCPlayerApi lp0 = Networking.LocalPlayer;
@@ -131,6 +132,7 @@ namespace BlockWorld
             string rs = RestrictionsText();
             hud.Celebrate("QUOTA " + quota);
             if (world.biome != MineBiome.NONE) hud.Message("<size=170%>" + MineBiome.Name(world.biome) + "</size>", 4f);   // ★6：鉱山の姿の名前を題字で   // 着いた：ノルマの数だけ大きく。できごと・縛りは名前だけ下に
+            if (world.season == MapCycle.S_COLLAPSE) hud.Message("<color=#ffb070>崩落シーズン：脱出地点が変わった</color>", 4f);
             if (ev.Length > 0 || rs.Length > 0) hud.Message("<color=#ffd24a>" + ev + "</color>" + (rs.Length > 0 ? (ev.Length > 0 ? "\n" : "") + "<color=#ff8a7a>" + rs + "</color>" : ""), 4f);
         }
 

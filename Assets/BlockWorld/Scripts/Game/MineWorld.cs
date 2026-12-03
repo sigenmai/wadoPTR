@@ -447,6 +447,23 @@ namespace BlockWorld
             return mineRoot.TransformPoint(new Vector3(EntryGX() + 0.5f, MineGen.ENTRY_FLOOR_Y + 0.05f, EntryGZ() - 2.5f));
         }
 
+        /// <summary>崩落シーズンの脱出地点：入口から離れた浅い床（種から決まる、全員同じ）。見つからなければ入口。</summary>
+        public Vector3 EscapePoint()
+        {
+            int ex = EntryGX(), ez = EntryGZ();
+            for (int t = 0; t < 400; t++)
+            {
+                float a = PropMath.Hash01(t, 1, 2, currentSeed, 81) * 6.2832f, d = 30f + PropMath.Hash01(t, 3, 4, currentSeed, 82) * 30f;
+                int x = ex + (int)(Mathf.Cos(a) * d), z = ez + (int)(Mathf.Sin(a) * d);
+                for (int y = MineGen.SY - 8; y > MineGen.SY - 48; y--)
+                {
+                    if (BlockAt(x, y, z) == MineGen.AIR && BlockAt(x, y + 1, z) == MineGen.AIR && BlockAt(x, y + 2, z) == MineGen.AIR && MineGen.IsGround((byte)BlockAt(x, y - 1, z)))
+                        return BlockCenter(x, y, z) - Vector3.up * 0.5f;
+                }
+            }
+            return EntryPosition();
+        }
+
         public Quaternion EntryRotation()
         {
             Vector3 f = mineRoot.TransformVector(Vector3.forward); f.y = 0f;
