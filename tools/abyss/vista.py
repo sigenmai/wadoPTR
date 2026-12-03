@@ -67,6 +67,8 @@ solid |= xs > wallR[None, :, :]
 # 奥の壁（z の終わり）：滝の落ち口がある大きな壁
 back = Z - 18 - noise((X, Y), 16, 3) * 6 - np.sin(np.arange(X) * 2 * np.pi / 9)[:, None] * 1.2
 solid |= zs > back[:, :, None]
+edge = noise((X, Y), 10, 31) * 3
+solid |= (xs < 3 + edge[:, :, None]) | (xs > X - 4 - edge[:, :, None]) | (zs < 2)
 
 # ---- 谷底：川と岸 ----
 ground = 8 + noise((X, Z), 14, 4) * 3
@@ -157,6 +159,33 @@ for y in range(WATER_Y, 186):
 B[fx - 5:fx + 6, 182:186, int(back[fx, 185]) - 2:Z] = 0
 B[fx - 5:fx + 6, 181, int(back[fx, 185]) - 2:Z] = ID['water']
 
+# ---- 廃墟の窓：煉瓦の面に縦長のアーチ窓を等間隔にくり抜く ----
+isb = (B >= ID['brick']) & (B <= ID['brick_big'])
+for y0 in range(104, Y - 20, 26):
+    wy = (ys >= y0) & (ys < y0 + 12)
+    cell = ((xs + zs) % 9)
+    arch_top = (ys - y0 - 9) ** 2 + ((cell - 4) * 1.6) ** 2
+    win = wy & (np.abs(cell - 4) <= 2) & ((ys < y0 + 9) | (arch_top < 9))
+    surf = isb & ~ndimage.binary_erosion(solid, iterations=2)
+    B[win & surf] = 0
+# ---- 細い滝：棚の縁から何本も落ちる ----
+for (fx2, fz2) in [(30, 60), (150, 100), (40, 125), (140, 30), (120, 125)]:
+    cols = np.nonzero(B[fx2, :, fz2] == 0)[0]
+    hits = [y for y in range(Y - 2, 10, -1) if B[fx2, y, fz2] != 0 and B[fx2, y + 1, fz2] == 0]
+    if not hits: continue
+    # 壁の外側へ 1 マス出したところから下へ
+    for (dx, dz) in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        x, z = fx2, fz2
+        while 0 < x < X - 1 and 0 < z < Z - 1 and solid[x, 140, z]: x += dx; z += dz
+        if 0 < x < X - 1 and 0 < z < Z - 1: break
+    for y in range(140, 2, -1):
+        if B[x, y, z] not in (0, ID['vine']): break
+        B[x, y, z] = ID['fall']
+# 滝つぼのしぶき
+for (cx, cz) in [(96, int(back[96, 10]) - 3)]:
+    for _ in range(500):
+        x = int(cx + rng.normal(0, 4)); y = int(WATER_Y + abs(rng.normal(0, 4))); z = int(cz + rng.normal(0, 4))
+        if 0 <= x < X and 0 <= y < Y and 0 <= z < Z and B[x, y, z] in (0, ID['water']): B[x, y, z] = ID['fall']
 # ---- 木（段々の上に）----
 solidB = np.isin(B, [ID[n] for n in ('rock', 'rock2', 'rock3', 'moss', 'brick', 'brick_red', 'brick_moss', 'brick_big', 'gravel', 'dirt')])
 cand = np.argwhere((B == ID['moss']) | (B == ID['brick_moss']))
