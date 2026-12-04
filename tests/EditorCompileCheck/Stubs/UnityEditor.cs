@@ -6,6 +6,8 @@ using Object = UnityEngine.Object;
 
 namespace UnityEditor
 {
+    [Flags] public enum ImportAssetOptions { Default = 0, ForceUpdate = 1, ForceSynchronousImport = 8, ImportRecursive = 256 }
+
     [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
     public sealed class MenuItem : Attribute
     {
@@ -26,7 +28,10 @@ namespace UnityEditor
         public static string CreateFolder(string parentFolder, string newFolderName) => "";
         public static void SaveAssets() { }
         public static void Refresh() { }
+        public static Type GetMainAssetTypeAtPath(string assetPath) => null;
+        public static void Refresh(ImportAssetOptions options) { }
         public static void ImportAsset(string path) { }
+        public static void ImportAsset(string path, ImportAssetOptions options) { }
         public static void ImportPackage(string packagePath, bool interactive) { }
         public static string[] FindAssets(string filter) => new string[0];
         public static string[] FindAssets(string filter, string[] searchInFolders) => new string[0];
@@ -38,7 +43,9 @@ namespace UnityEditor
     public sealed class EditorUtility
     {
         public static void SetDirty(Object target) { }
+        public static void RevealInFinder(string path) { }
         public static void DisplayProgressBar(string title, string info, float progress) { }
+        public static bool DisplayCancelableProgressBar(string title, string info, float progress) => false;
         public static void ClearProgressBar() { }
         public static bool DisplayDialog(string title, string message, string ok) => true;
         public static bool DisplayDialog(string title, string message, string ok, string cancel) => true;
@@ -117,6 +124,7 @@ namespace UnityEditor.SceneManagement
     public sealed class EditorSceneManager
     {
         public static bool MarkSceneDirty(UnityEngine.SceneManagement.Scene scene) => true;
+        public static bool SaveOpenScenes() => true;
         public static bool SaveScene(UnityEngine.SceneManagement.Scene scene) => true;
         public static bool SaveScene(UnityEngine.SceneManagement.Scene scene, string dstScenePath) => true;
         public static bool SaveCurrentModifiedScenesIfUserWantsTo() => true;
@@ -148,6 +156,8 @@ namespace UnityEditor.Animations
     {
         public Motion motion { get; set; }
         public bool writeDefaultValues { get; set; }
+        public bool speedParameterActive { get; set; }
+        public string speedParameter { get; set; }
         public AnimatorStateTransition AddTransition(AnimatorState destinationState) => null;
     }
 

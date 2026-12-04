@@ -18,5 +18,6 @@
   <ItemGroup>
     <Compile Include="Stubs/**/*.cs" />
     <Compile Include="../../Assets/HorseRace/Scripts/**/*.cs" />
+    <Compile Include="../../Assets/BlockWorld/Scripts/**/*.cs" />
   </ItemGroup>
 </Project>

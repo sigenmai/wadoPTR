@@ -30,8 +30,10 @@ namespace UnityEngine
         public override bool Equals(object o) => o is Vector3 v && this == v;
         public override int GetHashCode() => x.GetHashCode() ^ y.GetHashCode() ^ z.GetHashCode();
         public static float Dot(Vector3 a, Vector3 b) => a.x * b.x + a.y * b.y + a.z * b.z;
+        public static Vector3 Project(Vector3 v, Vector3 n) { float m = Dot(n, n); return m < 1e-12f ? new Vector3(0f, 0f, 0f) : n * (Dot(v, n) / m); }
         public static Vector3 Cross(Vector3 a, Vector3 b) => new Vector3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
         public static float Distance(Vector3 a, Vector3 b) => (a - b).magnitude;
+        public static Vector3 MoveTowards(Vector3 a, Vector3 b, float d) => b;
         public static Vector3 Lerp(Vector3 a, Vector3 b, float t) { t = Mathf.Clamp01(t); return a + (b - a) * t; }
         public static Vector3 ProjectOnPlane(Vector3 v, Vector3 n) => v - n * Dot(v, n);
     }
@@ -93,6 +95,8 @@ namespace UnityEngine
         public static float Tan(float v) => (float)Math.Tan(v);
         public static float Atan2(float y, float x) => (float)Math.Atan2(y, x);
         public static float Sqrt(float v) => (float)Math.Sqrt(v);
+        public static float Pow(float a, float b) => (float)Math.Pow(a, b);
+        public static float Log(float v) => (float)System.Math.Log(v);
         public static float Floor(float v) => (float)Math.Floor(v);
         public static int FloorToInt(float v) => (int)Math.Floor(v);
         public static int CeilToInt(float v) => (int)Math.Ceiling(v);
@@ -116,7 +120,7 @@ namespace UnityEngine
 
     public enum QueryTriggerInteraction { UseGlobal = 0, Ignore = 1, Collide = 2 }
 
-    public enum KeyCode { None = 0, Space = 32, A = 97, D = 100, E = 101, R = 114, Delete = 127, Insert = 277, Home = 278, End = 279, PageUp = 280, PageDown = 281, LeftShift = 304, RightShift = 303 }
+    public enum KeyCode { None = 0, Space = 32, A = 97, D = 100, E = 101, F = 102, Q = 113, R = 114, Tab = 9, Delete = 127, Insert = 277, Home = 278, End = 279, PageUp = 280, PageDown = 281, LeftShift = 304, RightShift = 303, Alpha1 = 49, Alpha2 = 50, Alpha3 = 51, T = 116 }
 
     public partial class Object
     {
@@ -141,6 +145,7 @@ namespace UnityEngine
         public GameObject gameObject => null;
         public Transform transform => null;
         public T GetComponent<T>() => default(T);
+        public Component GetComponent(System.Type type) => null;
         public T GetComponentInParent<T>() => default(T);
         public T GetComponentInParent<T>(bool includeInactive) => default(T);
         public T GetComponentInChildren<T>() => default(T);
@@ -164,6 +169,8 @@ namespace UnityEngine
         public Vector3 InverseTransformPoint(Vector3 position) => position;
         public Vector3 TransformPoint(Vector3 position) => position;
         public Vector3 InverseTransformDirection(Vector3 direction) => direction;
+        public Vector3 TransformVector(Vector3 vector) => vector;
+        public Vector3 InverseTransformVector(Vector3 vector) => vector;
         public Vector3 TransformDirection(Vector3 direction) => direction;
         public void SetPositionAndRotation(Vector3 position, Quaternion rotation) { }
         public void Rotate(float xAngle, float yAngle, float zAngle) { }
@@ -185,10 +192,26 @@ namespace UnityEngine
         public Rigidbody attachedRigidbody => null;
     }
 
+    public enum ForceMode { Force = 0, Impulse = 1, VelocityChange = 2, Acceleration = 5 }
+    public enum CollisionDetectionMode { Discrete = 0, Continuous = 1, ContinuousDynamic = 2, ContinuousSpeculative = 3 }
+
     public partial class Rigidbody : Component
     {
         public bool isKinematic { get; set; }
         public Vector3 velocity { get; set; }
+        public Vector3 angularVelocity { get; set; }
+        public float mass { get; set; }
+        public CollisionDetectionMode collisionDetectionMode { get; set; }
+        public void AddForce(Vector3 force, ForceMode mode) { }
+        public void AddTorque(Vector3 torque, ForceMode mode) { }
+    }
+
+    public partial class Collision
+    {
+        public Collider collider => null;
+        public GameObject gameObject => null;
+        public Transform transform => null;
+        public Vector3 relativeVelocity => default(Vector3);
     }
 
     public partial struct RaycastHit
@@ -203,6 +226,7 @@ namespace UnityEngine
     public static partial class Physics
     {
         public static Vector3 gravity { get; set; }
+        public static bool Linecast(Vector3 start, Vector3 end) => false;
         public static bool Raycast(Vector3 origin, Vector3 direction) => false;
         public static bool Raycast(Vector3 origin, Vector3 direction, float maxDistance) => false;
         public static bool Raycast(Vector3 origin, Vector3 direction, float maxDistance, int layerMask) => false;
@@ -248,6 +272,7 @@ namespace UnityEngine
     public partial class Material : Object
     {
         public void SetFloat(string name, float value) { }
+        public Color color { get; set; }
     }
 
     public partial class Texture : Object
@@ -269,17 +294,27 @@ namespace UnityEngine
         public float farClipPlane { get; set; }
     }
 
+    public class MeshRenderer : Renderer { }
     public partial class Renderer : Component
     {
         public bool enabled { get; set; }
         public Material sharedMaterial { get; set; }
         public Material material { get; set; }
         public Material[] sharedMaterials { get; set; }
+        public void SetPropertyBlock(MaterialPropertyBlock properties) { }
+    }
+
+    public sealed class MaterialPropertyBlock
+    {
+        public void SetFloat(string name, float value) { }
+        public void SetColor(string name, Color value) { }
+        public void Clear() { }
     }
 
     public partial class LineRenderer : Renderer
     {
         public int positionCount { get; set; }
+        public float widthMultiplier { get; set; }
         public void SetPosition(int index, Vector3 position) { }
     }
 
@@ -346,6 +381,9 @@ namespace UnityEngine
         public void ResetTrigger(string name) { }
         public int GetInteger(string name) => 0;
         public static int StringToHash(string name) => 0;
+        public void Play(string stateName, int layer, float normalizedTime) { }
+        public void CrossFadeInFixedTime(string stateName, float fixedTransitionDuration) { }
+        public void CrossFade(string stateName, float normalizedTransitionDuration) { }
         public AnimatorStateInfo GetCurrentAnimatorStateInfo(int layerIndex) => default(AnimatorStateInfo);
     }
 
@@ -393,7 +431,7 @@ namespace UnityEngine
     public enum LightType { Spot = 0, Directional = 1, Point = 2 }
     public enum LightShadows { None = 0, Hard = 1, Soft = 2 }
 
-    public sealed class Light : Behaviour
+    public sealed partial class Light : Behaviour
     {
         public LightType type { get; set; }
         public Color color { get; set; }

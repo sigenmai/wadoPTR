@@ -28,6 +28,9 @@ namespace VRC.SDKBase
         public bool IsUserInVR() => false;
         public TrackingData GetTrackingData(TrackingDataType tt) => default;
         public Vector3 GetPosition() => Vector3.zero;
+        public Vector3 GetVelocity() => Vector3.zero;
+        public void SetVelocity(Vector3 velocity) { }
+        public bool IsPlayerGrounded() => true;
         public Vector3 GetBonePosition(HumanBodyBones tt) => Vector3.zero;
         public Quaternion GetBoneRotation(HumanBodyBones tt) => Quaternion.identity;
         public float GetAvatarEyeHeightAsMeters() => 1.6f;
@@ -43,6 +46,7 @@ namespace VRC.SDKBase
 
     public static partial class Networking
     {
+        public static System.DateTime GetNetworkDateTime() { return System.DateTime.UtcNow; }
         public static VRCPlayerApi LocalPlayer => null;
         public static bool IsMaster => false;
         public static bool IsOwner(GameObject obj) => false;
@@ -81,6 +85,15 @@ namespace VRC.SDKBase
 
 namespace VRC.SDK3.Components
 {
+    /// <summary>Mirrors VRC.SDK3.Components.VRCObjectSync (位置の同期・初めの場所へ戻す)。</summary>
+    public partial class VRCObjectSync : MonoBehaviour
+    {
+        public void Respawn() { }
+        public void SetKinematic(bool value) { }
+        public void SetGravity(bool value) { }
+        public void FlagDiscontinuity() { }
+    }
+
     public partial class VRCStation : VRC.SDKBase.VRCStation
     {
         public override void UseStation(VRC.SDKBase.VRCPlayerApi player) { }

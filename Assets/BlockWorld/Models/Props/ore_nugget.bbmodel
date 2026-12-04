@@ -1,0 +1,352 @@
+{
+ "meta": {
+  "format_version": "4.10",
+  "model_format": "free",
+  "box_uv": true
+ },
+ "name": "ore_nugget",
+ "model_identifier": "",
+ "visible_box": [
+  1,
+  1,
+  0
+ ],
+ "variable_placeholders": "",
+ "variable_placeholder_buttons": [],
+ "timeline_setups": [],
+ "unhandled_root_fields": {},
+ "resolution": {
+  "width": 32,
+  "height": 16
+ },
+ "elements": [
+  {
+   "name": "rock",
+   "box_uv": true,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -4,
+    0,
+    -3
+   ],
+   "to": [
+    4,
+    5,
+    3
+   ],
+   "autouv": 0,
+   "color": 0,
+   "origin": [
+    0.0,
+    2.5,
+    0.0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "uv_offset": [
+    0,
+    0
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      0,
+      6,
+      6,
+      11
+     ],
+     "texture": 0
+    },
+    "north": {
+     "uv": [
+      6,
+      6,
+      14,
+      11
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      14,
+      6,
+      20,
+      11
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      20,
+      6,
+      28,
+      11
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      14,
+      6,
+      6,
+      0
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      22,
+      0,
+      14,
+      6
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "ba8276a2-6915-5583-9f92-6747ec4d5f4b"
+  },
+  {
+   "name": "ore",
+   "box_uv": true,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -2,
+    2,
+    -4
+   ],
+   "to": [
+    2,
+    5,
+    -2
+   ],
+   "autouv": 0,
+   "color": 0,
+   "origin": [
+    0.0,
+    3.5,
+    -3.0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "uv_offset": [
+    0,
+    11
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      0,
+      13,
+      2,
+      16
+     ],
+     "texture": 0
+    },
+    "north": {
+     "uv": [
+      2,
+      13,
+      6,
+      16
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      6,
+      13,
+      8,
+      16
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      8,
+      13,
+      12,
+      16
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      6,
+      13,
+      2,
+      11
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      10,
+      11,
+      6,
+      13
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "5606e086-e1a8-5035-97f9-a9dff7e4c59c"
+  },
+  {
+   "name": "ore2",
+   "box_uv": true,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    1,
+    4,
+    -1
+   ],
+   "to": [
+    3,
+    6,
+    1
+   ],
+   "autouv": 0,
+   "color": 0,
+   "origin": [
+    2.0,
+    5.0,
+    0.0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "uv_offset": [
+    12,
+    11
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      12,
+      13,
+      14,
+      15
+     ],
+     "texture": 0
+    },
+    "north": {
+     "uv": [
+      14,
+      13,
+      16,
+      15
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      16,
+      13,
+      18,
+      15
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      18,
+      13,
+      20,
+      15
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      16,
+      13,
+      14,
+      11
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      18,
+      11,
+      16,
+      13
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "35dbd679-37f9-5ee8-8aed-5b91fee32515"
+  }
+ ],
+ "outliner": [
+  {
+   "name": "ore_nugget",
+   "origin": [
+    0,
+    0,
+    0
+   ],
+   "color": 0,
+   "uuid": "c5354a04-a6b2-5ffe-bc14-06fca9b3aa44",
+   "export": true,
+   "mirror_uv": false,
+   "isOpen": true,
+   "locked": false,
+   "visibility": true,
+   "autouv": 0,
+   "children": [
+    "ba8276a2-6915-5583-9f92-6747ec4d5f4b",
+    "5606e086-e1a8-5035-97f9-a9dff7e4c59c",
+    "35dbd679-37f9-5ee8-8aed-5b91fee32515"
+   ]
+  }
+ ],
+ "textures": [
+  {
+   "path": "",
+   "name": "ore_nugget.png",
+   "folder": "",
+   "namespace": "",
+   "id": "0",
+   "width": 32,
+   "height": 16,
+   "uv_width": 32,
+   "uv_height": 16,
+   "particle": false,
+   "use_as_default": false,
+   "layers_enabled": false,
+   "sync_to_project": "",
+   "render_mode": "default",
+   "render_sides": "auto",
+   "frame_time": 1,
+   "frame_order_type": "loop",
+   "frame_order": "",
+   "frame_interpolate": false,
+   "visible": true,
+   "internal": true,
+   "saved": true,
+   "uuid": "957b400d-6eb9-5df0-8e83-45cb96758279",
+   "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAYAAAB3AH1ZAAACHklEQVR4nMWUTWsTURSGn6khbbVNkzA2oGDRlkaLRdxGgj/AZX+Fq3ZnEfFPiGuhrtz7A1wI4ge4qklqKxLNZyeZz8xMJhPGRZMht0l0goLvau4573vOmXPPuRJTcPD8IFBNIzxfWc0AUG02KJfL/PhZxu66GMYZJ5FIhFxN03j7/o00LfYoYtMcNaWJYZpj9qZySlvX0DsmrufRcRwApNiFkGO7TpTcvy9gUmKAVfkyru1QrVcAWFpeipxsEub+Sv0PMHMBwyswTRPLtMb8lmnRVJqR4029gmKpJNzl8ckRG+ubALTaLVRVpdf38TxX0DmuC0EQuQDp0e7jwLI7oUFOpqnWamSzWfSRLWg0GgBkMhmqtRpyOs2oTlEUWmqb+7k8hjU+vAD1Rp2Xr14I2xFraSq2I06tZuo0W4qQQBsUE5uPo5k60pwk6AzLomPbnLZbdBx7YgH6hK2KvAWyLIffJ9+OubR4kbW166EtlUrRD/pRw4WYKxS/zCxav7HBrZtbHH0tTfQXiocUioeRYklbm3cC3++htBWWB6+Z1+2STKbx/d5Ekeu6xONx/L4v2L1ud2DvszC/gK6rrKykBF2l9l2YgfCgvnsgjO6z3U9C8KcfGoJwyB/yzvuj4r8/RNLrJ7cDgGt3U4Kj/FkFIHV1UbCrlbPJH/LP8+49/DhTJ4QObOf32M7vjZFyO/vkdvZniRsZM3dg1j/8E34BKpgCjtSetNUAAAAASUVORK5CYII="
+  }
+ ],
+ "animations": []
+}

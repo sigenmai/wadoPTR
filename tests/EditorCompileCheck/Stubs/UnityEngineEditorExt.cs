@@ -5,10 +5,8 @@ using System.Collections;
 
 namespace UnityEngine
 {
-    public struct Vector2
+    public partial struct Vector2   // x, y と作り方は UdonCompileCheck/Stubs/BlockWorldStubs.cs
     {
-        public float x, y;
-        public Vector2(float x, float y) { this.x = x; this.y = y; }
         public static Vector2 zero => new Vector2(0f, 0f);
         public static Vector2 one => new Vector2(1f, 1f);
     }
@@ -101,15 +99,11 @@ namespace UnityEngine
 
     public partial class Transform : IEnumerable
     {
-        public int childCount => 0;
-        public Transform GetChild(int index) => null;
         public Transform Find(string n) => null;
         public void SetParent(Transform parent, bool worldPositionStays) { }
         public Vector3 lossyScale => Vector3.one;
         public Matrix4x4 localToWorldMatrix => default(Matrix4x4);
         public Matrix4x4 worldToLocalMatrix => default(Matrix4x4);
-        public Vector3 InverseTransformVector(Vector3 vector) => vector;
-        public Vector3 TransformVector(Vector3 vector) => vector;
         public Transform root => this;
         public void SetSiblingIndex(int index) { }
         public IEnumerator GetEnumerator() { yield break; }
@@ -151,34 +145,26 @@ namespace UnityEngine
         public int direction { get; set; }
     }
 
-    public class MeshCollider : Collider
+    public partial class MeshCollider   // sharedMesh は BlockWorldStubs.cs
     {
-        public Mesh sharedMesh { get; set; }
         public bool convex { get; set; }
     }
 
+    public enum RigidbodyInterpolation { None, Interpolate, Extrapolate }
     public partial class Rigidbody
     {
         public bool useGravity { get; set; }
+        public float drag { get; set; }
+        public float angularDrag { get; set; }
+        public RigidbodyInterpolation interpolation { get; set; }
     }
 
-    public sealed class Mesh : Object
+    public partial class Mesh   // vertices・uv・triangles などは BlockWorldStubs.cs
     {
         public Mesh() { }
-        public Vector3[] vertices { get; set; }
         public Vector3[] normals { get; set; }
-        public Vector2[] uv { get; set; }
-        public int[] triangles { get; set; }
         public Bounds bounds { get; set; }
         public bool isReadable => true;
-        public void RecalculateBounds() { }
-        public void RecalculateNormals() { }
-    }
-
-    public sealed class MeshFilter : Component
-    {
-        public Mesh sharedMesh { get; set; }
-        public Mesh mesh { get; set; }
     }
 
     public partial class Renderer
@@ -186,9 +172,9 @@ namespace UnityEngine
         public Bounds bounds => default(Bounds);
         public Rendering.ShadowCastingMode shadowCastingMode { get; set; }
         public bool receiveShadows { get; set; }
+        public int sortingOrder { get; set; }
     }
 
-    public class MeshRenderer : Renderer { }
 
     public class SkinnedMeshRenderer : Renderer
     {
@@ -234,7 +220,6 @@ namespace UnityEngine
         public Material(Shader shader) { }
         public Material(Material source) { }
         public Shader shader { get; set; }
-        public Color color { get; set; }
         public Texture mainTexture { get; set; }
         public void SetVector(string name, Vector4 value) { }
         public bool enableInstancing { get; set; }
@@ -259,9 +244,10 @@ namespace UnityEngine
         public FilterMode filterMode { get; set; }
     }
 
-    public sealed class Texture2D : Texture
+    public sealed partial class Texture2D : Texture
     {
         public Texture2D(int width, int height) { }
+        public static Texture2D whiteTexture => null;
         public Texture2D(int width, int height, TextureFormat textureFormat, bool mipChain) { }
         public void SetPixels(Color[] colors) { }
         public Color[] GetPixels() => new Color[0];
@@ -295,7 +281,11 @@ namespace UnityEngine
     public partial class Camera
     {
         public int cullingMask { get; set; }
+        public CameraClearFlags clearFlags { get; set; }
+        public Color backgroundColor { get; set; }
     }
+
+    public enum CameraClearFlags { Skybox = 1, Color = 2, SolidColor = 2, Depth = 3, Nothing = 4 }
 
     public sealed class AudioListener : Behaviour { }
 
@@ -305,9 +295,11 @@ namespace UnityEngine
         public float spatialBlend { get; set; }
         public float minDistance { get; set; }
         public float maxDistance { get; set; }
+        public AudioRolloffMode rolloffMode { get; set; }
     }
 
     public enum AnimatorCullingMode { AlwaysAnimate = 0, CullUpdateTransforms = 1, CullCompletely = 2 }
+    public enum AudioRolloffMode { Logarithmic = 0, Linear = 1, Custom = 2 }
 
     public enum AnimatorControllerParameterType { Float = 1, Int = 3, Bool = 4, Trigger = 9 }
 
@@ -365,6 +357,7 @@ namespace UnityEngine
             public MinMaxCurve startSize { get; set; }
             public MinMaxGradient startColor { get; set; }
             public int maxParticles { get; set; }
+            public float gravityModifier { get; set; }
             public ParticleSystemSimulationSpace simulationSpace { get; set; }
         }
 
@@ -495,8 +488,19 @@ namespace UnityEngine
     }
 
     /// <summary>Mirrors UnityEngine.AnimationCurve.</summary>
+    public struct Keyframe
+    {
+        public Keyframe(float time, float value) { this.time = time; this.value = value; inTangent = 0f; outTangent = 0f; }
+        public float time { get; set; }
+        public float value { get; set; }
+        public float inTangent { get; set; }
+        public float outTangent { get; set; }
+    }
+
     public partial class AnimationCurve
     {
+        public AnimationCurve() { }
+        public AnimationCurve(params Keyframe[] keys) { }
         public static AnimationCurve Constant(float timeStart, float timeEnd, float value) => new AnimationCurve();
     }
 

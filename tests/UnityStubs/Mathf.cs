@@ -18,6 +18,7 @@ namespace UnityEngine
         public static float Sin(float v) => (float)Math.Sin(v);
         public static float Cos(float v) => (float)Math.Cos(v);
         public static float Sqrt(float v) => (float)Math.Sqrt(v);
+        public static float Log(float v) => (float)System.Math.Log(v);
         public const float PI = (float)Math.PI;
         public const float Rad2Deg = 360f / (PI * 2f);
         public const float Deg2Rad = (PI * 2f) / 360f;

@@ -1,0 +1,352 @@
+{
+ "meta": {
+  "format_version": "4.10",
+  "model_format": "free",
+  "box_uv": true
+ },
+ "name": "toy_mug",
+ "model_identifier": "",
+ "visible_box": [
+  1,
+  1,
+  0
+ ],
+ "variable_placeholders": "",
+ "variable_placeholder_buttons": [],
+ "timeline_setups": [],
+ "unhandled_root_fields": {},
+ "resolution": {
+  "width": 32,
+  "height": 16
+ },
+ "elements": [
+  {
+   "name": "m",
+   "box_uv": true,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -2,
+    0,
+    -2
+   ],
+   "to": [
+    2,
+    5,
+    2
+   ],
+   "autouv": 0,
+   "color": 0,
+   "origin": [
+    0.0,
+    2.5,
+    0.0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "uv_offset": [
+    0,
+    0
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      0,
+      4,
+      4,
+      9
+     ],
+     "texture": 0
+    },
+    "north": {
+     "uv": [
+      4,
+      4,
+      8,
+      9
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      8,
+      4,
+      12,
+      9
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      12,
+      4,
+      16,
+      9
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      8,
+      4,
+      4,
+      0
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      12,
+      0,
+      8,
+      4
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "c318ecfb-5215-5f88-bb83-2ad13f2c65b5"
+  },
+  {
+   "name": "m_band",
+   "box_uv": true,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -2,
+    1,
+    -2
+   ],
+   "to": [
+    2,
+    2,
+    2
+   ],
+   "autouv": 0,
+   "color": 0,
+   "origin": [
+    0.0,
+    1.5,
+    0.0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "uv_offset": [
+    16,
+    0
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      16,
+      4,
+      20,
+      5
+     ],
+     "texture": 0
+    },
+    "north": {
+     "uv": [
+      20,
+      4,
+      24,
+      5
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      24,
+      4,
+      28,
+      5
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      28,
+      4,
+      32,
+      5
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      24,
+      4,
+      20,
+      0
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      28,
+      0,
+      24,
+      4
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "fa42ff3a-85bc-5451-b964-14ea151b2424"
+  },
+  {
+   "name": "m_h",
+   "box_uv": true,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    2,
+    1,
+    -1
+   ],
+   "to": [
+    3,
+    4,
+    1
+   ],
+   "autouv": 0,
+   "color": 0,
+   "origin": [
+    2.5,
+    2.5,
+    0.0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "uv_offset": [
+    0,
+    9
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      0,
+      11,
+      2,
+      14
+     ],
+     "texture": 0
+    },
+    "north": {
+     "uv": [
+      2,
+      11,
+      3,
+      14
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      3,
+      11,
+      5,
+      14
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      5,
+      11,
+      6,
+      14
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      3,
+      11,
+      2,
+      9
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      4,
+      9,
+      3,
+      11
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "73780df3-6ccb-560e-a477-df5b4cb3d801"
+  }
+ ],
+ "outliner": [
+  {
+   "name": "toy_mug",
+   "origin": [
+    0,
+    0,
+    0
+   ],
+   "color": 0,
+   "uuid": "87f2749e-05e5-53e7-95a5-e571d3cf2459",
+   "export": true,
+   "mirror_uv": false,
+   "isOpen": true,
+   "locked": false,
+   "visibility": true,
+   "autouv": 0,
+   "children": [
+    "c318ecfb-5215-5f88-bb83-2ad13f2c65b5",
+    "fa42ff3a-85bc-5451-b964-14ea151b2424",
+    "73780df3-6ccb-560e-a477-df5b4cb3d801"
+   ]
+  }
+ ],
+ "textures": [
+  {
+   "path": "",
+   "name": "toy_mug.png",
+   "folder": "",
+   "namespace": "",
+   "id": "0",
+   "width": 32,
+   "height": 16,
+   "uv_width": 32,
+   "uv_height": 16,
+   "particle": false,
+   "use_as_default": false,
+   "layers_enabled": false,
+   "sync_to_project": "",
+   "render_mode": "default",
+   "render_sides": "auto",
+   "frame_time": 1,
+   "frame_order_type": "loop",
+   "frame_order": "",
+   "frame_interpolate": false,
+   "visible": true,
+   "internal": true,
+   "saved": true,
+   "uuid": "4a8157e6-b36e-511b-975f-9abd8e9a2404",
+   "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAYAAAB3AH1ZAAACVUlEQVR4nOWUSU9TURiGn07eTpTW2tCUgESNBlBEVsZIXJi4Mi5Y+ENM3PgP/AWudKMbdhpDHCIuFBN0gRRriiAIdEBKB3p7x95brwuC6RBpDcrGZ3Vy3m94830nx0YTyvQt693MMqGIj6mHn3AJLtZSBdy+IyyuKbwUN23NOfXcvX/PqpQlADLpLMm5BQytiiRJaKrK+spiQ76zucCjB7MIASfxuSwlUSWVK+CyW2SLVRRzv9a7JD4kUGUVgGI+jyapGFUDQ9MxtGpLvL354tLVUwCcHImQzWsMxAIAhLudVIz2BpqRZRlVkfF4fbjd7ha9ZQIzT5aZervOhcEg3yWoZRSSJYuYr4Zo1No2TG9sUFV1AMSyiCyJ1IwapmFS1bVWA8/vXLc+J7L4g27eT69zZeIM/j6BwDEPUlnn2o1B6vXJ2zet+bk0gbCbmaerLPQPNhTUpd0mwVCI7kCQUCjUoJ8bHbMaDLx68YUjHgdflwuIusnjyXmEgINkIseOrLOnqzUTUTdJb+6wXZBQfpjsKDpvXj/b91G2wz48GiW5WKL3RDcFzcbYeD/x2S2ODx0FYHg0CkBmtQxAfDZD4mOO1FKJbdn6beGODXQStGcQ4PzFXgD6Tof2S+kY22VPr5VSdcIuB1nDYKTLy0pFp8djZ0OtMeARqNeHfF6+yRoRwUFaN8hSPNAKfjEx1G+d9QYPPtM/pKMV/Ets45GwFY11UanoyJUq0VgXxYLCdDr3d0bbBvuWpBNfygNQfz4snD1+gYq6+8P1+AW8PiemeehP4T/mJwRKFUq+SSSAAAAAAElFTkSuQmCC"
+  }
+ ],
+ "animations": []
+}

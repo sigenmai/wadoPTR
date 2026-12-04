@@ -22,5 +22,7 @@
     <Compile Include="Stubs/**/*.cs" />
     <Compile Include="../../Assets/HorseRace/Scripts/**/*.cs" />
     <Compile Include="../../Assets/HorseRace/Editor/**/*.cs" />
+    <Compile Include="../../Assets/BlockWorld/Scripts/**/*.cs" />
+    <Compile Include="../../Assets/BlockWorld/Editor/**/*.cs" />
   </ItemGroup>
 </Project>

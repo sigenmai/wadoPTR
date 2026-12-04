@@ -9,3 +9,5 @@ tests/**/obj/
 dist/
 tools/preview/bin/
 tools/preview/obj/
+__pycache__/
+Assets/BlockWorld/version.txt

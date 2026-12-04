@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:JP;src:url(ipag.ttf)} body{margin:0;background:#000;font-family:JP}
+#v{position:relative;width:1280px;height:720px;overflow:hidden}
+#v>img{position:absolute;left:0;top:0;width:1280px;height:720px;filter:brightness(.8)}
+.sp{position:absolute;background-image:url(hud_atlas.png);image-rendering:pixelated;background-repeat:no-repeat}
+#tray{position:absolute;left:330px;top:120px;width:620px;height:560px;transform:perspective(900px) rotateX(24deg);transform-origin:50% 100%}
+.t{position:absolute;color:#f2ead6;-webkit-text-stroke:0;text-shadow:-2px 0 #120c0a,2px 0 #120c0a,0 -2px #120c0a,0 2px #120c0a}
+</style></head><body><div id="v"><img src="bg_shaft.png"><div id="tray"></div></div>
+<script>
+window.render = function(A){
+ const tray = document.getElementById('tray');
+ const SC = 4;   // 1 アトラス px = 4 画面 px
+ function spr(name, x, y, w, h, extra){ const r = A.sprites[name]; const d = document.createElement('div'); d.className='sp';
+   const sx = w / r[2], sy = h / r[3];
+   d.style.cssText += `left:${x}px;top:${y}px;width:${w}px;height:${h}px;background-size:${A.size[0]*sx}px ${A.size[1]*sy}px;background-position:-${r[0]*sx}px -${r[1]*sy}px;` + (extra||'');
+   tray.appendChild(d); return d; }
+ const CELL = 70, W = 6, H = 5, ox = 310 - W*CELL/2, oy = 300 - H*CELL/2;
+ // バックパックの見た目（後ろ）を大きな木の板で
+ spr('plate_board', 310-300, 300-270, 600, 540);
+ const cells = []; for (let y=0;y<H;y++) for (let x=0;x<W;x++) cells.push(spr('slot', ox+x*CELL+1, oy+y*CELL+1, CELL-2, CELL-2));
+ // 縛り「1 列少ない」は今回なし。物：[x,y,w,h,icon,count]
+ const items = [[0,0,1,1,'ore_8',1],[1,0,1,1,'ore_8',1],[2,0,1,1,'ore_11',1],[3,0,2,1,'ore_12',1],[5,0,1,1,'ore_6',1],
+   [0,1,1,1,'item_3',5],[1,1,2,1,'item_4',1],[3,1,1,3,'item_7',1],[4,1,2,2,'ore_25',1],[0,2,1,1,'item_12',1],[1,2,1,1,'item_10',1],[2,2,1,1,'ore_9',1],[0,3,1,1,'ore_7',1],[1,3,1,1,'ore_7',1],[4,3,1,1,'item_8',4]];
+ for (const [x,y,w,h,ic,c] of items){ spr('tile', ox+x*CELL+2, oy+y*CELL+2, w*CELL-4, h*CELL-4); const s = Math.min(w,h)*CELL*0.8; spr(ic, ox+(x+w/2)*CELL - s/2, oy+(y+h/2)*CELL - s/2, s, s);
+   if (c>1){ const t=document.createElement('div'); t.className='t'; t.style.cssText=`left:${ox+(x+w)*CELL-30}px;top:${oy+(y+h)*CELL-30}px;font-size:22px;font-weight:bold`; t.textContent=c; tray.appendChild(t);} }
+ // 持っている物（ジャンプパッド 2×2）と、置こうとしている所
+ const cx=0, cy=3; const cur = spr('slot_sel', ox+cx*CELL, oy+cy*CELL, 2*CELL, 2*CELL, 'opacity:.9;filter:hue-rotate(80deg) saturate(2)');
+ spr('item_5', ox+(cx+1)*CELL-60, oy+(cy+1)*CELL-75, 120, 120, 'opacity:.85;filter:drop-shadow(0 8px 6px #000)');
+ const title=document.createElement('div'); title.className='t'; title.style.cssText='left:0;width:620px;text-align:center;top:-28px;font-size:30px;font-weight:bold';
+ title.innerHTML='バックパック  19 / 30 マス   <span style="font-size:22px;color:#ffb04a">重さ：足 −13%</span>'; tray.appendChild(title);
+ const help=document.createElement('div'); help.className='t'; help.style.cssText='left:0;width:620px;text-align:center;top:560px;font-size:20px';
+ help.textContent='クリック：置く　R：回す　板の外でクリック：捨てる'; tray.appendChild(help);
+ // 横のモジュール（右：磁石、左：防音材）の札
+ const m1=document.createElement('div'); m1.className='t'; m1.style.cssText='left:640px;top:240px;font-size:20px;color:#9ad8ff'; m1.innerHTML='右：磁石'; tray.appendChild(m1);
+ const m2=document.createElement('div'); m2.className='t'; m2.style.cssText='left:-110px;top:240px;font-size:20px;color:#9ad8ff'; m2.innerHTML='左：防音材'; tray.appendChild(m2);
+};
+</script></body></html>

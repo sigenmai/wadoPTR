@@ -1,0 +1,379 @@
+{
+ "tile": 16,
+ "cols": 16,
+ "rows": 16,
+ "tiles": {
+  "grass_top": [
+   0,
+   0
+  ],
+  "grass_side": [
+   1,
+   0
+  ],
+  "dirt": [
+   2,
+   0
+  ],
+  "stone": [
+   3,
+   0
+  ],
+  "cobble": [
+   4,
+   0
+  ],
+  "sand": [
+   5,
+   0
+  ],
+  "log_side": [
+   6,
+   0
+  ],
+  "log_top": [
+   7,
+   0
+  ],
+  "planks": [
+   8,
+   0
+  ],
+  "leaves": [
+   9,
+   0
+  ],
+  "water": [
+   10,
+   0
+  ],
+  "brick": [
+   11,
+   0
+  ],
+  "snow": [
+   12,
+   0
+  ],
+  "gravel": [
+   13,
+   0
+  ],
+  "glass": [
+   14,
+   0
+  ],
+  "ore": [
+   15,
+   0
+  ],
+  "hardstone": [
+   0,
+   1
+  ],
+  "blackrock": [
+   1,
+   1
+  ],
+  "coal_ore": [
+   2,
+   1
+  ],
+  "copper_ore": [
+   3,
+   1
+  ],
+  "iron_ore": [
+   4,
+   1
+  ],
+  "silver_ore": [
+   5,
+   1
+  ],
+  "gold_ore": [
+   6,
+   1
+  ],
+  "red_ore": [
+   7,
+   1
+  ],
+  "diamond_ore": [
+   8,
+   1
+  ],
+  "rainbow_ore": [
+   9,
+   1
+  ],
+  "stone_bricks": [
+   10,
+   1
+  ],
+  "stone_bricks_dark": [
+   11,
+   1
+  ],
+  "dark_tiles": [
+   12,
+   1
+  ],
+  "polished_stone": [
+   13,
+   1
+  ],
+  "planks_dark": [
+   14,
+   1
+  ],
+  "log_dark_side": [
+   15,
+   1
+  ],
+  "log_dark_top": [
+   0,
+   2
+  ],
+  "crate": [
+   1,
+   2
+  ],
+  "barrel_side": [
+   2,
+   2
+  ],
+  "barrel_top": [
+   3,
+   2
+  ],
+  "chest_side": [
+   4,
+   2
+  ],
+  "chest_top": [
+   5,
+   2
+  ],
+  "furnace_side": [
+   6,
+   2
+  ],
+  "furnace_front": [
+   7,
+   2
+  ],
+  "anvil": [
+   8,
+   2
+  ],
+  "gold_block": [
+   9,
+   2
+  ],
+  "copper_block": [
+   10,
+   2
+  ],
+  "iron_block": [
+   11,
+   2
+  ],
+  "lava": [
+   12,
+   2
+  ],
+  "rail": [
+   13,
+   2
+  ],
+  "chain": [
+   14,
+   2
+  ],
+  "lantern": [
+   15,
+   2
+  ],
+  "notice_board": [
+   0,
+   3
+  ],
+  "market_board": [
+   1,
+   3
+  ],
+  "cloth_red": [
+   2,
+   3
+  ],
+  "cloth_orange": [
+   3,
+   3
+  ],
+  "crystal_lamp": [
+   4,
+   3
+  ],
+  "stone_trim": [
+   5,
+   3
+  ],
+  "skylight_stone": [
+   6,
+   3
+  ],
+  "moss_stone": [
+   7,
+   3
+  ],
+  "magma": [
+   8,
+   3
+  ],
+  "bone": [
+   9,
+   3
+  ],
+  "silk": [
+   10,
+   3
+  ],
+  "star_iron": [
+   11,
+   3
+  ],
+  "plaster": [
+   12,
+   3
+  ],
+  "roof_tiles": [
+   13,
+   3
+  ],
+  "window_lit": [
+   14,
+   3
+  ],
+  "cracked_bricks": [
+   15,
+   3
+  ],
+  "vein_stone": [
+   0,
+   4
+  ],
+  "mossy_bricks": [
+   1,
+   4
+  ],
+  "carved_stone": [
+   2,
+   4
+  ],
+  "deep_bricks": [
+   3,
+   4
+  ],
+  "deep_tiles": [
+   4,
+   4
+  ],
+  "deep_cracked": [
+   5,
+   4
+  ],
+  "deep_chiseled": [
+   6,
+   4
+  ],
+  "sculk": [
+   7,
+   4
+  ],
+  "soul_lantern": [
+   8,
+   4
+  ],
+  "deep_water": [
+   9,
+   4
+  ],
+  "hot_ore": [
+   10,
+   4
+  ]
+ },
+ "blocks": {
+  "grass": [
+   "grass_top",
+   "grass_side",
+   "dirt"
+  ],
+  "dirt": [
+   "dirt",
+   "dirt",
+   "dirt"
+  ],
+  "stone": [
+   "stone",
+   "stone",
+   "stone"
+  ],
+  "cobble": [
+   "cobble",
+   "cobble",
+   "cobble"
+  ],
+  "sand": [
+   "sand",
+   "sand",
+   "sand"
+  ],
+  "log": [
+   "log_top",
+   "log_side",
+   "log_top"
+  ],
+  "planks": [
+   "planks",
+   "planks",
+   "planks"
+  ],
+  "leaves": [
+   "leaves",
+   "leaves",
+   "leaves"
+  ],
+  "water": [
+   "water",
+   "water",
+   "water"
+  ],
+  "brick": [
+   "brick",
+   "brick",
+   "brick"
+  ],
+  "snow": [
+   "snow",
+   "snow",
+   "snow"
+  ],
+  "gravel": [
+   "gravel",
+   "gravel",
+   "gravel"
+  ],
+  "glass": [
+   "glass",
+   "glass",
+   "glass"
+  ],
+  "ore": [
+   "ore",
+   "ore",
+   "ore"
+  ]
+ }
+}

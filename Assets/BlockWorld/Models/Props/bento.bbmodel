@@ -1,0 +1,352 @@
+{
+ "meta": {
+  "format_version": "4.10",
+  "model_format": "free",
+  "box_uv": true
+ },
+ "name": "bento",
+ "model_identifier": "",
+ "visible_box": [
+  1,
+  1,
+  0
+ ],
+ "variable_placeholders": "",
+ "variable_placeholder_buttons": [],
+ "timeline_setups": [],
+ "unhandled_root_fields": {},
+ "resolution": {
+  "width": 64,
+  "height": 32
+ },
+ "elements": [
+  {
+   "name": "box",
+   "box_uv": true,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -6,
+    0,
+    -4
+   ],
+   "to": [
+    6,
+    4,
+    4
+   ],
+   "autouv": 0,
+   "color": 0,
+   "origin": [
+    0.0,
+    2.0,
+    0.0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "uv_offset": [
+    0,
+    0
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      0,
+      8,
+      8,
+      12
+     ],
+     "texture": 0
+    },
+    "north": {
+     "uv": [
+      8,
+      8,
+      20,
+      12
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      20,
+      8,
+      28,
+      12
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      28,
+      8,
+      40,
+      12
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      20,
+      8,
+      8,
+      0
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      32,
+      0,
+      20,
+      8
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "00476f12-4bda-52eb-af93-83f78696a46d"
+  },
+  {
+   "name": "wrap",
+   "box_uv": true,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -6,
+    3,
+    -4
+   ],
+   "to": [
+    6,
+    5,
+    4
+   ],
+   "autouv": 0,
+   "color": 0,
+   "origin": [
+    0.0,
+    4.0,
+    0.0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "uv_offset": [
+    0,
+    12
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      0,
+      20,
+      8,
+      22
+     ],
+     "texture": 0
+    },
+    "north": {
+     "uv": [
+      8,
+      20,
+      20,
+      22
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      20,
+      20,
+      28,
+      22
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      28,
+      20,
+      40,
+      22
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      20,
+      20,
+      8,
+      12
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      32,
+      12,
+      20,
+      20
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "88dfb31a-9b64-5de5-aa23-9b347c34e811"
+  },
+  {
+   "name": "knot",
+   "box_uv": true,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -2,
+    5,
+    -1
+   ],
+   "to": [
+    2,
+    7,
+    1
+   ],
+   "autouv": 0,
+   "color": 0,
+   "origin": [
+    0.0,
+    6.0,
+    0.0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "uv_offset": [
+    40,
+    12
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      40,
+      14,
+      42,
+      16
+     ],
+     "texture": 0
+    },
+    "north": {
+     "uv": [
+      42,
+      14,
+      46,
+      16
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      46,
+      14,
+      48,
+      16
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      48,
+      14,
+      52,
+      16
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      46,
+      14,
+      42,
+      12
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      50,
+      12,
+      46,
+      14
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "9fb5d7ea-a860-5eac-ae12-0b6751df0dc2"
+  }
+ ],
+ "outliner": [
+  {
+   "name": "bento",
+   "origin": [
+    0,
+    0,
+    0
+   ],
+   "color": 0,
+   "uuid": "a2953ee1-1628-56fb-a976-53c3c8fa91cc",
+   "export": true,
+   "mirror_uv": false,
+   "isOpen": true,
+   "locked": false,
+   "visibility": true,
+   "autouv": 0,
+   "children": [
+    "00476f12-4bda-52eb-af93-83f78696a46d",
+    "88dfb31a-9b64-5de5-aa23-9b347c34e811",
+    "9fb5d7ea-a860-5eac-ae12-0b6751df0dc2"
+   ]
+  }
+ ],
+ "textures": [
+  {
+   "path": "",
+   "name": "bento.png",
+   "folder": "",
+   "namespace": "",
+   "id": "0",
+   "width": 64,
+   "height": 32,
+   "uv_width": 64,
+   "uv_height": 32,
+   "particle": false,
+   "use_as_default": false,
+   "layers_enabled": false,
+   "sync_to_project": "",
+   "render_mode": "default",
+   "render_sides": "auto",
+   "frame_time": 1,
+   "frame_order_type": "loop",
+   "frame_order": "",
+   "frame_interpolate": false,
+   "visible": true,
+   "internal": true,
+   "saved": true,
+   "uuid": "ee49b09c-f5f8-58e1-b596-64714fe14bd5",
+   "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAADkElEQVR4nO2Y/0sTYRzH39NZ05WWq8jIWfbVMk3pK0YZSAUWBEkIRT8EQf9D9FsQ1E/VbyFFERZBIVg/FIERSWWNy1Y6ZzbXdK7dttvO23mb7p5+2rlrc3eWl5b3goM9n3s/b57ns+d57nkeAxRIvL1IfHQkLf7qmQP7D2+WxeyvvqO7ewgcH0/TD7iCWLfWIouNeFi0uAcNSm3QEqOS4B01gOvXOnGscROKLAVS3EezoOzfpfK9uxT2bCuB0xWAbZhDTekimQ8XT2CIZqUy5eFgNefNRB/+iBw1otNnamSdn0oDAKaCvLTOZ0KN5m+gOPwu7KskHD+uyszv4+CPioiJRJWeixN8jP2Y21Og8VQVQgwvlfu7fdhQvTKj9ivlQ78zCF6YTFgwJMBSbMqoD4Zi+EhPt8kzi2ICGD+Pe/cpHGvcJMUiQT5N1/60D5VWCwR+HNQwB6t50loYSx9BvYEYVpr+kTUgtfMA4B9is2oqli2EOT8X5vzcKT0rli1U20ZNUZx/zSWlRJgQVZmFBSAcn8C4OjmECREDhJ7VNcDQcamJMOGoFKA+DKFmx2oAwICdxolzO0GHRmWV3nV8w+6D5WlmjrdeWMuLkfRL9Ur6HWraimAoKqvX1TmIXXVr0vycthGcf9ipaYKMXe8H8fy1G3trS2AuXAAmPIY+F40XL92oKC0C9cWDO7dsOH5ii1QpwETxxTEiM2p71IPtm1eAE+N43N6HhvoyyQuA5Pep14vW+5/QeHSDVDfE8Oj56pP5PX3Sj6r18o2TFuQsWmpCQ30ZzIULZC8a6suk36mdT2WUEaQnqeEYAXtrSxBl5bvBpB/LjOFAnRUcEwPHxKZsWGqCtMRQblhOEiTzdzsOgiKjEQlR3aQWRBF5hhxk81uca8QEUecXEwmGEdB0CiiaE8dZAqJuI2Rr84B2MghHpv5nU/n2mcEFp7qNUN0Dlyyr9qs3Ze9Z2+XfSpTiPuBw4gaidr8qMz9rRyjwGePeUWUxgLG4D8BtVVqtUEzAbLPm5AMCANybYVm8eF01AMBUuAQAsKrmAAEAR8uRaY0EVRuh/5k5PwIGHzZrugjO+xEw7xOgOLxam8pIJMMVVybcPaNwe3jEEuruAxiY0QFuds8Cb67sztratbuKp2Xo6gplfW+xZr9Z+pWNzR3angV6nd6sgkieum96Eq8zu76QnRvHYB0dHR0dHR0dnfnOT54fdBV5abIXAAAAAElFTkSuQmCC"
+  }
+ ],
+ "animations": []
+}

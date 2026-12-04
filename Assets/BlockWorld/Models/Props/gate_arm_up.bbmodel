@@ -1,0 +1,352 @@
+{
+ "meta": {
+  "format_version": "4.10",
+  "model_format": "free",
+  "box_uv": true
+ },
+ "name": "gate_arm_up",
+ "model_identifier": "",
+ "visible_box": [
+  1,
+  1,
+  0
+ ],
+ "variable_placeholders": "",
+ "variable_placeholder_buttons": [],
+ "timeline_setups": [],
+ "unhandled_root_fields": {},
+ "resolution": {
+  "width": 64,
+  "height": 64
+ },
+ "elements": [
+  {
+   "name": "arm",
+   "box_uv": true,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -1,
+    0,
+    -1
+   ],
+   "to": [
+    1,
+    40,
+    1
+   ],
+   "autouv": 0,
+   "color": 0,
+   "origin": [
+    0.0,
+    20.0,
+    0.0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "uv_offset": [
+    0,
+    0
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      0,
+      2,
+      2,
+      42
+     ],
+     "texture": 0
+    },
+    "north": {
+     "uv": [
+      2,
+      2,
+      4,
+      42
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      4,
+      2,
+      6,
+      42
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      6,
+      2,
+      8,
+      42
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      4,
+      2,
+      2,
+      0
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      6,
+      0,
+      4,
+      2
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "410f8da5-8ad6-5dc3-9f40-b11bd3ad9090"
+  },
+  {
+   "name": "arm_tip",
+   "box_uv": true,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -2,
+    38,
+    -2
+   ],
+   "to": [
+    2,
+    42,
+    2
+   ],
+   "autouv": 0,
+   "color": 0,
+   "origin": [
+    0.0,
+    40.0,
+    0.0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "uv_offset": [
+    8,
+    0
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      8,
+      4,
+      12,
+      8
+     ],
+     "texture": 0
+    },
+    "north": {
+     "uv": [
+      12,
+      4,
+      16,
+      8
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      16,
+      4,
+      20,
+      8
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      20,
+      4,
+      24,
+      8
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      16,
+      4,
+      12,
+      0
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      20,
+      0,
+      16,
+      4
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "b4d35383-8cde-5149-98c0-5d77db714abe"
+  },
+  {
+   "name": "hinge",
+   "box_uv": true,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -2,
+    -2,
+    -2
+   ],
+   "to": [
+    2,
+    2,
+    2
+   ],
+   "autouv": 0,
+   "color": 0,
+   "origin": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "uv_offset": [
+    24,
+    0
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      24,
+      4,
+      28,
+      8
+     ],
+     "texture": 0
+    },
+    "north": {
+     "uv": [
+      28,
+      4,
+      32,
+      8
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      32,
+      4,
+      36,
+      8
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      36,
+      4,
+      40,
+      8
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      32,
+      4,
+      28,
+      0
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      36,
+      0,
+      32,
+      4
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "2255f034-d7ea-5e12-8911-bdcb7dd8930c"
+  }
+ ],
+ "outliner": [
+  {
+   "name": "gate_arm_up",
+   "origin": [
+    0,
+    0,
+    0
+   ],
+   "color": 0,
+   "uuid": "d1d87698-f33a-50d9-972c-7325994dfa77",
+   "export": true,
+   "mirror_uv": false,
+   "isOpen": true,
+   "locked": false,
+   "visibility": true,
+   "autouv": 0,
+   "children": [
+    "410f8da5-8ad6-5dc3-9f40-b11bd3ad9090",
+    "b4d35383-8cde-5149-98c0-5d77db714abe",
+    "2255f034-d7ea-5e12-8911-bdcb7dd8930c"
+   ]
+  }
+ ],
+ "textures": [
+  {
+   "path": "",
+   "name": "gate_arm_up.png",
+   "folder": "",
+   "namespace": "",
+   "id": "0",
+   "width": 64,
+   "height": 64,
+   "uv_width": 64,
+   "uv_height": 64,
+   "particle": false,
+   "use_as_default": false,
+   "layers_enabled": false,
+   "sync_to_project": "",
+   "render_mode": "default",
+   "render_sides": "auto",
+   "frame_time": 1,
+   "frame_order_type": "loop",
+   "frame_order": "",
+   "frame_interpolate": false,
+   "visible": true,
+   "internal": true,
+   "saved": true,
+   "uuid": "842ebf98-c29b-57de-b0b5-9f619a24678b",
+   "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAADZUlEQVR4nO3av28TZxzH8beT84/4B0iFtCwsFQIKGZASSpFo126d+idU7dKBMnQpK2KiRO1QqRMDUqUWQVGLUjF0qEQVBpM2wdQksSv/II7t89l3OfvM2eeH4eIqoREW5Mcj4ec1+fTco/s+Hz/nR1/JAdZZH30oEvvCXJqpEdLgy/K9AFsQ7VWBEAAk789RLVVoNBoAZJdyfPX11S3n/Tf/748Fva4//1aR+T8LmHYHgOKizRXDfeH8nab1P6zoNjHHxex0CfdeUIPogRCk/kqR+WeZptPCtGwAjHp94AM7tk651gKgUq5SMdrYLT+ARrOznbW8Eu2zyLsC4FrKAxwsVwCC8/EzAmDavr8pjUphlaquc/LUSdpPXebnHu550TtJO3dIIxKEA2OCaAiWdP86PAJjIZhe2Dzh97t/YJoWhUKJ5XSGbDZHy3EA0PXGwAfe/TZLo+kC8O+8RTbfoi38jA3iwNpOrm8gbdANYq0oRP+dn51j6oPT4F+SfOsBn1/4lI3jN365Jvo3JGfnmGxO4zr+gh/cKfHe+XdA+Fs9eXOFyTPjm8Z/++R9gbc+fnuFqenUrv4mDAwgs5ylWjNIP1wkl8kxdW6ScqUKQE03uH3jV+qmxfGJozx+9JgjE0eoVnQA8oUiZjqLYfkLzD5qMJ5JoNf9HZNeNjC9tU3j4YUQtXobgKX04N+U7RoYQN/xiaME+l/9BhOnTmwIKP/SBSzO1rGa/qnwZKn10vO3a2AAP16/hW03ASiVdbpuF3PNvy7mnzB+8A1su0mprFMzTK5//wOW7Z8KK8VVIjM5Wq4HQNUJ411cxHb9LV7KP6XjhWmvP6vOfn6+nMHu+IGUy96OLnYrgXszP4lYIsqbh8aJ74uzkEwRS0SJRMLEEjEOHzu7p+fyXhuRXYBsKgDZBcimApBdgGyadeEbOkEIRgXu2CjWao9OECKj4Ib+f+6/bjTd8Yh0oYcg2vXQnQCR7nov0JVd3u4b+ldABSC7ANmGPgDt7e++YGMv4D3XC3DsrOwad9XQ7wAVgOwCZFMByC5ANtULqF5gyKkAZBcg29AHoHoB2QXIpgKQXYBsKgDZBcimegHVCww5bbbkEdICxDUIj45QavrXwQCERl7r/0YoiqIoiqIoiqIoiqIoiqIoQ+cZr2msFlbuZMIAAAAASUVORK5CYII="
+  }
+ ],
+ "animations": []
+}

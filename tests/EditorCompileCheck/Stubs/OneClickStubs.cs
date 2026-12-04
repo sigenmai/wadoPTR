@@ -28,6 +28,8 @@ namespace UnityEditor
     {
         public static bool GetBool(string key, bool defaultValue) => defaultValue;
         public static void SetBool(string key, bool value) { }
+        public static string GetString(string key, string defaultValue) => defaultValue;
+        public static void SetString(string key, string value) { }
     }
 }
 
@@ -40,9 +42,14 @@ namespace UnityEditor.SceneManagement
 
 namespace UnityEngine
 {
+    public enum LogType { Error = 0, Assert = 1, Warning = 2, Log = 3, Exception = 4 }
+
     public static class Application
     {
         public static bool isBatchMode => false;
         public static string dataPath => "";
+        public delegate void LogCallback(string condition, string stackTrace, LogType type);
+        public static event LogCallback logMessageReceived;
+        static void Touch() { logMessageReceived?.Invoke("", "", LogType.Log); }
     }
 }
