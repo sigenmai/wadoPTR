@@ -42,6 +42,8 @@ def noise(shape, scale, seed, octaves=3):
 
 # ---------------- 2 次元：高さの場 ----------------
 def heightfield(T):
+    shp = T.get('shape', 'canyon')
+    if shp != 'canyon': return SHAPES[shp](T)
     s = T['seed'] * 100; rng = np.random.default_rng(s)
     base = 160 + noise((W, W), 320, s + 1, 4) * 45 + noise((W, W), 60, s + 2, 2) * 8
     # 段々の台地（平らな面と切り立った段）
@@ -83,6 +85,114 @@ def heightfield(T):
         H[sl] = np.maximum(H[sl], np.where(d < r0 * 3, hp, -1))
     return H.astype(np.float32), terr.astype(np.float32), holes, pillars, floor
 
+# ---------------- 別の地形の形 ----------------
+def _terrace(base, S=26.0, sharp=0.92):
+    f = base / S; fl = np.floor(f); fr = f - fl
+    return (fl + np.clip((fr - sharp) / (1 - sharp), 0, 1)) * S
+
+def _disc(H, x, z, r, top, slope=1.6, k=3.0, rmax=3.0):
+    sl = (slice(max(0, int(x - r * rmax - 4)), min(W, int(x + r * rmax + 4))), slice(max(0, int(z - r * rmax - 4)), min(W, int(z + r * rmax + 4))))
+    xx, zz = np.ogrid[sl[0], sl[1]]; d = np.sqrt((xx - x) ** 2 + (zz - z) ** 2)
+    hp = np.where(d < r, top, top - np.maximum(d - r, 0) ** slope * k)
+    H[sl] = np.maximum(H[sl], hp)
+
+def shape_pillars(T):
+    """石柱の森：低い谷底から、細く高い石柱が何百本も立つ。柱どうしを橋がつなぐ。"""
+    s = T['seed'] * 100; rng = np.random.default_rng(s); floor = T['water'] - 6
+    H = floor + 4 + noise((W, W), 80, s + 1, 3) * 6
+    H = np.maximum(H, floor)
+    pts = []
+    for _ in range(12000):
+        x, z = rng.uniform(10, W - 10, 2)
+        r = rng.uniform(5, 16)
+        if any((x - a) ** 2 + (z - b) ** 2 < (r + c + 6) ** 2 for a, b, c, _ in pts[-400:]): continue
+        top = 90 + rng.uniform(0, 1) ** 0.7 * 130 + noise((1, 1), 1, s + _, 1)[0, 0]
+        pts.append((x, z, r, top))
+        if len(pts) > 700: break
+    for (x, z, r, top) in pts: _disc(H, x, z, r, top, 1.5, 2.2, 3.0)
+    terr = np.full((W, W), 200, np.float32)
+    return H.astype(np.float32), terr, [], [(int(x), int(z), r, top) for x, z, r, top in pts], floor
+
+def shape_bowl(T):
+    """段々の大鉢：直径 700 のすり鉢。何十段もの広い棚が湖まで続く。周りは高い台地。"""
+    s = T['seed'] * 100; floor = T['water'] - 6
+    xx, zz = np.ogrid[:W, :W]
+    d = np.sqrt((xx - 500) ** 2 + (zz - 520) ** 2) + noise((W, W), 120, s + 3, 3) * 60
+    r = np.clip(d / 380, 0, 1)
+    base = floor + r ** 1.4 * 190 + noise((W, W), 50, s + 4, 2) * 6
+    H = _terrace(base, 14, 0.85)
+    H[d < 90] = floor
+    return H.astype(np.float32), H.astype(np.float32), [], [], floor
+
+def shape_slots(T):
+    """細い裂け目の迷路：高い台地を、幅 6〜20 の深い裂け目が網のように走る。"""
+    s = T['seed'] * 100; floor = T['water'] - 6
+    base = 200 + noise((W, W), 300, s + 1, 3) * 15
+    H = _terrace(base, 30, 0.95)
+    for k, sc in enumerate((120, 70, 200)):
+        n = np.abs(noise((W, W), sc, s + 10 + k, 2))
+        w = 0.035 + 0.02 * (noise((W, W), 150, s + 20 + k, 2) * 0.5 + 0.5)
+        t = n / w
+        prof = floor + (H - floor) * np.clip((t - 0.5) / 0.5, 0, 1) ** 0.3
+        H = np.where(t < 1, np.minimum(H, prof), H)
+    return H.astype(np.float32), H.astype(np.float32), [], [], floor
+
+def shape_sinks(T):
+    """穴だらけの台地：大小の丸い縦穴が台地に何十も開く。穴どうしは底で湖につながる所も。"""
+    s = T['seed'] * 100; rng = np.random.default_rng(s); floor = T['water'] - 6
+    base = 185 + noise((W, W), 260, s + 1, 3) * 20
+    H = _terrace(base, 24, 0.92)
+    xx, zz = np.ogrid[:W, :W]
+    for i in range(40):
+        cx, cz = rng.uniform(40, W - 40, 2); R = rng.uniform(15, 70) * (1.6 if i < 4 else 1)
+        sl = (slice(max(0, int(cx - R * 2)), min(W, int(cx + R * 2))), slice(max(0, int(cz - R * 2)), min(W, int(cz + R * 2))))
+        d = np.sqrt((xx[sl[0]] - cx) ** 2 + (zz[:, sl[1]] - cz) ** 2) + noise((sl[0].stop - sl[0].start, sl[1].stop - sl[1].start), 12, s + 30 + i, 2) * R * 0.12
+        depth = floor if rng.random() < 0.7 else floor + rng.uniform(40, 100)
+        ring = depth + np.clip((d - R) / (R * 0.5), 0, 1) * (H[sl] - depth)
+        ring = np.floor((ring - depth) / 30) * 30 + depth
+        H[sl] = np.where(d < R * 1.5, np.minimum(H[sl], ring), H[sl])
+    return H.astype(np.float32), H.astype(np.float32), [], [], floor
+
+def shape_mesas(T):
+    """卓状の台地：広い谷底の平原に、てっぺんが平らな大きな台地と岩山が島のように立つ。"""
+    s = T['seed'] * 100; rng = np.random.default_rng(s); floor = T['water'] - 6
+    H = floor + 6 + _terrace(noise((W, W), 200, s + 1, 3) * 20 + 20, 8, 0.8)
+    n = noise((W, W), 180, s + 2, 4)
+    mesa = n > 0.25
+    top = 120 + noise((W, W), 300, s + 3, 2) * 50
+    edge = ndimage.distance_transform_edt(mesa)
+    step = np.where(edge < 6, top - 60, np.where(edge < 14, top - 25, top))
+    H = np.where(mesa, np.maximum(H, _terrace(step, 25, 0.9)), H)
+    for _ in range(60):
+        x, z = rng.uniform(20, W - 20, 2)
+        if not mesa[int(x), int(z)]: _disc(H, x, z, rng.uniform(6, 20), rng.uniform(70, 170), 1.4, 2.5)
+    return H.astype(np.float32), H.astype(np.float32), [], [], floor
+
+def shape_gorge(T):
+    """大峡谷：幅 200 の大きく曲がる 1 本の峡谷。両岸は何段ものベンチ、中に島の台地。"""
+    s = T['seed'] * 100; floor = T['water'] - 6
+    base = 200 + noise((W, W), 300, s + 1, 3) * 15
+    terr = _terrace(base, 26, 0.93)
+    xx, zz = np.meshgrid(np.arange(W), np.arange(W), indexing='ij')
+    cz = 500 + np.sin(xx / 160) * 180 + noise((W, W), 200, s + 5, 2) * 80
+    t = np.abs(zz - cz) / (110 + noise((W, W), 150, s + 6, 2) * 40)
+    bench = np.floor(np.clip(t, 0, 1.0) * 5) / 5 + np.clip((t * 5 - np.floor(t * 5) - 0.92) / 0.08, 0, 1) / 5
+    prof = floor + (terr - floor) * np.clip(bench, 0, 1)
+    prof[t < 0.25] = floor
+    H = np.where(t < 1, prof, terr)
+    isl = (noise((W, W), 60, s + 7, 2) > 0.55) & (t < 0.6)
+    H = np.where(isl, np.maximum(H, _terrace(base - 40, 26, 0.93)), H)
+    return H.astype(np.float32), terr.astype(np.float32), [], [], floor
+
+def shape_overhang(T):
+    """大きくえぐれた崖：段は少ないが、崖の下が深くえぐれて屋根のように張り出す（3 次元のえぐれを強く）。"""
+    H, terr, holes, pillars, floor = heightfield(dict(T, shape='canyon', pillars=10, holes=1))
+    return H, terr, holes, pillars, floor
+
+SHAPES = {'pillars': shape_pillars, 'bowl': shape_bowl, 'slots': shape_slots, 'sinks': shape_sinks, 'mesas': shape_mesas, 'gorge': shape_gorge, 'overhang': shape_overhang}
+for _k in SHAPES: THEMES['g_' + _k] = dict(THEMES['green'], shape=_k, seed=20 + len(_k))
+THEMES['g_overhang']['under'] = 3
+
 # ---------------- 3 次元：区画の中身 ----------------
 def tile(T, F, x0, z0, n):
     H, terr, holes, pillars, floor = F
@@ -98,9 +208,10 @@ def tile(T, F, x0, z0, n):
     hj = h + noise((X, Z), 6, s + x0 + z0, 1) * 0.0
     solid = ys < hj[:, None, :]
     # 崖の下のえぐれ（張り出し）：段の高さの少し下を奥へ削る
-    edge = ndimage.grey_erosion(h, size=(5, 5)) < h - 8
+    edge = ndimage.grey_erosion(h, size=(5 + 4 * (T.get('under', 1) - 1),) * 2) < h - 8
     cut = noise((X, Y, Z), 10, s + 41, 2)
-    under = edge[:, None, :] & (ys < hj[:, None, :] - 4) & (ys > hj[:, None, :] - 14) & (cut > 0.15)
+    U = T.get('under', 1)
+    under = edge[:, None, :] & (ys < hj[:, None, :] - 4) & (ys > hj[:, None, :] - 4 - 10 * U) & (cut > 0.15 - 0.15 * (U - 1))
     solid &= ~under
     # 張り出した岩棚（横の帯ごとに外へ）
     shelfn = noise((X, Y, Z), 14, s + 21, 2)
@@ -243,7 +354,7 @@ if __name__ == '__main__':
     import mesh, tex
     theme, out = sys.argv[1], sys.argv[2]
     T = THEMES[theme]; os.makedirs(out, exist_ok=True)
-    tex.main(out, theme)
+    tex.main(out, 'green' if theme.startswith('g_') else theme)
     atlas = json.load(open(os.path.join(out, 'atlas.json')))
     F = heightfield(T)
     np.save(os.path.join(out, 'height.npy'), F[0])
@@ -260,11 +371,7 @@ if __name__ == '__main__':
     hc = F[0][x0:x0 + n, z0:z0 + n]
     lo = np.unravel_index(np.argmin(hc), hc.shape); hi = np.unravel_index(np.argmax(hc), hc.shape)
     c = n / 2
-    views = [
-        {'name': theme + '_a', 'eye': [float(hi[0]), float(hc[hi] + 12), float(hi[1])], 'look': [float(lo[0]), float(hc[lo]), float(lo[1])], 'fov': 75},
-        {'name': theme + '_b', 'eye': [c, Y + 40, -20.0], 'look': [c, 40, c], 'fov': 70},
-        {'name': theme + '_c', 'eye': [float(lo[0]) + 5, float(T['water'] + 6), float(lo[1]) + 5], 'look': [c, 150, c], 'fov': 85},
-    ]
+    views = [{'name': theme + '_a', 'eye': [-25, 200, -25], 'look': [150, 60, 150], 'fov': 70}, {'name': theme + '_c', 'eye': [128, float(T['water'] + 30), 128], 'look': [250, 140, 40], 'fov': 85}]
     json.dump({'x0': int(x0), 'z0': int(z0), 'n': int(n)}, open(os.path.join(out, 'tile.json'), 'w'))
     mesh.build(B, KINDS, atlas, out, tint=tint_for(B, T['seed'] * 100), extra={'views': views, 'sky': T['sky'], 'fogDensity': T['fogD'],
         'fog': T['fog'], 'ambI': 1.5, 'sunI': 3.4 if theme not in ('crystal', 'abyss', 'rot') else 1.6, 'sun': [-0.5, 0.75, -0.2]})
